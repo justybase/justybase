@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.ObjectModel;
 using System.Data.Common;
 using System.Text;
@@ -65,6 +65,16 @@ public sealed partial class SqlResultsViewModel : Tool, ICleanableViewModel, IDi
         }
     }
 
+    [ObservableProperty]
+    public partial bool IsColumnDragging { get; set; } = false;
+
+    public bool ShowGroupingPanel => !HasError && (GroupedColumns.Count > 0 || IsColumnDragging);
+
+    /// <summary>Column drag state changes come from the view so the drop zone can appear on demand.</summary>
+    public void SetColumnDragging(bool dragging) => IsColumnDragging = dragging;
+
+    partial void OnIsColumnDraggingChanged(bool value) => OnPropertyChanged(nameof(ShowGroupingPanel));
+
     public string RelatedSqlDocumentId { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -104,6 +114,9 @@ public sealed partial class SqlResultsViewModel : Tool, ICleanableViewModel, IDi
             ColumnSummaries[columnIndex] = summaryType;
         }
         ShowSummaryRow = ColumnSummaries.Count > 0;
+        // Flat virtual grouping draws the aggregates inside group header rows, so the index
+        // needs the new configuration before the grid recreates those rows.
+        RefreshVirtualGroupSummaries();
         ViewBridge?.RecalculateSummaryValues();
     }
 
@@ -157,6 +170,7 @@ public sealed partial class SqlResultsViewModel : Tool, ICleanableViewModel, IDi
 
         FindModel.ResultsChanged += (_, _) => UpdateFindSummary();
         FindModel.CurrentChanged += (_, _) => UpdateFindSummary();
+        GroupedColumns.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowGroupingPanel));
     }
 
     [RelayCommand]
@@ -186,7 +200,34 @@ public sealed partial class SqlResultsViewModel : Tool, ICleanableViewModel, IDi
         ViewBridge?.RemoveGroupByColumnName(columnName);
     }
 
-    public DataGridCollectionView GridCollectionView { get; set; }
+    /// <summary>Clears every grouping level. Called from the grouping bar's Clear button.</summary>
+    [RelayCommand]
+    private void ClearGrouping()
+    {
+        if (GetActiveGroupColumnIndices().Count == 0)
+        {
+            return;
+        }
+
+        RebuildGroupedView([]);
+        RefreshGroupedColumnsState([]);
+    }
+
+    public DataGridCollectionView GridCollectionView
+    {
+        get => _gridCollectionView;
+        set
+        {
+            _gridCollectionView = value;
+            // Views assigned from outside the grouping pipeline (new result, spill page,
+            // filter reset) no longer match the last plan; group summaries must not read
+            // rows from a stale plan.
+            LastGroupPlan = null;
+            OnPropertyChanged(nameof(GridItems));
+        }
+    }
+
+    private DataGridCollectionView _gridCollectionView = null!;
 
     public string SQL { get; set; } = string.Empty;
 
@@ -296,7 +337,11 @@ public sealed partial class SqlResultsViewModel : Tool, ICleanableViewModel, IDi
     /// <summary>True when the current result represents a failed statement rather than a data grid.</summary>
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
 
-    partial void OnErrorMessageChanged(string value) => OnPropertyChanged(nameof(HasError));
+    partial void OnErrorMessageChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasError));
+        OnPropertyChanged(nameof(ShowGroupingPanel));
+    }
     [ObservableProperty]
     public partial bool GridVisible { get; set; } = false;
     [ObservableProperty]
@@ -313,6 +358,9 @@ public sealed partial class SqlResultsViewModel : Tool, ICleanableViewModel, IDi
 
     public void DoCleanup()
     {
+        // A plan built for the old result must never be applied to the cleared table.
+        InvalidatePendingGroupPlan();
+        DropUnfilteredGroupedView();
         _findDebounceCts?.Cancel();
         DisposeSpill();
         if (CurrentResultsTable is not null)

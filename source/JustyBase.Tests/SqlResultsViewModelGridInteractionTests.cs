@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using Avalonia.Controls;
 using Dock.Model.Core;
 using JustyBase.Common;
@@ -198,6 +198,58 @@ public sealed class SqlResultsViewModelGridInteractionTests
         vm.ToggleGroupByColumn("Missing", groupingService);
 
         Assert.Empty(vm.GroupedColumns);
+    }
+
+    [Fact]
+    public void ShowGroupingPanel_OnlyWhenGroupingOrDragging()
+    {
+        using var vm = CreateViewModel();
+        SeedTable(vm.CurrentResultsTable, ["Id", "City"]);
+        vm.GridCollectionView = new Avalonia.Collections.DataGridCollectionView(vm.CurrentResultsTable.FilteredRows);
+
+        Assert.False(vm.ShowGroupingPanel);
+        vm.SetColumnDragging(true);
+        Assert.True(vm.ShowGroupingPanel);
+        vm.SetColumnDragging(false);
+        Assert.False(vm.ShowGroupingPanel);
+
+        vm.ToggleGroupByColumn("City", new ResultGridGroupingService());
+        Assert.True(vm.ShowGroupingPanel);
+    }
+
+    [Fact]
+    public void ShowGroupingPanel_NotifiesWhenGroupsChange()
+    {
+        using var vm = CreateViewModel();
+        SeedTable(vm.CurrentResultsTable, ["Id", "City"]);
+        var changes = new List<string>();
+        vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(vm.ShowGroupingPanel)) changes.Add(e.PropertyName!); };
+
+        vm.ToggleGroupByColumn("City", new ResultGridGroupingService());
+        Assert.True(vm.ShowGroupingPanel);
+
+        vm.ToggleGroupByColumn("City", new ResultGridGroupingService());
+        Assert.False(vm.ShowGroupingPanel);
+        Assert.True(changes.Count >= 2);
+        Assert.True(changes.All(static name => name == nameof(SqlResultsViewModel.ShowGroupingPanel)));
+    }
+
+    [Fact]
+    public void ClearGroupingCommand_RemovesAllLevels()
+    {
+        using var vm = CreateViewModel();
+        SeedTable(vm.CurrentResultsTable, ["Id", "City"]);
+        vm.GridCollectionView = new Avalonia.Collections.DataGridCollectionView(vm.CurrentResultsTable.FilteredRows);
+        var groupingService = new ResultGridGroupingService();
+
+        vm.ToggleGroupByColumn("City", groupingService);
+        Assert.True(vm.ShowGroupingPanel);
+
+        vm.ClearGroupingCommand.Execute(null);
+
+        Assert.Empty(vm.GroupedColumns);
+        Assert.Empty(vm.GridCollectionView.GroupDescriptions);
+        Assert.False(vm.ShowGroupingPanel);
     }
 
     // ------------------------------------------------------------------

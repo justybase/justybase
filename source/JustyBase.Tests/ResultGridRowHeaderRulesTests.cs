@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using JustyBase.Services.DataGrid;
 
 namespace JustyBase.Tests;
@@ -54,13 +54,22 @@ public sealed class ResultGridRowHeaderRulesTests
     }
 
     [Theory]
-    [InlineData(0, "(0 Items)")]
-    [InlineData(1, "(1 Items)")]
-    [InlineData(1234, "(1,234 Items)")]
+    [InlineData(0, "(0)")]
+    [InlineData(1, "(1)")]
+    [InlineData(1234, "(1,234)")]
+    [InlineData(25000, "(25,000)")]
     public void GroupItemCountFormat_FormatsTheGroupSize(int count, string expected)
     {
         Assert.Equal(
             expected,
             string.Format(CultureInfo.InvariantCulture, ResultGridRowHeaderRules.GroupItemCountFormat, count));
+    }
+
+    [Fact]
+    public void GroupPropertyNameFormat_RendersNameEqualsValue()
+    {
+        Assert.Equal(
+            "STATUS =",
+            string.Format(CultureInfo.InvariantCulture, ResultGridRowHeaderRules.GroupPropertyNameFormat, "STATUS"));
     }
 }

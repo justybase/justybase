@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 
 namespace JustyBase.Tests;
 
@@ -13,6 +13,10 @@ public sealed class ResultGridGroupingAotGuardTests
 {
     private static readonly Regex ReflectionGrouping = new(
         @"DataGridPathGroupDescription|DataGridSortDescription\.FromPath",
+        RegexOptions.Compiled);
+
+    private static readonly Regex ForkPropertyReflection = new(
+        @"GetProperty\(\s*""(?:TrackGroupItemChanges|DefaultGroupExpansion|DefaultGroupExpansionGroupThreshold)""\s*\)",
         RegexOptions.Compiled);
 
     private static readonly string[] GroupingFiles =
@@ -42,5 +46,22 @@ public sealed class ResultGridGroupingAotGuardTests
             offenders.Count == 0,
             "Result-grid grouping must use ResultGridGroupingFactory (AOT-safe): "
             + string.Join(", ", offenders));
+    }
+
+    /// <summary>
+    /// Fork-only DataGrid settings are referenced directly under <c>LOCAL_PRODATAGRID</c> so the
+    /// Native AOT build never needs member lookup. The NuGet build compiles those lines out.
+    /// </summary>
+    [Fact]
+    public void ResultsGrid_DoesNotReflectOverForkOnlyProperties()
+    {
+        var root = TestSourceRoot.Find();
+        string relativeFile = "JustyBase/Views/Tools/SqlResultsView.axaml.cs";
+        var path = Path.Combine(root, relativeFile.Replace('/', Path.DirectorySeparatorChar));
+        Assert.True(File.Exists(path), $"{relativeFile} missing");
+
+        Assert.False(
+            ForkPropertyReflection.IsMatch(File.ReadAllText(path)),
+            "Fork-only DataGrid properties must be set directly under #if LOCAL_PRODATAGRID, not through reflection.");
     }
 }

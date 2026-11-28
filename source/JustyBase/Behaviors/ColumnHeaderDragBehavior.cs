@@ -1,4 +1,4 @@
-using Avalonia.Xaml.Interactivity;
+﻿using Avalonia.Xaml.Interactivity;
 
 namespace JustyBase.Behaviors;
 
@@ -9,6 +9,15 @@ public sealed class ColumnHeaderDragBehavior : Behavior<TextBlock>
 
     public static readonly StyledProperty<DataFormat<string>> DataFormatProperty =
         AvaloniaProperty.Register<ColumnHeaderDragBehavior, DataFormat<string>>(nameof(DataFormat));
+
+    public static readonly StyledProperty<Action<bool>?> DragStateChangedProperty =
+        AvaloniaProperty.Register<ColumnHeaderDragBehavior, Action<bool>?>(nameof(DragStateChanged));
+
+    public Action<bool>? DragStateChanged
+    {
+        get => GetValue(DragStateChangedProperty);
+        set => SetValue(DragStateChangedProperty, value);
+    }
 
     public string ColumnName
     {
@@ -85,10 +94,19 @@ public sealed class ColumnHeaderDragBehavior : Behavior<TextBlock>
 
             using var dragData = new DataTransfer();
             dragData.Add(DataTransferItem.Create(DataFormat, ColumnName));
+            // Show the grouping drop zone only while a header is actually being dragged.
+            DragStateChanged?.Invoke(true);
             // Avalonia 12 requires the original press event here (Wayland/XDND use
             // the implicit grab created by that event). Do not release the capture
             // before Avalonia has started the drag; DoDragDropAsync owns it then.
-            await DragDrop.DoDragDropAsync(dragStartEventArgs, dragData, DragDropEffects.Link | DragDropEffects.Move);
+            try
+            {
+                await DragDrop.DoDragDropAsync(dragStartEventArgs, dragData, DragDropEffects.Link | DragDropEffects.Move);
+            }
+            finally
+            {
+                DragStateChanged?.Invoke(false);
+            }
         }
     }
 

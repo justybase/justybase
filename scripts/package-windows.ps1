@@ -98,6 +98,10 @@ if (Test-Path $runtimeRoot) {
         Remove-Item -Recurse -Force
 }
 Get-ChildItem $publish -Recurse -Include '*.pdb', '*.dbg' -File -ErrorAction SilentlyContinue | Remove-Item -Force
+# XML documentation files are IntelliSense-only; identify them by the <doc> root element.
+Get-ChildItem $publish -Recurse -Filter '*.xml' -File -ErrorAction SilentlyContinue |
+    Where-Object { (Get-Content $_.FullName -TotalCount 2 -ErrorAction SilentlyContinue) -match '<doc' } |
+    Remove-Item -Force
 
 # Download the latest prerelease feed before packing so vpk can generate deltas.
 # A first release, an unavailable GitHub API, or an offline local build may still
@@ -157,6 +161,8 @@ $zipArchive = [IO.Compression.ZipFile]::OpenRead($zip)
 try {
     $debugEntry = $zipArchive.Entries | Where-Object { $_.Name -match '\.(pdb|dbg)$' } | Select-Object -First 1
     if ($null -ne $debugEntry) { throw "Debug file found in Windows ZIP: $($debugEntry.FullName)" }
+    $docEntry = $zipArchive.Entries | Where-Object { $_.Name -match '\.xml$' } | Select-Object -First 1
+    if ($null -ne $docEntry) { throw "Unexpected XML file found in Windows ZIP: $($docEntry.FullName)" }
     $foreignRuntimeEntry = $zipArchive.Entries |
         Where-Object { $_.FullName -match '^runtimes/([^/]+)/' -and $Matches[1] -ne 'win-x64' } |
         Select-Object -First 1

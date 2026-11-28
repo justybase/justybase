@@ -517,10 +517,8 @@ source/JustyBase/JustyBase.sln
 source/JustyBase/Diagnostics/
 JustyBaseLegacy.AdditionalForms/
 
-# Live FlaUI run artifacts (never commit logs / UIA dumps / temp SQL)
-pictures/live/*.txt
-pictures/live/*-run*.log
-pictures/live/tmp-*.sql
+# Live FlaUI run artifacts (never commit screenshots / logs / UIA dumps / temp SQL)
+pictures/live/
 
 *.zip
 

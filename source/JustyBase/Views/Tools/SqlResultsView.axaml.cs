@@ -1,4 +1,4 @@
-// =============================================================================
+﻿// =============================================================================
 // SqlResultsView code-behind — thin adapter that wires DataGrid controls to the
 // view model and to dedicated grid services. Grid logic lives elsewhere:
 //
@@ -18,6 +18,7 @@ using Avalonia.Controls.Templates;
 using Avalonia.Data;
 using Avalonia.VisualTree;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
 using JustyBase.Common.Contracts;
 using JustyBase.Behaviors;
@@ -74,6 +75,17 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
         InitializeComponent();
         ResultDataGrid.Initialized += DataGrid_Initialized;
         ResultDataGrid.ClipboardCopyMode = DataGridClipboardCopyMode.None;
+        // Result columns are sorted by the view model; stop the grid from sorting the view
+        // as well (a header click used to reset the grouped view twice).
+        ResultDataGrid.SortingAdapterFactory = ResultGridSortingAdapterFactory.Instance;
+#if LOCAL_PRODATAGRID
+        // Local ProDataGrid builds expose an opt-out from one CollectionChanged subscription per
+        // group. Result grids rebuild the whole grouped view on every change, so those
+        // subscriptions only cost time. The NuGet build predates the property and keeps its
+        // default behaviour.
+        ResultDataGrid.TrackGroupItemChanges = false;
+        ConfigureDefaultGroupExpansion();
+#endif
         Initialized += SqlResultsView_Initialized;
         DataContextChanged += SqlResultsView_DataContextChanged;
         DetachedFromVisualTree += SqlResultsView_DetachedFromVisualTree;
@@ -85,13 +97,36 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
         this.CopySelectionWithHeadersOptions.Command = new RelayCommand(CopyWithHeadersAsPlainText);
         ConfigureColumnAutocomplete();
         ResultDataGrid.LoadingRow += DataGrid_LoadingRow;
+        // Cells are realized after LoadingRow and recycled independently, so the per-cell group
+        // marks (label rail, aggregate muting) must be applied when each cell appears.
+        ResultDataGrid.CellPrepared += ResultDataGrid_CellPrepared;
         ResultDataGrid.Sorting += ResultDataGrid_Sorting;
         ResultDataGrid.LoadingRowGroup += DataGrid_LoadingRowGroup;
+        // Tunnel phase so a click on a virtual group row never reaches the grid's own
+        // cell/row-header selection pipeline with a row that is about to be invalidated.
+        ResultDataGrid.AddHandler(
+            PointerPressedEvent,
+            ResultDataGrid_VirtualGroupPointerPressed,
+            RoutingStrategies.Tunnel);
         rowDetailsDataGrid.DoubleTapped += DataGrid_DoubleTapped;
         TriggerSearchTimerCommand = new RelayCommand(TriggerSearchTimer);
 
         ConfigureGroupingPanelDropBehavior();
     }
+
+#if LOCAL_PRODATAGRID
+    /// <summary>
+    /// Result grids group tens of thousands of distinct values, so the grid starts every
+    /// group collapsed once a grouping exceeds a small header threshold. Small
+    /// groupings (categories, regions) keep their rows visible. The NuGet build predates
+    /// the properties and keeps its default behaviour.
+    /// </summary>
+    private void ConfigureDefaultGroupExpansion()
+    {
+        ResultDataGrid.DefaultGroupExpansion = DataGridGroupExpansion.CollapsedAboveThreshold;
+        ResultDataGrid.DefaultGroupExpansionGroupThreshold = 60;
+    }
+#endif
 
     private void ConfigureColumnAutocomplete()
     {
@@ -181,9 +216,9 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
         var behavior = Avalonia.Xaml.Interactivity.Interaction.GetBehaviors(ResultDataGrid)
             .OfType<SummaryRowSyncBehavior>()
             .FirstOrDefault();
-            
+
         behavior?.Initialize(_summaryScrollService);
-        
+
         RefreshSummaryRowWidths();
     }
 
@@ -191,6 +226,11 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
 
     /// <summary>
     /// Recalculates summary values for all columns that have summaries enabled
+    /// </summary>
+    /// <summary>
+    /// Refreshes the summary row below the grid. In flat virtual grouping the grid is bound to
+    /// the virtual view (not a <see cref="DataGridCollectionView"/>), so the row set comes from
+    /// the grouped table and group-header aggregates come from the virtual group index.
     /// </summary>
     private void RecalculateSummaryValues()
     {
@@ -203,6 +243,18 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
 
         double spacerWidth = _summaryScrollService.GetFirstColumnSpacerWidth(ResultDataGrid, _summaryScrollViewer);
 
+        if (vm.IsVirtualGrouping)
+        {
+            _summaryRowPresenter.BuildSummaryRow(
+                summaryPanel,
+                ResultDataGrid.Columns,
+                CurrentResultsTable,
+                vm.GetVisibleRowsForSummary(),
+                vm.ColumnSummaries,
+                spacerWidth);
+            return;
+        }
+
         // The grid may not be bound yet (e.g. a search/filter fires before
         // results load): ItemsSource is then null or not a collection view.
         // Clear stale summary cells so SuspendGridBinding() (ItemsSource=null)
@@ -214,8 +266,12 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
             return;
         }
 
-        // Summaries reflect the currently visible rows (filtered collection view).
-        var visibleRows = collectionView.Cast<object>().OfType<TableRow>().ToList();
+        // Summaries reflect the currently visible rows (filtered collection view). When the
+        // grouping plan windowed the view, the window only holds the first groups; the summary
+        // must still cover the whole result, which the plan keeps in Rows.
+        IReadOnlyList<TableRow> visibleRows = vm.LastGroupPlan is { IsWindowed: true } windowedPlan
+            ? windowedPlan.Rows
+            : collectionView.Cast<object>().OfType<TableRow>().ToList();
 
         _summaryRowPresenter.BuildSummaryRow(
             summaryPanel,
@@ -235,7 +291,8 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
                 ResultDataGrid,
                 CurrentResultsTable,
                 collectionView,
-                vm.ColumnSummaries);
+                vm.ColumnSummaries,
+                vm.LastGroupPlan);
         }
 
         // Behavior handles scrolling
@@ -340,6 +397,16 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
         {
             currentViewModel.ViewBridge = this;
             currentViewModel.FilteringModel.FilteringChanged += OnFilteringChanged;
+
+            // The view model mutates the grid selection (e.g. clears it when a
+            // filter leaves a huge selection), so it needs the grid's own list
+            // rather than a copy. This cannot be a XAML binding on the root:
+            // root bindings are evaluated while InitializeComponent() is still
+            // building the tree, before the named ResultDataGrid field exists.
+            if (ResultDataGrid is not null)
+            {
+                currentViewModel.SelectedItems = ResultDataGrid.SelectedItems;
+            }
         }
     }
 
@@ -477,9 +544,31 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
     private void DataGrid_LoadingRow(object? sender, DataGridRowEventArgs e)
     {
         string rowText = ResultGridRowHeaderRules.GetRowHeaderText(e.Row.Index);
+        if (e.Row.DataContext is VirtualGroupHeaderRow groupHeader)
+        {
+            // The expander glyph lives in the group cell, next to the value; the row header
+            // keeps the row number like any other row.
+            e.Row.Classes.Add("virtualGroupHeader");
+            // Indentation and weight per nesting level keep a two-level grouping readable.
+            e.Row.Classes.Set("virtualGroupLevel1", groupHeader.Level == 1);
+            e.Row.Classes.Set("virtualGroupLevel2", groupHeader.Level >= 2);
+            // Group rows are bands, not striped data rows: keeping the stripe class off avoids
+            // the odd-row background fighting the header background after recycling.
+            e.Row.Classes.Set("odd-row", false);
+        }
+        else
+        {
+            e.Row.Classes.Remove("virtualGroupHeader");
+            e.Row.Classes.Remove("virtualGroupLevel1");
+            e.Row.Classes.Remove("virtualGroupLevel2");
+            e.Row.Classes.Set("odd-row", ResultGridRowHeaderRules.IsOddRow(e.Row.Index));
+        }
+
+        bool isGroupRow = e.Row.DataContext is VirtualGroupHeaderRow;
         if (e.Row.Header is TextBlock tb)
         {
             tb.Text = rowText;
+            tb.FontWeight = isGroupRow ? FontWeight.Bold : FontWeight.Normal;
         }
         else
         {
@@ -487,11 +576,45 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
             {
                 Text = rowText,
                 Margin = RowHeaderMargin,
-                FontSize = 12
+                FontSize = 12,
+                FontWeight = isGroupRow ? FontWeight.Bold : FontWeight.Normal
             };
         }
+    }
 
-        e.Row.Classes.Set("odd-row", ResultGridRowHeaderRules.IsOddRow(e.Row.Index));
+    /// <summary>
+    /// Applies group-row cell marks as each cell container is prepared. Cells are realized after
+    /// <see cref="DataGrid_LoadingRow"/> and are recycled on their own, so this is the only place
+    /// that can reliably tag them (the row handler sees no cells yet).
+    /// </summary>
+    private void ResultDataGrid_CellPrepared(object? sender, DataGridCellLifecycleEventArgs e)
+    {
+        VirtualGroupHeaderRow? groupHeader = e.Row.DataContext as VirtualGroupHeaderRow;
+        DataGridCell cell = e.Cell;
+
+        // Flat grouping keeps the label column at the left edge (DisplayIndex 0), so the label
+        // cell is the leftmost displayed one.
+        bool isLabelCell = groupHeader is not null && e.Column?.DisplayIndex == 0;
+        int columnIndex = e.Column is { } column ? ResultDataGrid.Columns.IndexOf(column) : -1;
+        bool isAggregateCell = groupHeader?.Aggregates?.ContainsKey(columnIndex) == true;
+
+        cell.Classes.Set("virtualGroupLabelCell", isLabelCell);
+        cell.Classes.Set("virtualGroupAggregateCell", isAggregateCell);
+
+        if (isLabelCell)
+        {
+            double indent = groupHeader!.Level switch
+            {
+                0 => 0,
+                1 => 18,
+                _ => 34
+            };
+            cell.Padding = new Thickness(4 + indent, 0, 4, 0);
+        }
+        else
+        {
+            cell.ClearValue(DataGridCell.PaddingProperty);
+        }
     }
 
     private void TriggerStatsUpdate()
@@ -665,10 +788,72 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
 
     private DataGridCollectionView? GridCollectionView => this.ResultDataGrid.ItemsSource as DataGridCollectionView;
 
+    /// <summary>
+    /// Handles a click on a virtual group row before the grid's selection pipeline runs.
+    /// The toggle replaces the virtual layout, so it must not run in the middle of the cell's
+    /// pointer handling: the row the grid is still holding would be recycled and the grid would
+    /// select against a slot that no longer exists (the <c>slot >= 0</c> assert). The press is
+    /// marked handled and the toggle runs right after the input pass.
+    /// </summary>
+    private void ResultDataGrid_VirtualGroupPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (DataContext is not SqlResultsViewModel vm || !vm.IsVirtualGrouping)
+        {
+            return;
+        }
+
+        if (!e.GetCurrentPoint(ResultDataGrid).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        VirtualGroupHeaderRow? header = null;
+        for (Visual? visual = e.Source as Visual; visual is not null; visual = visual.GetVisualParent())
+        {
+            if (visual is DataGridRow row)
+            {
+                header = row.DataContext as VirtualGroupHeaderRow;
+                break;
+            }
+
+            if (ReferenceEquals(visual, ResultDataGrid))
+            {
+                break;
+            }
+        }
+
+        if (header is null)
+        {
+            return;
+        }
+
+        // Only the group cell toggles; the aggregate cells stay inert so a group row can be
+        // selected/copied like a normal row without expanding it. In flat mode the label
+        // column is moved to DisplayIndex 0.
+        DataGridCell? cell = (e.Source as Visual)?.FindAncestorOfType<DataGridCell>(includeSelf: true);
+        if (cell?.OwningColumn is not null && cell.OwningColumn.DisplayIndex != 0)
+        {
+            return;
+        }
+
+        string path = header.Path;
+        e.Handled = true;
+        Dispatcher.UIThread.Post(() => vm.ToggleVirtualGroup(path), DispatcherPriority.Input);
+    }
+
     private void TriggerSearchTimer()
     {
         if (DataContext is SqlResultsViewModel vm)
         {
+            if (string.IsNullOrWhiteSpace(vm.SearchText))
+            {
+                // Clearing the filter is cheap (the pre-filter grouped view is cached), so apply
+                // it immediately instead of making the user wait for the typing debounce.
+                _searchService.CancelPendingSearch();
+                vm.ApplyFilterSearch(_searchService);
+                return;
+            }
+
             _searchService.ScheduleSearch(() => vm.ApplyFilterSearch(_searchService));
         }
     }
@@ -728,6 +913,12 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
     {
         DataGridRowGroupHeader group = e.RowGroupHeader;
         group.IsItemCountVisible = true;
+        group.IsPropertyNameVisible = true;
+#if LOCAL_PRODATAGRID
+        // Local ProDataGrid builds format the property name; native group labels then read
+        // "NAME = VALUE (count)" instead of the default "NAME:".
+        group.PropertyNameFormat = ResultGridRowHeaderRules.GroupPropertyNameFormat;
+#endif
         group.ItemCountFormat = ResultGridRowHeaderRules.GroupItemCountFormat;
     }
 
@@ -822,6 +1013,140 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
         }
     }
 
+    void ISqlResultsViewBridge.PrepareGridBindingSwap()
+    {
+        // Rebinding directly (without setting ItemsSource to null first) keeps the grid's
+        // existing structure alive. ResumeGridBinding still needs the old selection.
+        if (ResultDataGrid is not null)
+        {
+            _selectedRowsBeforeBindingSuspension = ResultDataGrid.SelectedItems.Cast<object>().ToArray();
+        }
+    }
+
+    private ScrollViewer? GridScrollViewer
+        => ResultDataGrid.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+
+    double ISqlResultsViewBridge.GetGridVerticalOffset()
+        => GridScrollViewer?.Offset.Y ?? 0;
+
+    void ISqlResultsViewBridge.RestoreGridVerticalOffset(double offset)
+    {
+        var scrollViewer = GridScrollViewer;
+        if (scrollViewer is null)
+        {
+            return;
+        }
+
+        var current = scrollViewer.Offset;
+        scrollViewer.Offset = new Vector(current.X, offset);
+    }
+
+    void ISqlResultsViewBridge.SetVirtualGroupingMode(bool enabled, int groupColumnIndex, string labelSample)
+    {
+        // The group label is rendered in the grouping column. Moving it to the left edge and
+        // freezing it keeps group headers readable while the user scrolls the remaining columns
+        // horizontally (TanStack's sticky group cell).
+        if (enabled)
+        {
+            if (_virtualGroupingColumnIndex >= 0 &&
+                _virtualGroupingColumnIndex != groupColumnIndex &&
+                (uint)_virtualGroupingColumnIndex < (uint)ResultDataGrid.Columns.Count)
+            {
+                // A second grouping level or a regroup while the flat layout is already active:
+                // put the previous label column back before moving the new one to the edge.
+                DataGridColumn previous = ResultDataGrid.Columns[_virtualGroupingColumnIndex];
+                previous.DisplayIndex = Math.Min(_virtualGroupingColumnIndex, ResultDataGrid.Columns.Count - 1);
+                if (_virtualGroupingColumnMinWidth is { } previousMinWidth)
+                {
+                    previous.MinWidth = previousMinWidth;
+                    _virtualGroupingColumnMinWidth = null;
+                }
+            }
+
+            _virtualGroupingColumnIndex = groupColumnIndex;
+            if ((uint)groupColumnIndex < (uint)ResultDataGrid.Columns.Count)
+            {
+                DataGridColumn labelColumn = ResultDataGrid.Columns[groupColumnIndex];
+                labelColumn.DisplayIndex = 0;
+                // Column width comes from the header ("STATUS"), but the label cell shows
+                // "STATUS = CANCELLED (25,000)". Measure the widest label of the layout plus
+                // the deepest indentation so no label is cut off; the user can still resize.
+                _virtualGroupingColumnMinWidth ??= labelColumn.MinWidth;
+                labelColumn.MinWidth = Math.Max(
+                    _virtualGroupingColumnMinWidth.Value,
+                    MeasureVirtualGroupLabel(labelSample));
+            }
+
+            // Group rows are single bands: a label plus aggregates, not a table of empty
+            // cells. Suppressing the vertical lines keeps them from being cut into a grid
+            // while the data rows keep their horizontal separators.
+            _gridLinesBeforeVirtualGrouping ??= ResultDataGrid.GridLinesVisibility;
+            ResultDataGrid.GridLinesVisibility &= ~DataGridGridLinesVisibility.Vertical;
+            ResultDataGrid.FrozenColumnCount = Math.Max(1, _pinnedColumns.Count);
+            return;
+        }
+
+        if (_virtualGroupingColumnIndex >= 0 && (uint)_virtualGroupingColumnIndex < (uint)ResultDataGrid.Columns.Count)
+        {
+            // Restore the column to the position the user saw before virtual grouping.
+            DataGridColumn labelColumn = ResultDataGrid.Columns[_virtualGroupingColumnIndex];
+            labelColumn.DisplayIndex = Math.Min(_virtualGroupingColumnIndex, ResultDataGrid.Columns.Count - 1);
+            if (_virtualGroupingColumnMinWidth is { } minWidth)
+            {
+                labelColumn.MinWidth = minWidth;
+            }
+        }
+
+        _virtualGroupingColumnMinWidth = null;
+        _virtualGroupingColumnIndex = -1;
+        if (_gridLinesBeforeVirtualGrouping is { } gridLines)
+        {
+            ResultDataGrid.GridLinesVisibility = gridLines;
+            _gridLinesBeforeVirtualGrouping = null;
+        }
+
+        ResultDataGrid.FrozenColumnCount = _pinnedColumns.Count;
+    }
+
+    /// <summary>Data column moved to the left edge by flat virtual grouping, or -1.</summary>
+    private int _virtualGroupingColumnIndex = -1;
+
+    /// <summary>MinWidth of the label column before flat grouping widened it.</summary>
+    private double? _virtualGroupingColumnMinWidth;
+
+    /// <summary>Grid lines to restore when flat virtual grouping ends.</summary>
+    private DataGridGridLinesVisibility? _gridLinesBeforeVirtualGrouping;
+
+    /// <summary>
+    /// Width the frozen label column needs for the widest group label of the current layout.
+    /// Measured with the grid's typeface, then padded for the cell padding, the expander
+    /// glyph, the nesting indent and a scrollbar margin.
+    /// </summary>
+    private double MeasureVirtualGroupLabel(string labelSample)
+    {
+        const double glyphAndPadding = 58;
+        const double deepestIndent = 34;
+        const double maxWidth = 520;
+        if (labelSample.Length == 0)
+        {
+            return 220;
+        }
+
+        var typeface = new Typeface(
+            ResultDataGrid.FontFamily ?? FontFamily.Default,
+            ResultDataGrid.FontStyle,
+            FontWeight.Bold);
+        var formatted = new FormattedText(
+            labelSample,
+            CultureInfo.InvariantCulture,
+            FlowDirection.LeftToRight,
+            typeface,
+            ResultDataGrid.FontSize > 0 ? ResultDataGrid.FontSize : 12,
+            Brushes.Black);
+        double width = formatted.WidthIncludingTrailingWhitespace + glyphAndPadding + deepestIndent;
+        return Math.Clamp(width, 220, maxWidth);
+    }
+
     void ISqlResultsViewBridge.ResumeGridBinding(bool clearSelection)
     {
         if (ResultDataGrid is null)
@@ -834,7 +1159,10 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
             var selectedRows = _selectedRowsBeforeBindingSuspension;
             _selectedRowsBeforeBindingSuspension = [];
 
-            ResultDataGrid.ItemsSource = vm.GridCollectionView;
+            // GridItems is the virtual view in flat grouping mode and the normal collection
+            // view otherwise; binding GridCollectionView here would silently drop flat grouping
+            // after any filter/search pass.
+            ResultDataGrid.ItemsSource = vm.GridItems as System.Collections.IEnumerable;
             // ProDataGrid selects row 0 when ItemsSource is reattached, even if
             // there was no selection before. Reapply the prior selection by row
             // identity so sorting/filtering does not select a different first row.

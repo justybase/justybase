@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Globalization;
 using Avalonia.Collections;
 using JustyBase.Models;
@@ -55,7 +55,9 @@ public sealed class ResultGridGroupingFactoryTests
         var description = ResultGridGroupingFactory.CreateGroupDescription(TableWithHeaders("ACCOUNTKEY"), 0);
 
         Assert.NotNull(description);
-        Assert.Equal("Fields[0]", description.PropertyName);
+        Assert.Equal("ACCOUNTKEY", description.PropertyName);
+        var resultDescription = Assert.IsType<ResultGridGroupDescription>(description);
+        Assert.Equal(0, resultDescription.ColumnIndex);
 
         var rows = new[] { Row(2), Row(2), Row(3), Row(4) };
         var keys = rows
@@ -125,5 +127,54 @@ public sealed class ResultGridGroupingFactoryTests
         Assert.Equal(42, ResultGridGroupingFactory.ResolveColumnIndex("Fields[42]"));
         Assert.Equal(-1, ResultGridGroupingFactory.ResolveColumnIndex("NAME"));
         Assert.Equal(-1, ResultGridGroupingFactory.ResolveColumnIndex(null));
+    }
+
+    /// <summary>
+    /// Group keys are sorted with a comparer that has to be a total order: two keys that check
+    /// out of the value comparer as equal must still be separated. Otherwise equal-but-distinct
+    /// keys interleave and the view emits one header per run instead of one per key.
+    /// </summary>
+    [Fact]
+    public void CreateGroupKeyComparer_SeparatesKeysThatCompareEqual()
+    {
+        IComparer<object> comparer = ResultGridGroupingFactory.CreateGroupKeyComparer();
+        object boxedInt = 7;
+        object boxedLong = 7L;
+
+        Assert.Equal(0, ResultGridGroupKeySortComparer.Instance.Compare(boxedInt, boxedLong));
+        Assert.NotEqual(0, comparer.Compare(boxedInt, boxedLong));
+        Assert.Equal(0, comparer.Compare(boxedInt, 7));
+    }
+
+    [Fact]
+    public void CreateGroupKeyComparer_OrdersValuesConsistently()
+    {
+        IComparer<object> comparer = ResultGridGroupingFactory.CreateGroupKeyComparer();
+        object[] values = [5, 1, 3, 2, 4];
+        var sorted = values.OrderBy(static value => value, comparer).ToList();
+
+        Assert.Equal([1, 2, 3, 4, 5], sorted);
+        Assert.Equal(
+            sorted,
+            values.AsEnumerable().Reverse().OrderBy(static value => value, comparer).ToList());
+    }
+
+    [Fact]
+    public void CreateGroupKeyComparer_Descending_ReversesOrder()
+    {
+        IComparer<object> comparer = ResultGridGroupingFactory.CreateGroupKeyComparer(ListSortDirection.Descending);
+        object[] values = [2, 4, 1, 3];
+
+        Assert.Equal([4, 3, 2, 1], values.OrderBy(static value => value, comparer).ToList());
+    }
+
+    [Fact]
+    public void CreateGroupKeySelector_MapsNullsOntoTheSharedKey()
+    {
+        Func<TableRow, object> selector = ResultGridGroupingFactory.CreateGroupKeySelector(1);
+
+        Assert.Same(NullResultGridGroupKey.Instance, selector(Row("a", null)));
+        Assert.Same(NullResultGridGroupKey.Instance, selector(Row("a", DBNull.Value)));
+        Assert.Equal("b", selector(Row("a", "b")));
     }
 }

@@ -1,4 +1,4 @@
-using JustyBase.Common.Contracts;
+﻿using JustyBase.Common.Contracts;
 using JustyBase.PluginCommon.Contracts;
 using JustyBase.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -184,12 +184,35 @@ internal class Program
     public const string JbMessagePipeName = @"JUST_X";
 #endif
 
-    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
-        .UsePlatformDetect()
+    /// <summary>
+    /// Opt-in switch for the Avalonia 12.2 DWM flip-model swapchain. It renders window
+    /// content into a DXGI swapchain (independent flip, lower presentation latency) at
+    /// the cost of two full-size buffers per window and looser visual synchronization
+    /// during interactive resize on the WinUI composition path. Disabled by default
+    /// until the smoke test in docs/GRAPHICS_COMPOSITION_SWAPCHAIN.md passes.
+    /// </summary>
+    internal const string CompositionSwapChainEnvironmentVariable = "JUSTYBASE_COMPOSITION_SWAPCHAIN";
+
+    public static AppBuilder BuildAvaloniaApp()
+    {
+        AppBuilder builder = AppBuilder.Configure<App>().UsePlatformDetect();
+
+        // Win32PlatformOptions is available on every platform (Avalonia.Desktop
+        // references Avalonia.Win32), but the option only matters on Windows.
+        if (OperatingSystem.IsWindows() && IsCompositionSwapChainEnabled())
+        {
+            builder = builder.With(new Win32PlatformOptions { UseCompositionSwapChain = true });
+        }
+
+        return builder
 #if DEBUG
-        .WithDeveloperTools()
+            .WithDeveloperTools()
 #endif
-        //.UseReactiveUI()
-        //.WithInterFont()
-        .LogToTrace();
+            //.UseReactiveUI()
+            //.WithInterFont()
+            .LogToTrace();
+    }
+
+    private static bool IsCompositionSwapChainEnabled()
+        => Environment.GetEnvironmentVariable(CompositionSwapChainEnvironmentVariable) == "1";
 }

@@ -112,8 +112,22 @@ public sealed class SummaryRowService : ISummaryRowService
         if (group?.Items == null || group.Items.Count == 0 || table == null)
             return string.Empty;
 
+        // A group above the bottom level holds subgroups, not rows. Its own Items collection
+        // therefore has nothing to aggregate; the group's header summary is built from the
+        // grouping plan's row range instead (see SummaryRowPresenter).
+        if (group.Items[0] is DataGridCollectionViewGroup)
+            return string.Empty;
+
         var tableRows = group.Items.OfType<TableRow>().ToList();
-        if (tableRows.Count == 0)
+        return CalculateGroupSummaryText(table, tableRows, columnSummaries);
+    }
+
+    public string CalculateGroupSummaryText(
+        TableOfSqlResults table,
+        IEnumerable<TableRow> rows,
+        Dictionary<int, ColumnSummaryType> columnSummaries)
+    {
+        if (rows == null || table == null)
             return string.Empty;
 
         var sb = new StringBuilder();
@@ -127,7 +141,7 @@ public sealed class SummaryRowService : ISummaryRowService
                 continue;
 
             string headerName = table.Headers[colIndex];
-            var stats = new TableRowStats(table, tableRows, colIndex);
+            var stats = new TableRowStats(table, rows, colIndex);
             var scale = table.GetNumericScale(colIndex);
             string format = $"N{(scale <= 0 ? 2 : scale)}";
 

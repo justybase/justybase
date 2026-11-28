@@ -1,4 +1,4 @@
-using Avalonia.Controls.DataGridFiltering;
+﻿using Avalonia.Controls.DataGridFiltering;
 using Avalonia.Controls.DataGridSearching;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
@@ -26,9 +26,15 @@ public static class ResultGridColumnFactory
         var nullConverter = CreateNullValueConverter(table, index);
         valueConverters.Add(nullConverter);
 
-        var cellValueBinding = CompiledBindingFactory.OneWayIndexer<TableRow>(
-            index,
-            row => row == null || index < 0 || index >= row.Fields.Length ? null : row.Fields[index],
+        // In the virtual flat grouping mode the grid's items are either real TableRows or
+        // synthetic group headers. Falling back to the header's display text keeps the same
+        // columns usable for both kinds without a second column set.
+        // The path name must match SortMemberPath/SearchMemberPath ("Fields[i]") so the grid's
+        // compiled-binding accessor can serve sorting, filtering and search when reflection is
+        // disabled in trimmed/Native AOT builds. The getter still handles group header rows.
+        var cellValueBinding = CompiledBindingFactory.OneWay<object, object?>(
+            $"{TableOfSqlResults.FIELDS_WORD}[{index}]",
+            item => GetCellValue(item, index),
             nullConverter);
 
         DataGridBoundColumn col = table.TypeCodes[index] == TypeCode.Boolean
@@ -48,6 +54,26 @@ public static class ResultGridColumnFactory
 
         return col;
     }
+
+    /// <summary>
+    /// Value shown in one cell. Virtual group headers carry no group-header slot in the grid, so
+    /// their label is rendered in the leftmost data column (TanStack's sticky group cell) and the
+    /// remaining cells stay empty rather than showing a row of NULLs.
+    /// </summary>
+    public static object? GetCellValue(object? item, int index) => item switch
+    {
+        TableRow row => index >= 0 && index < row.Fields.Length ? row.Fields[index] : null,
+        // A group row has no group-header slot in the flat grid. The grouping column shows the
+        // label with its expander glyph (<c>NAME = VALUE (count)</c>), aggregated columns show
+        // their own aggregate, and everything else stays empty. The expander sits next to the
+        // value instead of in a separate left gutter.
+        VirtualGroupHeaderRow header when header.ColumnIndex == index =>
+            $"{(header.IsExpanded ? "▾" : "▸")} {header.Label}",
+        VirtualGroupHeaderRow header when header.Aggregates?.TryGetValue(index, out string? aggregate) == true =>
+            aggregate,
+        VirtualGroupHeaderRow => string.Empty,
+        _ => null
+    };
 
     private static void ConfigureBuiltInColumnFilter(TableOfSqlResults table, int index, DataGridBoundColumn col)
     {
@@ -110,6 +136,18 @@ public static class ResultGridColumnFactory
         {
             col.CellStyleClasses.Add("pinnedStyle");
         }
+
+        // Value colours follow the result type, like the VS Code / web clients. The
+        // brushes are theme-aware and defined in App.axaml.
+        string valueClass = table.TypeCodes[index] switch
+        {
+            TypeCode.Boolean => "boolValue",
+            TypeCode.DateTime => "temporalValue",
+            TypeCode.Char or TypeCode.String => "textValue",
+            _ => "numericValue"
+        };
+
+        col.CellStyleClasses.Add(valueClass);
 
         return col;
     }

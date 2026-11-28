@@ -1,4 +1,4 @@
-using Avalonia.Xaml.Interactivity;
+﻿using Avalonia.Xaml.Interactivity;
 using JustyBase.Models;
 using JustyBase.Services.DataGrid;
 using JustyBase.ViewModels.Tools;
@@ -15,6 +15,7 @@ public sealed class ColumnHeaderContext
     public required StreamGeometry UnpinIcon { get; init; }
     public SqlResultsViewModel? ViewModel { get; init; }
     public System.Action? RefreshSummaryRowWidths { get; init; }
+    public System.Action<bool>? ColumnDragStateChanged { get; init; }
     public int SavedIndex { get; init; }
 }
 
@@ -65,9 +66,10 @@ public static class ColumnHeaderFactory
         var behavior = new ColumnHeaderDragBehavior
         {
             ColumnName = table.Headers[index],
-            DataFormat = ctx.ColumnNameDataFormat
+            DataFormat = ctx.ColumnNameDataFormat,
+            DragStateChanged = ctx.ColumnDragStateChanged
         };
-        
+
         Interaction.GetBehaviors(tb).Add(behavior);
 
         return tb;
@@ -105,7 +107,7 @@ public static class ColumnHeaderFactory
                 button.Tag = "Pin-";
                 button.Content = new PathIcon { Data = ctx.UnpinIcon };
                 ctx.PinnedColumns.Remove(columnName);
-                
+
                 var clickCol = ctx.DataGrid.Columns[index];
                 clickCol.DisplayIndex = ctx.PinnedColumns.Count;
                 if (clickCol is DataGridTextColumn clickTextCol)
@@ -116,13 +118,13 @@ public static class ColumnHeaderFactory
                 button.Tag = "Pin+";
                 button.Content = new PathIcon { Data = ctx.PinIcon };
                 ctx.PinnedColumns[columnName] = ctx.DataGrid.FrozenColumnCount;
-                
+
                 var clickCol = ctx.DataGrid.Columns[index];
                 clickCol.DisplayIndex = ctx.PinnedColumns.Count - 1;
                 if (clickCol is DataGridTextColumn clickTextCol)
                     clickTextCol.FontWeight = FontWeight.UltraBold;
             }
-            
+
             ctx.DataGrid.FrozenColumnCount = ctx.PinnedColumns.Count;
             ctx.DataGrid.Columns[index].IsVisible = false;
             ctx.DataGrid.Columns[index].IsVisible = true;
@@ -134,7 +136,7 @@ public static class ColumnHeaderFactory
     private static Button CreateSummaryButton(TableOfSqlResults table, int index, ColumnHeaderContext ctx)
     {
         bool isNumeric = NumericTypeCodes.Contains(table.TypeCodes[index]);
-        
+
         var button = new Button
         {
             Content = new TextBlock
@@ -149,13 +151,13 @@ public static class ColumnHeaderFactory
             Padding = new Thickness(2, 0, 2, 0),
             Background = Brushes.Transparent,
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-            [ToolTip.TipProperty] = isNumeric 
-                ? "Click to add summary (Sum/Count/Avg...)" 
+            [ToolTip.TipProperty] = isNumeric
+                ? "Click to add summary (Sum/Count/Avg...)"
                 : "Click to add summary (Count/Distinct)"
         };
 
         var flyout = new MenuFlyout();
-        
+
         void AddMenuItem(string header, ColumnSummaryType type)
         {
             var item = new MenuItem { Header = header };

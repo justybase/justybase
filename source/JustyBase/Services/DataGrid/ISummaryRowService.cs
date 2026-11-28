@@ -30,4 +30,15 @@ public interface ISummaryRowService
         TableOfSqlResults table,
         DataGridCollectionViewGroup group,
         Dictionary<int, ColumnSummaryType> columnSummaries);
+
+    /// <summary>
+    /// Builds the group-header summary text from a row sequence. Callers that already know a
+    /// group's rows (the grouping plan keeps every top-level group's row range) pass them here
+    /// instead of letting the summary walk <c>group.Items</c>, which holds subgroups rather than
+    /// rows for a group above the bottom level.
+    /// </summary>
+    string CalculateGroupSummaryText(
+        TableOfSqlResults table,
+        IEnumerable<TableRow> rows,
+        Dictionary<int, ColumnSummaryType> columnSummaries);
 }

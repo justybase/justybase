@@ -93,11 +93,19 @@ public sealed class SummaryRowPresenter
     /// <summary>
     /// Updates all visible DataGridRowGroupHeader elements with summary text.
     /// </summary>
+    /// <param name="dataGrid">Grid whose realized group headers get the text.</param>
+    /// <param name="table">Current results table.</param>
+    /// <param name="collectionView">Grid view (kept for API symmetry with the non-plan path).</param>
+    /// <param name="columnSummaries">Summary type per column index.</param>
+    /// <param name="groupPlan">When present, a top-level group's rows are read from the plan's
+    /// known row range instead of <c>group.Items</c>, which holds subgroups (or thousands of
+    /// rows) rather than the rows the summary needs.</param>
     public void UpdateGroupHeaderSummaries(
         DataGrid dataGrid,
         TableOfSqlResults table,
         DataGridCollectionView collectionView,
-        Dictionary<int, ColumnSummaryType> columnSummaries)
+        Dictionary<int, ColumnSummaryType> columnSummaries,
+        ResultGridGroupPlan? groupPlan = null)
     {
         if (columnSummaries.Count == 0)
             return;
@@ -108,37 +116,46 @@ public sealed class SummaryRowPresenter
 
         foreach (var header in groupHeaders)
         {
-            if (header.DataContext is DataGridCollectionViewGroup group)
+            if (header.DataContext is not DataGridCollectionViewGroup group)
             {
-                var summaryText = _summaryRowService.CalculateGroupSummaryText(table, group, columnSummaries);
+                continue;
+            }
 
-                var existingSummaryBlock = header.GetVisualDescendants()
-                    .OfType<TextBlock>()
-                    .FirstOrDefault(tb => tb.Name == "GroupSummaryText");
+            // A one-level grouping makes every header a top-level group, so the plan's row
+            // range is exactly this header's rows. Deeper groupings keep using the group's own
+            // items: there the top-level header holds subgroups, and only bottom-level groups
+            // have rows to aggregate.
+            string summaryText = groupPlan is { GroupLevels: 1 } &&
+                                 groupPlan.TryGetGroupRows(group.Key, out IReadOnlyList<TableRow> groupRows)
+                ? _summaryRowService.CalculateGroupSummaryText(table, groupRows, columnSummaries)
+                : _summaryRowService.CalculateGroupSummaryText(table, group, columnSummaries);
 
-                if (existingSummaryBlock != null)
+            var existingSummaryBlock = header.GetVisualDescendants()
+                .OfType<TextBlock>()
+                .FirstOrDefault(tb => tb.Name == "GroupSummaryText");
+
+            if (existingSummaryBlock != null)
+            {
+                existingSummaryBlock.Text = summaryText;
+            }
+            else
+            {
+                var panel = header.GetVisualDescendants()
+                    .OfType<StackPanel>()
+                    .FirstOrDefault(p => p.Orientation == Avalonia.Layout.Orientation.Horizontal);
+
+                if (panel != null && !string.IsNullOrEmpty(summaryText))
                 {
-                    existingSummaryBlock.Text = summaryText;
-                }
-                else
-                {
-                    var panel = header.GetVisualDescendants()
-                        .OfType<StackPanel>()
-                        .FirstOrDefault(p => p.Orientation == Avalonia.Layout.Orientation.Horizontal);
-
-                    if (panel != null && !string.IsNullOrEmpty(summaryText))
+                    var summaryBlock = new TextBlock
                     {
-                        var summaryBlock = new TextBlock
-                        {
-                            Name = "GroupSummaryText",
-                            Text = summaryText,
-                            Margin = new Thickness(15, 0, 0, 0),
-                            FontWeight = FontWeight.Bold,
-                            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
-                        };
-                        summaryBlock.Classes.Add("SummaryText");
-                        panel.Children.Add(summaryBlock);
-                    }
+                        Name = "GroupSummaryText",
+                        Text = summaryText,
+                        Margin = new Thickness(15, 0, 0, 0),
+                        FontWeight = FontWeight.Bold,
+                        VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
+                    };
+                    summaryBlock.Classes.Add("SummaryText");
+                    panel.Children.Add(summaryBlock);
                 }
             }
         }

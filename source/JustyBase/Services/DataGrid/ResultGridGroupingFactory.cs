@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.ComponentModel;
 using System.Globalization;
 using Avalonia.Collections;
@@ -91,6 +91,43 @@ public sealed class ResultGridGroupKeySortComparer : IComparer<object>
 }
 
 /// <summary>
+/// Group description for the result grid. <see cref="PropertyName"/> is the
+/// user-visible column header, while <see cref="ColumnIndex"/> remains the stable key
+/// used by the grouping panel and toggle logic, so duplicate headers cannot confuse
+/// the model and the group header never shows the internal <c>Fields[index]</c> path.
+/// </summary>
+public sealed class ResultGridGroupDescription : DataGridGroupDescription
+{
+    public ResultGridGroupDescription(string columnHeader, int columnIndex)
+    {
+        ArgumentNullException.ThrowIfNull(columnHeader);
+        ArgumentOutOfRangeException.ThrowIfNegative(columnIndex);
+        ColumnHeader = columnHeader;
+        ColumnIndex = columnIndex;
+    }
+
+    /// <summary>Header shown as the group label ("NAME = VALUE").</summary>
+    public string ColumnHeader { get; }
+
+    /// <summary>Column index the grouping reads, independent of the display header.</summary>
+    public int ColumnIndex { get; }
+
+    public override string PropertyName => ColumnHeader;
+
+    public override object GroupKeyFromItem(object item, int level, CultureInfo culture)
+        => ResultGridGroupingFactory.GetGroupKeyValue(item as TableRow, ColumnIndex);
+
+#if LOCAL_PRODATAGRID
+    // Fork-only fast path (PR #430). Stock ProDataGrid 12.2.0 has no
+    // GroupKeyComparer; the default scanning/equality behavior is correct there.
+    public override IEqualityComparer<object> GroupKeyComparer => ResultGridGroupKeyComparer.Instance;
+
+    public override bool KeysMatch(object groupKey, object itemKey)
+        => ResultGridGroupKeyComparer.Instance.Equals(groupKey, itemKey);
+#endif
+}
+
+/// <summary>
 /// Builds result-grid group and sort descriptions without property-path reflection.
 /// </summary>
 /// <remarks>
@@ -116,10 +153,13 @@ public static class ResultGridGroupingFactory
             return null;
         }
 
-        return new DataGridGeneratedGroupDescription<TableRow, object>(
-            GroupPropertyNameHelper.CreatePropertyName(columnIndex),
-            row => GetGroupKeyValue(row, columnIndex),
-            ResultGridGroupKeyComparer.Instance);
+        string header = table.Headers[columnIndex];
+        if (string.IsNullOrWhiteSpace(header))
+        {
+            header = GroupPropertyNameHelper.CreatePropertyName(columnIndex);
+        }
+
+        return new ResultGridGroupDescription(header, columnIndex);
     }
 
     /// <summary>
@@ -134,14 +174,49 @@ public static class ResultGridGroupingFactory
             return null;
         }
 
+        // The comparer itself is ascending; the direction is applied by the
+        // DataGridComparerSortDescription wrapper.
         return DataGridSortDescription.FromComparer(
-            new ResultGridRowColumnComparer(columnIndex),
+            new ResultGridRowColumnComparer(columnIndex, descending: false),
             direction);
     }
 
-    /// <summary>Compares two rows by one column's value.</summary>
-    private sealed class ResultGridRowColumnComparer(int columnIndex) : IComparer
+    /// <summary>Compares two rows by one column's value, honouring the sort direction.</summary>
+    public static IComparer<TableRow> CreateRowComparer(int columnIndex, ListSortDirection direction = ListSortDirection.Ascending)
+        => new ResultGridRowColumnComparer(columnIndex, direction == ListSortDirection.Descending);
+
+    /// <summary>
+    /// Comparer over group keys that is a total order consistent with
+    /// <see cref="ResultGridGroupKeyComparer"/>: values that compare equal but are not the same
+    /// key (a boxed <see cref="int"/> and a boxed <see cref="long"/> holding the same number, for
+    /// example) are still separated deterministically. Without that tie-break the same group key
+    /// could appear in several non-adjacent runs, and the view would emit one header per run.
+    /// </summary>
+    public static IComparer<object> CreateGroupKeyComparer(ListSortDirection direction = ListSortDirection.Ascending)
+        => new ResultGridGroupKeyOrderComparer(direction == ListSortDirection.Descending);
+
+    /// <summary>Sort key for one row: the value the grouping uses for <paramref name="columnIndex"/>.</summary>
+    public static Func<TableRow, object> CreateGroupKeySelector(int columnIndex)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(columnIndex);
+        return row => GetGroupKeyValue(row, columnIndex);
+    }
+
+    /// <summary>Non-generic view of <see cref="CreateRowComparer"/> for DataGrid sort descriptions.</summary>
+    public static IComparer CreateRowComparerUntyped(int columnIndex, ListSortDirection direction = ListSortDirection.Ascending)
+        => new ResultGridRowColumnComparer(columnIndex, direction == ListSortDirection.Descending);
+
+    /// <summary>Compares two rows by one column's value.</summary>
+    private sealed class ResultGridRowColumnComparer(int columnIndex, bool descending) : IComparer, IComparer<TableRow>
+    {
+        public int Compare(TableRow? x, TableRow? y)
+        {
+            int result = ResultGridGroupKeySortComparer.Instance.Compare(
+                GetGroupKeyValue(x, columnIndex),
+                GetGroupKeyValue(y, columnIndex));
+            return descending ? -result : result;
+        }
+
         public int Compare(object? x, object? y)
         {
             if (x is not TableRow left || y is not TableRow right)
@@ -149,9 +224,34 @@ public static class ResultGridGroupingFactory
                 return 0;
             }
 
-            return ResultGridGroupKeySortComparer.Instance.Compare(
-                GetGroupKeyValue(left, columnIndex),
-                GetGroupKeyValue(right, columnIndex));
+            return Compare(left, right);
+        }
+    }
+
+    /// <summary>
+    /// Total order over group keys, used as the sort key for grouping. Adds a stable
+    /// tie-break to <see cref="ResultGridGroupKeySortComparer"/> so equal-but-different
+    /// keys never interleave.
+    /// </summary>
+    private sealed class ResultGridGroupKeyOrderComparer(bool descending) : IComparer<object>
+    {
+        public int Compare(object? x, object? y)
+        {
+            int result = ResultGridGroupKeySortComparer.Instance.Compare(x, y);
+            if (result == 0 && !ReferenceEquals(x, y) && x is not null && y is not null && !Equals(x, y))
+            {
+                // Same comparable value, different key identity (int vs long, decimal scale...).
+                // Order by runtime type name, then by the invariant text, so the result is total.
+                result = string.CompareOrdinal(x.GetType().FullName, y.GetType().FullName);
+                if (result == 0)
+                {
+                    result = string.CompareOrdinal(
+                        Convert.ToString(x, CultureInfo.InvariantCulture),
+                        Convert.ToString(y, CultureInfo.InvariantCulture));
+                }
+            }
+
+            return descending ? -result : result;
         }
     }
 

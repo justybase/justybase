@@ -24,7 +24,6 @@
 			 ChangeColumVisiblityCommand="{Binding ChangeColumVisiblityCommand, Mode=OneWayToSource}"
 			 SelectedColumnCells="{Binding SelectedColumnCells, Mode=OneWayToSource}"
 			 StatsText="{Binding StatsText, Mode=OneWayToSource}"
-			 SelectedItems="{Binding SelectedItems, Mode=OneWayToSource}"
 			 
 			 TriggerSearchTimerCommand="{Binding TriggerSearchTimerCommand, Mode=OneWayToSource}"
 			 Copy1Command="{Binding Copy1Command}">
@@ -340,78 +339,106 @@
 				</Button>
 			</StackPanel>
 		</WrapPanel>
-		<!-- Grouping Panel - Drop Zone for column headers -->
-		<Border Grid.Row="2" Grid.Column="0" 
+		<!-- Grouping panel: hidden until grouping exists or a column header is being dragged. -->
+		<Border Grid.Row="2" Grid.Column="0"
 				Name="GroupingPanelBorder"
-				IsVisible="{Binding !HasError}"
+				IsVisible="{Binding ShowGroupingPanel}"
 				Background="{DynamicResource SystemChromeLowColor}"
-				Padding="4 2" MinHeight="28"
+				Padding="4 6" MinHeight="26"
 				DragDrop.AllowDrop="True">
 			<Border.Styles>
 				<Style Selector="Border">
-					<!-- Default state transition -->
 					<Setter Property="Transitions">
 						<Transitions>
-							<BrushTransition Property="Background" Duration="0:0:0.2"/>
-							<BrushTransition Property="BorderBrush" Duration="0:0:0.2"/>
+							<BrushTransition Property="Background" Duration="0:0:0.15"/>
+							<BrushTransition Property="BorderBrush" Duration="0:0:0.15"/>
 						</Transitions>
 					</Setter>
-					<Setter Property="BorderThickness" Value="2"/>
-					<Setter Property="BorderBrush" Value="Transparent"/>
+					<Setter Property="BorderThickness" Value="1"/>
+					<Setter Property="BorderBrush" Value="{DynamicResource SystemControlForegroundBaseLowBrush}"/>
+					<Setter Property="CornerRadius" Value="4"/>
 				</Style>
 				<Style Selector="Border.dragOver">
 					<Setter Property="Background" Value="{DynamicResource SystemAccentColorLight3Brush}"/>
 					<Setter Property="BorderBrush" Value="{DynamicResource SystemAccentColorBrush}"/>
+					<Setter Property="BorderThickness" Value="2"/>
 				</Style>
 			</Border.Styles>
-			<Grid>
-				<!-- Placeholder text when no groups -->
-				<TextBlock Text="Drag a column header here to group..." 
-						   ToolTip.Tip="You can drag and drop column headers here to group by that column. Drag again to reorder or click the × button to remove from grouping."
-						   Foreground="{DynamicResource SystemBaseMediumColorBrush}"
-						   FontStyle="Italic" FontSize="11"
-						   VerticalAlignment="Center"
-						   IsVisible="{Binding !GroupedColumns.Count}"/>
-				<!-- Grouped columns tags -->
-				<ItemsControl ItemsSource="{Binding GroupedColumns}"
-							  IsVisible="{Binding GroupedColumns.Count}">
-					<ItemsControl.ItemsPanel>
-						<ItemsPanelTemplate>
-							<WrapPanel Orientation="Horizontal"/>
-						</ItemsPanelTemplate>
-					</ItemsControl.ItemsPanel>
-					<ItemsControl.ItemTemplate>
-						<DataTemplate x:DataType="x:String">
-							<Border Background="{DynamicResource SystemControlBackgroundBaseLowBrush}" 
-									BorderBrush="{DynamicResource SystemControlForegroundBaseMediumBrush}"
-									BorderThickness="1"
-									CornerRadius="3" Margin="2" Padding="6 2"
-									DragDrop.AllowDrop="True">
-								<Interaction.Behaviors>
-									<behaviors:GroupedColumnReorderBehavior 
-										ReorderDataFormat="ReorderColumnName"
-										MoveGroupAction="{Binding #RootView.MoveGroupAction}" />
-								</Interaction.Behaviors>
-								<Border.Styles>
-									<Style Selector="Border">
-										<Setter Property="Opacity" Value="1.0"/>
-									</Style>
-									<Style Selector="Border.dragging">
-										<Setter Property="Opacity" Value="0.5"/>
-										<Setter Property="Background" Value="{DynamicResource SystemControlBackgroundBaseMediumBrush}"/>
-									</Style>
-								</Border.Styles>
-								<StackPanel Orientation="Horizontal" Spacing="4">
-									<TextBlock Text="{Binding}" VerticalAlignment="Center" FontSize="12"/>
-									<Button Content="×" Padding="2 0" FontSize="14" Background="Transparent"
-											Command="{Binding $parent[UserControl].((vm:SqlResultsViewModel)DataContext).RemoveFromGroupCommand}"
-											CommandParameter="{Binding}"/>
-								</StackPanel>
-							</Border>
-						</DataTemplate>
-					</ItemsControl.ItemTemplate>
-				</ItemsControl>
-			</Grid>
+			<DockPanel LastChildFill="True" VerticalAlignment="Center">
+				<!-- Clear on the right, like the web version. -->
+				<Button DockPanel.Dock="Right"
+						Content="Clear"
+						FontSize="11"
+						Padding="6 2"
+						Margin="8 0 0 0"
+						Background="Transparent"
+						BorderThickness="0"
+						Foreground="{DynamicResource GroupChipForegroundBrush}"
+						Command="{Binding ClearGroupingCommand}"
+						IsVisible="{Binding GroupedColumns.Count}"/>
+				<StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+					<TextBlock Text="GROUP BY"
+							   FontSize="10"
+							   FontWeight="Bold"
+							   LetterSpacing="1"
+							   Foreground="{DynamicResource GroupChipForegroundBrush}"
+							   VerticalAlignment="Center"/>
+					<ItemsControl ItemsSource="{Binding GroupedColumns}">
+						<ItemsControl.ItemsPanel>
+							<ItemsPanelTemplate>
+								<WrapPanel Orientation="Horizontal"/>
+							</ItemsPanelTemplate>
+						</ItemsControl.ItemsPanel>
+						<ItemsControl.ItemTemplate>
+							<DataTemplate x:DataType="x:String">
+								<Border Background="{DynamicResource GroupChipBackgroundBrush}"
+										BorderBrush="{DynamicResource GroupChipForegroundBrush}"
+										BorderThickness="1"
+										CornerRadius="4"
+										Padding="5 2"
+										DragDrop.AllowDrop="True">
+									<Interaction.Behaviors>
+										<behaviors:GroupedColumnReorderBehavior
+											ReorderDataFormat="ReorderColumnName"
+											MoveGroupAction="{Binding #RootView.MoveGroupAction}" />
+									</Interaction.Behaviors>
+									<Border.Styles>
+										<Style Selector="Border">
+											<Setter Property="Opacity" Value="1.0"/>
+										</Style>
+										<Style Selector="Border.dragging">
+											<Setter Property="Opacity" Value="0.5"/>
+										</Style>
+									</Border.Styles>
+									<StackPanel Orientation="Horizontal" Spacing="5">
+										<TextBlock Text="⠿" FontSize="12"
+												   Foreground="{DynamicResource GroupChipForegroundBrush}"
+												   VerticalAlignment="Center"
+												   ToolTip.Tip="Drag to reorder"/>
+										<TextBlock Text="{Binding}" VerticalAlignment="Center" FontSize="11"
+												   Foreground="{DynamicResource GroupChipForegroundBrush}"/>
+										<Button Content="×" Padding="3 0" FontSize="12" Background="Transparent"
+												BorderThickness="0"
+												Foreground="{DynamicResource GroupChipForegroundBrush}"
+												Command="{Binding $parent[UserControl].((vm:SqlResultsViewModel)DataContext).RemoveFromGroupCommand}"
+												CommandParameter="{Binding}"/>
+									</StackPanel>
+								</Border>
+							</DataTemplate>
+						</ItemsControl.ItemTemplate>
+					</ItemsControl>
+					<TextBlock Text="Drag another column header here"
+							   Foreground="{DynamicResource GroupingHintBrush}"
+							   FontSize="11"
+							   VerticalAlignment="Center"
+							   IsVisible="{Binding GroupedColumns.Count}"/>
+					<TextBlock Text="Drag a column header here to group rows"
+							   Foreground="{DynamicResource GroupingHintBrush}"
+							   FontSize="11"
+							   VerticalAlignment="Center"
+							   IsVisible="{Binding !GroupedColumns.Count}"/>
+				</StackPanel>
+			</DockPanel>
 		</Border>
 		<Border Grid.Row="3" Grid.Column="0"
 				IsVisible="{Binding ShowLoadingOverlay}"
@@ -435,7 +462,7 @@
  				Grid.Row="3" Grid.Column="0"
  				Name="ResultDataGrid"
 				AutoGenerateColumns="False"
- 				ItemsSource="{Binding GridCollectionView}"
+				ItemsSource="{Binding GridItems}"
  				GridLinesVisibility="All"
  				HeadersVisibility="All"
 				CanUserSortColumns="True"
@@ -463,7 +490,101 @@
 			</DataGrid.RowHeightEstimator>
  			<DataGrid.Styles>
 				<Style Selector="DataGridRow.odd-row">
-					<Setter Property="Background" Value="{DynamicResource SystemChromeMediumColorBrush}"/>
+					<Setter Property="Background" Value="{DynamicResource ResultRowStripeBrush}"/>
+				</Style>
+				<Style Selector="DataGridCell.pinnedStyle" >
+					<Setter Property="HorizontalContentAlignment" Value="Right" />
+				</Style>
+				<!-- Flat virtual grouping: group headers are ordinary rows carrying a synthetic
+				     item. These selectors come after pinnedStyle on purpose, so a label that lands
+				     in a numeric column is still left aligned like a sticky group cell.
+
+				     Visual language: grouping is structure, not data. The grid already spends blue
+				     on value colours and grid lines, so a blue band turns the whole result into one
+				     blue haze and the data rows stop standing out. Group rows are therefore a
+				     neutral band with a dark label plus a 3 px accent rail on the label cell — the
+				     rail is the only saturated element, so a group row is recognisable at a glance
+				     without competing with the values inside it. -->
+				<Style Selector="DataGridRow.virtualGroupHeader">
+					<Setter Property="Background" Value="{DynamicResource ResultGroupLevel0Brush}"/>
+					<Setter Property="Foreground" Value="{DynamicResource ResultGroupForegroundBrush}"/>
+					<Setter Property="FontWeight" Value="SemiBold"/>
+					<!-- Bottom rule separates a group band from the rows beneath it even when the
+					     background tint alone is subtle. -->
+					<Setter Property="BorderBrush" Value="{DynamicResource ResultGroupSeparatorBrush}"/>
+					<Setter Property="BorderThickness" Value="0,0,0,1"/>
+				</Style>
+				<Style Selector="DataGridRow.virtualGroupLevel1">
+					<Setter Property="Background" Value="{DynamicResource ResultGroupLevel1Brush}"/>
+					<Setter Property="Foreground" Value="{DynamicResource ResultGroupForegroundBrush}"/>
+					<Setter Property="FontWeight" Value="Normal"/>
+					<Setter Property="BorderBrush" Value="{DynamicResource ResultGroupSeparatorBrush}"/>
+					<Setter Property="BorderThickness" Value="0,0,0,1"/>
+				</Style>
+				<Style Selector="DataGridRow.virtualGroupLevel2">
+					<Setter Property="Background" Value="{DynamicResource ResultGroupLevel2Brush}"/>
+					<Setter Property="Foreground" Value="{DynamicResource ResultGroupForegroundBrush}"/>
+					<Setter Property="FontWeight" Value="Normal"/>
+					<Setter Property="BorderBrush" Value="{DynamicResource ResultGroupSeparatorBrush}"/>
+					<Setter Property="BorderThickness" Value="0,0,0,1"/>
+				</Style>
+				<!-- Hover on a group row stays in the neutral band family; the blue data-row
+				     hover would read as "this row is a leaf". -->
+				<Style Selector="DataGridRow.virtualGroupHeader:pointerover">
+					<Setter Property="Background" Value="{DynamicResource ResultGroupHoverBrush}"/>
+				</Style>
+				<Style Selector="DataGridRow.virtualGroupLevel1:pointerover">
+					<Setter Property="Background" Value="{DynamicResource ResultGroupHoverBrush}"/>
+				</Style>
+				<Style Selector="DataGridRow.virtualGroupLevel2:pointerover">
+					<Setter Property="Background" Value="{DynamicResource ResultGroupHoverBrush}"/>
+				</Style>
+				<!-- A group row is a single band, not a table of empty cells. -->
+				<Style Selector="DataGridRow.virtualGroupHeader DataGridCell">
+					<Setter Property="Background" Value="Transparent"/>
+					<Setter Property="BorderThickness" Value="0"/>
+					<Setter Property="BorderBrush" Value="Transparent"/>
+				</Style>
+				<Style Selector="DataGridRow.virtualGroupLevel1 DataGridCell">
+					<Setter Property="Background" Value="Transparent"/>
+					<Setter Property="BorderThickness" Value="0"/>
+					<Setter Property="BorderBrush" Value="Transparent"/>
+				</Style>
+				<Style Selector="DataGridRow.virtualGroupLevel2 DataGridCell">
+					<Setter Property="Background" Value="Transparent"/>
+					<Setter Property="BorderThickness" Value="0"/>
+					<Setter Property="BorderBrush" Value="Transparent"/>
+				</Style>
+				<!-- The label cell carries the accent rail: a fixed, always-visible marker of
+				     "this row is a group", independent of scrolling and striping. -->
+				<Style Selector="DataGridRow DataGridCell.virtualGroupLabelCell">
+					<Setter Property="HorizontalContentAlignment" Value="Left"/>
+					<Setter Property="BorderBrush" Value="{DynamicResource ResultGroupAccentBrush}"/>
+					<Setter Property="BorderThickness" Value="3,0,0,0"/>
+				</Style>
+				<Style Selector="DataGridRow.virtualGroupLevel1 DataGridCell.virtualGroupLabelCell">
+					<Setter Property="BorderBrush" Value="{DynamicResource ResultGroupAccentMutedBrush}"/>
+				</Style>
+				<Style Selector="DataGridRow.virtualGroupLevel2 DataGridCell.virtualGroupLabelCell">
+					<Setter Property="BorderBrush" Value="{DynamicResource ResultGroupAccentMutedBrush}"/>
+				</Style>
+				<Style Selector="DataGridRow.virtualGroupHeader DataGridRowHeader">
+					<Setter Property="Cursor" Value="Hand"/>
+					<!-- A tinted gutter turns the group row into an unmistakable band: the row
+					     header is outside the scrolling cells, so the marker never drifts. -->
+					<Setter Property="Background" Value="{DynamicResource ResultGroupGutterBrush}"/>
+					<Setter Property="Foreground" Value="{DynamicResource ResultGroupForegroundBrush}"/>
+					<Setter Property="FontWeight" Value="Bold"/>
+				</Style>
+				<Style Selector="DataGridRow.virtualGroupLevel1 DataGridRowHeader">
+					<Setter Property="Background" Value="{DynamicResource ResultGroupGutterBrush}"/>
+					<Setter Property="Foreground" Value="{DynamicResource ResultGroupForegroundBrush}"/>
+					<Setter Property="FontWeight" Value="SemiBold"/>
+				</Style>
+				<Style Selector="DataGridRow.virtualGroupLevel2 DataGridRowHeader">
+					<Setter Property="Background" Value="{DynamicResource ResultGroupLevel2Brush}"/>
+					<Setter Property="Foreground" Value="{DynamicResource ResultGroupForegroundBrush}"/>
+					<Setter Property="FontWeight" Value="Normal"/>
 				</Style>
 				<Style Selector="DataGrid /template/ ScrollBar#PART_HorizontalScrollbar">
 					<Setter Property="AllowAutoHide" Value="True"/>
@@ -471,8 +592,43 @@
 				<Style Selector="DataGrid /template/ ScrollBar#PART_VerticalScrollbar">
 					<Setter Property="AllowAutoHide" Value="True"/>
 				</Style>
-				<Style Selector="DataGridCell.pinnedStyle" >
-					<Setter Property="HorizontalContentAlignment" Value="Right" />
+				<!-- Result values are tinted by type, same palette as the VS Code / web clients. -->
+				<Style Selector="DataGridCell.numericValue">
+					<Setter Property="Foreground" Value="{DynamicResource ResultNumericBrush}" />
+				</Style>
+				<Style Selector="DataGridCell.temporalValue">
+					<Setter Property="Foreground" Value="{DynamicResource ResultTemporalBrush}" />
+				</Style>
+				<Style Selector="DataGridCell.textValue">
+					<Setter Property="Foreground" Value="{DynamicResource ResultTextBrush}" />
+				</Style>
+				<Style Selector="DataGridCell.boolValue">
+					<Setter Property="Foreground" Value="{DynamicResource ResultBooleanTrueBrush}" />
+				</Style>
+				<!-- Group cells opt out of the per-type value colours declared just above: inside a
+				     band green numbers and purple dates fight the band and make a group row read as
+				     data. These selectors stay after the value tints so they win. The label keeps
+				     the row weight, aggregates are muted and normal weight. -->
+				<Style Selector="DataGridRow.virtualGroupHeader DataGridCell">
+					<Setter Property="Foreground" Value="{DynamicResource ResultGroupForegroundBrush}"/>
+				</Style>
+				<Style Selector="DataGridRow.virtualGroupLevel1 DataGridCell">
+					<Setter Property="Foreground" Value="{DynamicResource ResultGroupForegroundBrush}"/>
+				</Style>
+				<Style Selector="DataGridRow.virtualGroupLevel2 DataGridCell">
+					<Setter Property="Foreground" Value="{DynamicResource ResultGroupForegroundBrush}"/>
+				</Style>
+				<Style Selector="DataGridRow.virtualGroupHeader DataGridCell.virtualGroupAggregateCell">
+					<Setter Property="Foreground" Value="{DynamicResource ResultGroupAggregateForegroundBrush}"/>
+					<Setter Property="FontWeight" Value="Normal"/>
+				</Style>
+				<Style Selector="DataGridRow.virtualGroupLevel1 DataGridCell.virtualGroupAggregateCell">
+					<Setter Property="Foreground" Value="{DynamicResource ResultGroupAggregateForegroundBrush}"/>
+					<Setter Property="FontWeight" Value="Normal"/>
+				</Style>
+				<Style Selector="DataGridRow.virtualGroupLevel2 DataGridCell.virtualGroupAggregateCell">
+					<Setter Property="Foreground" Value="{DynamicResource ResultGroupAggregateForegroundBrush}"/>
+					<Setter Property="FontWeight" Value="Normal"/>
 				</Style>
 			</DataGrid.Styles>
 			<DataGrid.ContextMenu>

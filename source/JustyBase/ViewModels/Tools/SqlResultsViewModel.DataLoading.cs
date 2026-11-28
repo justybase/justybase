@@ -1,4 +1,4 @@
-using System.Data;
+﻿using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
 using JustyBase.Helpers;
@@ -344,6 +344,7 @@ partial class SqlResultsViewModel
                     }
                 }
 
+                DropUnfilteredGroupedView();
                 GridCollectionView = new Avalonia.Collections.DataGridCollectionView(CurrentResultsTable.FilteredRows);
                 ViewBridge?.ResumeGridBinding(clearSelection: true);
                 GridVisible = true;
@@ -439,6 +440,7 @@ partial class SqlResultsViewModel
 
     private void PublishFilteredRows(IReadOnlyList<TableRow> rows, bool replace, bool rebuildIndexMap = true)
     {
+        DropUnfilteredGroupedView();
         lock (_lock)
         {
             if (replace)
@@ -503,6 +505,7 @@ partial class SqlResultsViewModel
         SpillPageIndex = pageIndex;
         var rows = page.Select(fields => new TableRow { Fields = fields! }).ToList();
 
+        DropUnfilteredGroupedView();
         lock (_lock)
         {
             CurrentResultsTable.Rows.Clear();
@@ -615,6 +618,7 @@ partial class SqlResultsViewModel
                 CurrentResultsTable.RebuildRowIndexMap();
             }
 
+            DropUnfilteredGroupedView();
             GridCollectionView = new Avalonia.Collections.DataGridCollectionView(CurrentResultsTable.FilteredRows);
             RowsLoadingMessage = $"{rows.Count:N0} rows materialized for grouping";
             NotifySpillCommands();

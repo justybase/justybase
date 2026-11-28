@@ -1,4 +1,4 @@
-using Avalonia.Controls.Templates;
+﻿using Avalonia.Controls.Templates;
 using JustyBase.Behaviors;
 using JustyBase.Models;
 using JustyBase.Services.DataGrid;
@@ -90,6 +90,8 @@ public sealed partial class SqlResultsView
                 UnpinIcon = this.Resources["btPinData2"] as StreamGeometry ?? throw new InvalidOperationException("btPinData2 resource not found"),
                 ViewModel = DataContext as SqlResultsViewModel,
                 RefreshSummaryRowWidths = RefreshSummaryRowWidths,
+                ColumnDragStateChanged = dragging =>
+                    (DataContext as SqlResultsViewModel)?.SetColumnDragging(dragging),
                 SavedIndex = savedI
             };
             return ColumnHeaderFactory.CreateHeaderControl(table, index, ctx);

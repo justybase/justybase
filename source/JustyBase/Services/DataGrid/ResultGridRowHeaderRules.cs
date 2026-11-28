@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 
 namespace JustyBase.Services.DataGrid;
 
@@ -9,8 +9,11 @@ namespace JustyBase.Services.DataGrid;
 /// </summary>
 public static class ResultGridRowHeaderRules
 {
-    /// <summary>Item counter shown inside a grouped-row header.</summary>
-    public const string GroupItemCountFormat = "({0:N0} Items)";
+    /// <summary>Item counter shown inside a grouped-row header (thousands separator).</summary>
+    public const string GroupItemCountFormat = "({0:N0})";
+
+    /// <summary>Group label in the flat layout: <c>NAME = VALUE (count)</c>.</summary>
+    public const string GroupPropertyNameFormat = "{0} =";
 
     /// <summary>
     /// Row numbers are 1-based and grouped according to the active culture

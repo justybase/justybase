@@ -78,6 +78,7 @@ jobs:
         run: |
           dotnet build .\source\JustyBase.Tests\JustyBase.Tests.csproj -c Debug --no-restore
           dotnet build .\source\JustyBase.HeadlessTests\JustyBase.HeadlessTests.csproj -c Debug --no-restore
+          dotnet build .\..\JustyBase.NetezzaSql\tests\JustyBase.Parquet.Tests\JustyBase.Parquet.Tests.csproj -c Debug --no-restore
       - name: Test with coverage
         run: >
           dotnet test .\source\JustyBase.Tests\JustyBase.Tests.csproj
@@ -87,6 +88,11 @@ jobs:
           --results-directory ./TestResults
           --
           DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=cobertura
+      - name: Parquet writer interop tests (independent reader)
+        run: >
+          dotnet test .\..\JustyBase.NetezzaSql\tests\JustyBase.Parquet.Tests\JustyBase.Parquet.Tests.csproj
+          -c Debug --no-build
+          --filter "Category!=Integration&Category!=Live"
       - name: Upload coverage report
         if: always()
         uses: actions/upload-artifact@v4

@@ -24,7 +24,7 @@ Be respectful and inclusive. We welcome contributions from everyone.
 
 ### Dependencies
 
-The DataGrid and hierarchical schema tree are restored from the official `ProDataGrid` NuGet package, version `12.0.5`.
+The DataGrid and hierarchical schema tree are restored from the official `ProDataGrid` NuGet package, version `12.2.0`. When a sibling `../ProDataGrid` checkout exists, the grid is built from that source instead (see `UseLocalProDataGrid` in `Directory.Build.props`), which is how local grid fixes are validated before they ship in a package.
 
 Builds require the sibling checkouts `../JustyBase.NetezzaSql` and `../JustyBase.UCanAccessCs`. Their projects are listed in `JustyBase.slnx` and used directly through project references; there is no NuGet fallback for these libraries. GitHub Actions workflow definitions check out both repositories next to `JustyBase` before restore/build.
 

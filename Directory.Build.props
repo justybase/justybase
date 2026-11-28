@@ -54,5 +54,15 @@
     <!-- Managed DB2 driver and IBM.Data.Db2 compatibility API, restored from NuGet. -->
     <JustyBaseDb2PackageVersion Condition="'$(JustyBaseDb2PackageVersion)' == ''">0.1.0-alpha.1</JustyBaseDb2PackageVersion>
 
+    <!--
+      Optional local ProDataGrid source build. When the sibling checkout is present
+      (and UseLocalProDataGrid is not explicitly false), the grid is compiled from
+      source so local performance fixes can be validated before they reach a
+      published package. Without the sibling — including CI — the nuget.org
+      package is used as before.
+    -->
+    <ProDataGridLocalProject>$(JustyBaseLibrariesRoot)ProDataGrid\src\Avalonia.Controls.DataGrid\Avalonia.Controls.DataGrid.csproj</ProDataGridLocalProject>
+    <UseLocalProDataGrid Condition="'$(UseLocalProDataGrid)' == '' And Exists('$(ProDataGridLocalProject)')">true</UseLocalProDataGrid>
+
   </PropertyGroup>
 </Project>

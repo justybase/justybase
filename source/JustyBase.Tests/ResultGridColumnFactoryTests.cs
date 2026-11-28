@@ -1,4 +1,4 @@
-using Avalonia.Controls;
+﻿using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
 using Avalonia.Data.Converters;
@@ -32,6 +32,25 @@ public class ResultGridColumnFactoryTests
         // Cell bindings are compiled (Native AOT compatible), not reflection paths.
         var binding = Assert.IsType<CompiledBinding>(column.Binding);
         Assert.Same(converter, binding.Converter);
+    }
+
+    [Fact]
+    public void CreateColumn_CompiledBindingPathMatchesSortMemberPath()
+    {
+        var table = CreateSingleColumnTable(TypeCode.String, 6, ["a", "b"]);
+        var valueConverters = new List<IValueConverter>();
+
+        DataGridBoundColumn column = ResultGridColumnFactory.CreateColumn(
+            table,
+            0,
+            CreateHeaderTemplate(),
+            new Dictionary<string, int>(),
+            valueConverters);
+
+        // The grid resolves search/sort/filter accessors from the compiled binding
+        // when reflection is disabled; the paths must therefore agree.
+        var binding = Assert.IsType<CompiledBinding>(column.Binding);
+        Assert.Equal(column.SortMemberPath, binding.Path!.ToString());
     }
 
     [Fact]

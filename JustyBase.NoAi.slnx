@@ -40,6 +40,7 @@
     <Project Path="source/JustyBase.IntegrationTests/JustyBase.IntegrationTests.csproj" />
     <Project Path="source/JustyBase.LiveTests/JustyBase.LiveTests.csproj" />
     <Project Path="source/JustyBase.Tests/JustyBase.Tests.csproj" />
+    <Project Path="../JustyBase.NetezzaSql/tests/JustyBase.Parquet.Tests/JustyBase.Parquet.Tests.csproj" />
     <Project Path="../JustyBase.NetezzaSql/tests/JustyBase.NetezzaSql.Db2LiveTests/JustyBase.NetezzaSql.Db2LiveTests.csproj" />
   </Folder>
   <Folder Name="/JustyBase.NetezzaSql/">
@@ -50,6 +51,7 @@
     <Project Path="../JustyBase.NetezzaSql/JustyBase.NetezzaCatalogSql/JustyBase.NetezzaCatalogSql.csproj" />
     <Project Path="../JustyBase.NetezzaSql/JustyBase.Core/JustyBase.Core.csproj" />
     <Project Path="../JustyBase.NetezzaSql/JustyBase.ImportExport/JustyBase.ImportExport.csproj" />
+    <Project Path="../JustyBase.NetezzaSql/JustyBase.Parquet/JustyBase.Parquet.csproj" />
     <Project Path="../JustyBase.NetezzaSql/JustyBase.Ai.Contracts/JustyBase.Ai.Contracts.csproj" />
   </Folder>
   <Project Path="source/JustyBase.PluginBase/JustyBase.PluginBase.csproj" />

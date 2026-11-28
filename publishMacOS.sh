@@ -59,6 +59,12 @@ if [[ -d "$RUNTIMES_DIR" ]]; then
   find "$RUNTIMES_DIR" -mindepth 1 -maxdepth 1 -type d ! -name "$RID" -exec rm -rf {} +
 fi
 find "$PUBLISH_DIR" -type f \( -name '*.pdb' -o -name '*.dbg' \) -delete
+# XML documentation files are IntelliSense-only; identify them by the <doc> root element.
+find "$PUBLISH_DIR" -type f -name '*.xml' -exec sh -c '
+  for f do
+    if head -n 2 "$f" | grep -q "<doc"; then rm -f "$f"; fi
+  done
+' sh {} +
 (cd "$PUBLISH_DIR" && zip -q -r "$ZIP_PATH" .)
 test -s "$ZIP_PATH"
 echo "Created $ZIP_PATH"

@@ -1,4 +1,4 @@
-using Avalonia.Collections;
+﻿using Avalonia.Collections;
 using Avalonia.Controls.DataGridHierarchical;
 using Avalonia.Data;
 using Avalonia.Data.Core;
@@ -18,6 +18,7 @@ using JustyBase.Services;
 using JustyBase.Helpers;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 
 namespace JustyBase.ViewModels.Tools;
 
@@ -120,7 +121,7 @@ public partial class FileExplorerViewModel : Tool
         {
             GroupDescriptions =
             {
-                    new DataGridPathGroupDescription(nameof(SearchItem.Type))
+                    new SearchItemTypeGroupDescription()
             }
         };
         //var sortOrder = DataGridSortDescription.FromPath("Last write time", ListSortDirection.Descending);
@@ -168,10 +169,10 @@ public partial class FileExplorerViewModel : Tool
                 SearchInFiles = false;
                 if (_searchTimer is null)
                 {
-                _searchTimer = new DispatcherTimer
-                {
-                    Interval = TimeSpan.FromMilliseconds(500)
-                };
+                    _searchTimer = new DispatcherTimer
+                    {
+                        Interval = TimeSpan.FromMilliseconds(500)
+                    };
                     _searchTimer.Tick += SearchTimer_Tick;
                 }
                 _searchTimer.Stop();
@@ -555,7 +556,7 @@ public partial class FileExplorerViewModel : Tool
         await Task.Run(() =>
         {
             //Parallel.ForEach(SearchItemCollections, item =>
-            foreach(var item in SearchItemCollections)
+            foreach (var item in SearchItemCollections)
             {
                 try
                 {
@@ -929,7 +930,8 @@ public partial class FileExplorerViewModel : Tool
                                 }
                             }
 
-                            foreach (string dirPath in subDirs)                            {
+                            foreach (string dirPath in subDirs)
+                            {
                                 if (!seenDirs.Add(dirPath))
                                 {
                                     continue;
@@ -1096,6 +1098,20 @@ public partial class FileExplorerViewModel : Tool
                 }
         };
     }
+}
+
+/// <summary>
+/// Groups search results by <see cref="SearchItem.Type"/> without a property path,
+/// so the grouping stays available when ProDataGrid runs with reflection disabled.
+/// </summary>
+internal sealed class SearchItemTypeGroupDescription : DataGridGroupDescription
+{
+    public override string PropertyName => nameof(SearchItem.Type);
+
+    public override object GroupKeyFromItem(object item, int level, CultureInfo culture)
+        => item is SearchItem searchItem && !string.IsNullOrEmpty(searchItem.Type)
+            ? searchItem.Type
+            : item;
 }
 
 public sealed class SearchItem

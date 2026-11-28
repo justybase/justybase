@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in Windows DWM flip-model swapchain for Avalonia 12.2 (`Win32PlatformOptions.UseCompositionSwapChain`), enabled with `JUSTYBASE_COMPOSITION_SWAPCHAIN=1` and off by default until the smoke test in `docs/GRAPHICS_COMPOSITION_SWAPCHAIN.md` passes. `JustyBase.Screenshot` and the headless tests are not affected.
+
+### Changed
+
+- Avalonia properties in `SqlResultsView` and `ColumnPinBehavior` now use the Avalonia 12.2 `[GeneratedStyledProperty]` source generator instead of hand-written `AvaloniaProperty.Register`/`GetValue` boilerplate. Generated `*Property` fields keep the existing names, so XAML bindings and static class handlers are unchanged.
+
 ## [1.4.5] - 2026-11-15
 
 ### Fixed

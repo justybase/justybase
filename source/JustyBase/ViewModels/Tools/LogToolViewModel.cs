@@ -1,4 +1,4 @@
-using Avalonia.Collections;
+﻿using Avalonia.Collections;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Dock.Model.Core;
@@ -31,7 +31,9 @@ public sealed partial class LogToolViewModel : Tool
         {
             Filter = FilterRecords
         };
-        LogCollectionView.SortDescriptions.Add(DataGridSortDescription.FromPath("Timestamp", System.ComponentModel.ListSortDirection.Descending));
+        LogCollectionView.SortDescriptions.Add(DataGridSortDescription.FromAccessor(
+            new Avalonia.Controls.DataGridColumnValueAccessor<LogMessage, DateTime>(message => message.Timestamp),
+            System.ComponentModel.ListSortDirection.Descending));
     }
     private bool FilterRecords(object o)
     {
@@ -103,13 +105,13 @@ public sealed partial class LogToolViewModel : Tool
         {
             StringBuilder sb = new();
             sb.AppendLine("################################");
-        sb.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"Title: {SelectedLogItem.Title}");
-        sb.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"Message: {SelectedLogItem.Message}");
+            sb.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"Title: {SelectedLogItem.Title}");
+            sb.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"Message: {SelectedLogItem.Message}");
             sb.AppendLine("##Inner messages##");
             foreach (var item in SelectedLogItem.InnerMessages)
             {
-            sb.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"   title:{item.PairTitle}");
-            sb.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"   message:{item.PairMessage}");
+                sb.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"   title:{item.PairTitle}");
+                sb.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"   message:{item.PairMessage}");
                 sb.AppendLine();
             }
             sb.AppendLine("################################");

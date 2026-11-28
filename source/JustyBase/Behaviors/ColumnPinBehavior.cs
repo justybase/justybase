@@ -1,44 +1,20 @@
-using Avalonia.Xaml.Interactivity;
+﻿using Avalonia.Xaml.Interactivity;
 
 namespace JustyBase.Behaviors;
 
-public sealed class ColumnPinBehavior : Behavior<Button>
+public sealed partial class ColumnPinBehavior : Behavior<Button>
 {
-    public static readonly StyledProperty<string> ColumnNameProperty =
-        AvaloniaProperty.Register<ColumnPinBehavior, string>(nameof(ColumnName));
+    [GeneratedStyledProperty]
+    public partial string ColumnName { get; set; }
 
-    public static readonly StyledProperty<int> ColumnIndexProperty =
-        AvaloniaProperty.Register<ColumnPinBehavior, int>(nameof(ColumnIndex));
+    [GeneratedStyledProperty]
+    public partial int ColumnIndex { get; set; }
 
-    public static readonly StyledProperty<DataGrid> DataGridProperty =
-        AvaloniaProperty.Register<ColumnPinBehavior, DataGrid>(nameof(DataGrid));
+    [GeneratedStyledProperty]
+    public partial DataGrid DataGrid { get; set; }
 
-    public static readonly StyledProperty<bool> IsPinnedProperty =
-        AvaloniaProperty.Register<ColumnPinBehavior, bool>(nameof(IsPinned));
-
-    public string ColumnName
-    {
-        get => GetValue(ColumnNameProperty);
-        set => SetValue(ColumnNameProperty, value);
-    }
-
-    public int ColumnIndex
-    {
-        get => GetValue(ColumnIndexProperty);
-        set => SetValue(ColumnIndexProperty, value);
-    }
-
-    public DataGrid DataGrid
-    {
-        get => GetValue(DataGridProperty);
-        set => SetValue(DataGridProperty, value);
-    }
-
-    public bool IsPinned
-    {
-        get => GetValue(IsPinnedProperty);
-        set => SetValue(IsPinnedProperty, value);
-    }
+    [GeneratedStyledProperty]
+    public partial bool IsPinned { get; set; }
 
     private readonly Dictionary<string, int> _pinnedColumns = [];
 

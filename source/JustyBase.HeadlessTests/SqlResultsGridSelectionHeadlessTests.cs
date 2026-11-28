@@ -1,4 +1,4 @@
-using Avalonia.Controls;
+﻿using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -27,6 +27,19 @@ public sealed class SqlResultsGridSelectionHeadlessTests : HeadlessSessionTestBa
 
         AssertNoSelection(view, "result rebind");
         window.Close();
+        await Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task ResultsGrid_ViewModelSelectionTracksGridSelection() => RunWithAsyncUi(async () =>
+    {
+        var view = SqlResultsFindFlowHeadlessTests.CreateView(out var vm);
+
+        // The view model clears/mutates the grid selection directly, so it must
+        // hold the grid's own list. The old XAML OneWayToSource binding ran
+        // before the ResultDataGrid field was assigned and crashed on startup.
+        Assert.Same(view.ResultDataGrid.SelectedItems, vm.SelectedItems);
+
         await Task.CompletedTask;
     });
 

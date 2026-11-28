@@ -45,6 +45,34 @@
 					<x:Double x:Key="FontSizeXl">16</x:Double>
 					<x:Double x:Key="FontSize2Xl">19</x:Double>
 					<x:Double x:Key="FontSize3Xl">23</x:Double>
+					<!-- Result-grid value colours (VS Code light palette). -->
+					<SolidColorBrush x:Key="ResultNumericBrush" Color="#15803D" />
+					<SolidColorBrush x:Key="ResultTemporalBrush" Color="#6D28D9" />
+					<SolidColorBrush x:Key="ResultTextBrush" Color="#1D4ED8" />
+					<SolidColorBrush x:Key="ResultBooleanTrueBrush" Color="#15803D" />
+					<SolidColorBrush x:Key="ResultNullBrush" Color="#8A8A8A" />
+					<SolidColorBrush x:Key="GroupChipBackgroundBrush" Color="#E8F1FB" />
+					<SolidColorBrush x:Key="GroupChipForegroundBrush" Color="#1D4ED8" />
+					<SolidColorBrush x:Key="GroupingHintBrush" Color="#616161" />
+					<!-- Result-grid grouping: a structural grey band, not a coloured highlight. The
+					     grid already carries blue in value colours, grid lines and the grouping chips,
+					     so a blue-tinted group row turns the whole result into one blue haze and the
+					     data rows stop standing out. Greys read as structure; a single accent rail on
+					     the label cell is what marks a group row at a glance. -->
+					<SolidColorBrush x:Key="ResultGroupLevel0Brush" Color="#E4E4E4" />
+					<SolidColorBrush x:Key="ResultGroupLevel1Brush" Color="#ECECEC" />
+					<SolidColorBrush x:Key="ResultGroupLevel2Brush" Color="#F3F3F3" />
+					<SolidColorBrush x:Key="ResultGroupForegroundBrush" Color="#141414" />
+					<SolidColorBrush x:Key="ResultGroupAggregateForegroundBrush" Color="#5C5C5C" />
+					<SolidColorBrush x:Key="ResultGroupSeparatorBrush" Color="#BFBFBF" />
+					<SolidColorBrush x:Key="ResultGroupAccentBrush" Color="#2563EB" />
+					<SolidColorBrush x:Key="ResultGroupAccentMutedBrush" Color="#8FB2DE" />
+					<!-- Row-number gutter and hover stay in the same neutral family so a group row
+					     never flashes the blue data-row hover band. -->
+					<SolidColorBrush x:Key="ResultGroupGutterBrush" Color="#D2D2D2" />
+					<SolidColorBrush x:Key="ResultGroupHoverBrush" Color="#D9D9D9" />
+					<SolidColorBrush x:Key="ResultRowStripeBrush" Color="#F5F5F5" />
+					<SolidColorBrush x:Key="ResultRowHoverBrush" Color="#E4EFFB" />
 				</ResourceDictionary>
 				<ResourceDictionary x:Key="Dark">
 					<!-- VS Code dark palette: #1E1E1E / #252526 / #3E3E42. -->
@@ -76,6 +104,29 @@
 					<x:Double x:Key="FontSizeXl">16</x:Double>
 					<x:Double x:Key="FontSize2Xl">19</x:Double>
 					<x:Double x:Key="FontSize3Xl">23</x:Double>
+					<!-- Result-grid value colours (VS Code dark palette). -->
+					<SolidColorBrush x:Key="ResultNumericBrush" Color="#86EFAC" />
+					<SolidColorBrush x:Key="ResultTemporalBrush" Color="#D8B4FE" />
+					<SolidColorBrush x:Key="ResultTextBrush" Color="#93C5FD" />
+					<SolidColorBrush x:Key="ResultBooleanTrueBrush" Color="#22C55E" />
+					<SolidColorBrush x:Key="ResultNullBrush" Color="#858585" />
+					<SolidColorBrush x:Key="GroupChipBackgroundBrush" Color="#2D3D50" />
+					<SolidColorBrush x:Key="GroupChipForegroundBrush" Color="#9CDCFE" />
+					<SolidColorBrush x:Key="GroupingHintBrush" Color="#9A9A9A" />
+					<!-- Result-grid grouping: neutral grey bands, mirroring the light theme.
+					     The accent rail is the only saturated element on a group row. -->
+					<SolidColorBrush x:Key="ResultGroupLevel0Brush" Color="#383838" />
+					<SolidColorBrush x:Key="ResultGroupLevel1Brush" Color="#313131" />
+					<SolidColorBrush x:Key="ResultGroupLevel2Brush" Color="#2B2B2B" />
+					<SolidColorBrush x:Key="ResultGroupForegroundBrush" Color="#EDEDED" />
+					<SolidColorBrush x:Key="ResultGroupAggregateForegroundBrush" Color="#A8A8A8" />
+					<SolidColorBrush x:Key="ResultGroupSeparatorBrush" Color="#4F4F4F" />
+					<SolidColorBrush x:Key="ResultGroupAccentBrush" Color="#60A5FA" />
+					<SolidColorBrush x:Key="ResultGroupAccentMutedBrush" Color="#44688F" />
+					<SolidColorBrush x:Key="ResultGroupGutterBrush" Color="#444444" />
+					<SolidColorBrush x:Key="ResultGroupHoverBrush" Color="#3D3D3D" />
+					<SolidColorBrush x:Key="ResultRowStripeBrush" Color="#232323" />
+					<SolidColorBrush x:Key="ResultRowHoverBrush" Color="#243A52" />
 				</ResourceDictionary>
 			</ResourceDictionary.ThemeDictionaries>
 		<x:Double x:Key="ControlContentThemeFontSize">12</x:Double>

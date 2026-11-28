@@ -102,7 +102,7 @@ Dark theme screenshots are shown below for a consistent presentation.
 
 * [Avalonia](https://avaloniaui.net/) — cross-platform .NET UI
 * [Dock](https://github.com/wieslawsoltes/Dock) — docking layout
-* [ProDataGrid](https://github.com/wieslawsoltes/ProDataGrid) — high-performance DataGrid (NuGet 12.1.5)
+* [ProDataGrid](https://github.com/wieslawsoltes/ProDataGrid) — high-performance DataGrid (NuGet 12.2.0; a local sibling checkout is used when present)
 * [AvaloniaEdit](https://github.com/AvaloniaUI/AvaloniaEdit) — Avalonia-based text editor (port of AvalonEdit)
 * [SpreadSheetTasks](https://github.com/justybase/SpreadSheetTasks) — Excel I/O
 * [Sylvan CSV](https://github.com/MarkPflug/Sylvan) — fast CSV
@@ -113,7 +113,7 @@ Dark theme screenshots are shown below for a consistent presentation.
 
 - **.NET 11.0 SDK**
 - **Windows x64**, **Linux x64**, **macOS ARM64**
-- NuGet access to restore **ProDataGrid 12.1.5**
+- NuGet access to restore **ProDataGrid 12.2.0**
 
 ## Quick start
 
@@ -137,7 +137,7 @@ On first launch, add an IBM Netezza connection from the schema or connections UI
 
 | Dependency | How it is resolved |
 |------------|--------------------|
-| **ProDataGrid** | NuGet package `ProDataGrid` version `12.1.5`. |
+| **ProDataGrid** | NuGet package `ProDataGrid` version `12.2.0`. If a `../ProDataGrid` sibling checkout exists, the grid is compiled from that source instead (see `Directory.Build.props`, `UseLocalProDataGrid`), so local grid fixes can be validated before they ship in a package. |
 | **Netezza SQL libraries** | Required `../JustyBase.NetezzaSql` sibling, referenced as projects for parser, DDL, catalog, core, and import/export. The AI libraries (`JustyBase.Ai`, `JustyBase.Ai.Embedded`) are referenced only when `EnableAi=true` (the default); `JustyBase.Ai.Contracts` is dependency-free and is always referenced. `JustyBase.NetezzaDriver` remains a separate NuGet dependency. |
 | **JustyBase.UCanAccessCs** | Required `../JustyBase.UCanAccessCs` sibling, referenced by `AccessPlugin` for `.mdb`/`.accdb` execution and optional encrypted-ACCDB support. Its parser dependency also points to the local Netezza parser project. |
 | **JustyBase.Db2** | NuGet packages `JustyBase.Db2` + `JustyBase.Db2.IBMCompat`, restored from NuGet (default `0.1.0-alpha.1`; pin with `-p:JustyBaseDb2PackageVersion=...`). No local sibling checkout. |

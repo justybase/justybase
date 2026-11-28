@@ -1,4 +1,4 @@
-using Avalonia.Collections;
+﻿using Avalonia.Collections;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Dock.Model.Mvvm.Controls;
@@ -23,7 +23,9 @@ public sealed partial class SqlDiagnosticsViewModel : Tool
         IssueCount = "0 issues";
         DiagnosticsCollectionView = new DataGridCollectionView(_items);
         DiagnosticsCollectionView.SortDescriptions.Add(
-            DataGridSortDescription.FromPath("Severity", System.ComponentModel.ListSortDirection.Ascending));
+            DataGridSortDescription.FromAccessor(
+                new Avalonia.Controls.DataGridColumnValueAccessor<DiagnosticItem, string>(item => item.Severity),
+                System.ComponentModel.ListSortDirection.Ascending));
     }
 
     public IReadOnlyList<DiagnosticItem> Items => _items;

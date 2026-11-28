@@ -1,4 +1,4 @@
-namespace JustyBase.ViewModels.Tools;
+﻿namespace JustyBase.ViewModels.Tools;
 
 public interface ISqlResultsViewBridge
 {
@@ -28,7 +28,29 @@ public interface ISqlResultsViewBridge
     void SuspendGridBinding();
 
     /// <summary>
+    /// Keeps the current selection so <see cref="ResumeGridBinding"/> can rebind the grid to a
+    /// different view without the expensive detach/attach cycle.
+    /// </summary>
+    void PrepareGridBindingSwap();
+
+    /// <summary>
     /// Re-attach DataGrid to the current collection view after bulk load completes.
     /// </summary>
     void ResumeGridBinding(bool clearSelection = false);
+
+    /// <summary>Captures the vertical scroll offset before a virtual layout change.</summary>
+    double GetGridVerticalOffset();
+
+    /// <summary>Restores the vertical scroll offset after a virtual layout change.</summary>
+    void RestoreGridVerticalOffset(double offset);
+
+    /// <summary>
+    /// Switches the grid into/out of flat virtual grouping. While active, the grouping column
+    /// is moved to the left edge and frozen so group labels survive horizontal scrolling.
+    /// </summary>
+    /// <param name="groupColumnIndex">Data column of the outermost grouping level; ignored
+    /// when <paramref name="enabled"/> is false.</param>
+    /// <param name="labelSample">Widest group label in the layout (<c>NAME = VALUE (count)</c>),
+    /// measured to widen the frozen label column so no label is cut off.</param>
+    void SetVirtualGroupingMode(bool enabled, int groupColumnIndex = -1, string labelSample = "");
 }

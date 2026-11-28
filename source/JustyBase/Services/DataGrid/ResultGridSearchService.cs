@@ -1,4 +1,4 @@
-using JustyBase.Models;
+﻿using JustyBase.Models;
 
 namespace JustyBase.Services.DataGrid;
 
@@ -6,7 +6,7 @@ public sealed class ResultGridSearchService : IResultGridSearchService
 {
     private DispatcherTimer? _searchTimer;
     private Action? _pendingSearchCallback;
-    private const int SearchDelayMs = 50;
+    private const int SearchDelayMs = 200;
 
     public int ApplySearch(
         TableOfSqlResults resultsTable,
@@ -46,6 +46,12 @@ public sealed class ResultGridSearchService : IResultGridSearchService
 
         _searchTimer.Stop();
         _searchTimer.Start();
+    }
+
+    public void CancelPendingSearch()
+    {
+        _searchTimer?.Stop();
+        _pendingSearchCallback = null;
     }
 
     private void OnSearchTimerTick(object? sender, EventArgs e)

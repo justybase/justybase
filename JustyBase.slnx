@@ -36,6 +36,8 @@
     <Project Path="source/JustyBase.IntegrationTests/JustyBase.IntegrationTests.csproj" />
     <Project Path="source/JustyBase.LiveTests/JustyBase.LiveTests.csproj" />
     <Project Path="source/JustyBase.Tests/JustyBase.Tests.csproj" />
+    <!-- Dependency-free Parquet writer proof: independent Parquet reader is test-only. -->
+    <Project Path="../JustyBase.NetezzaSql/tests/JustyBase.Parquet.Tests/JustyBase.Parquet.Tests.csproj" />
     <!-- Live Db2 LUW parser/linter proof; soft-skips without DB2_LIVE_TEST_*. -->
     <Project Path="../JustyBase.NetezzaSql/tests/JustyBase.NetezzaSql.Db2LiveTests/JustyBase.NetezzaSql.Db2LiveTests.csproj" />
   </Folder>
@@ -47,6 +49,7 @@
     <Project Path="../JustyBase.NetezzaSql/JustyBase.NetezzaCatalogSql/JustyBase.NetezzaCatalogSql.csproj" />
     <Project Path="../JustyBase.NetezzaSql/JustyBase.Core/JustyBase.Core.csproj" />
     <Project Path="../JustyBase.NetezzaSql/JustyBase.ImportExport/JustyBase.ImportExport.csproj" />
+    <Project Path="../JustyBase.NetezzaSql/JustyBase.Parquet/JustyBase.Parquet.csproj" />
   </Folder>
   <Project Path="..\JustyBase.NetezzaSql\JustyBase.Ai.Contracts\JustyBase.Ai.Contracts.csproj" />
   <Project Path="..\JustyBase.NetezzaSql\JustyBase.Ai\JustyBase.Ai.csproj" />

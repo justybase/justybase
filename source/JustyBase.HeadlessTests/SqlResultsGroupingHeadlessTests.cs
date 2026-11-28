@@ -268,11 +268,13 @@ public sealed class SqlResultsGroupingHeadlessTests : HeadlessSessionTestBase
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
 
-            // Small groupings stay expanded; high-cardinality groupings start collapsed so
-            // no leaf row gets realized. Read RowGroupInfo.IsVisible through reflection
-            // because the result grid sets the fork-only DefaultGroupExpansion property.
+            // Small groupings stay expanded; fork builds collapse high-cardinality groupings
+            // so no leaf row gets realized. Stock ProDataGrid lacks DefaultGroupExpansion, so
+            // groups stay expanded there. RowGroupInfo.IsVisible is read through reflection
+            // because the grid keeps that table internal.
             var flags = ReadGroupVisibilityFlags(grid);
-            bool expectCollapsed = taxValues > 60;
+            bool supportsCollapsedDefault = typeof(DataGrid).GetProperty("DefaultGroupExpansion") is not null;
+            bool expectCollapsed = supportsCollapsedDefault && taxValues > 60;
             Assert.Equal(taxValues, vm.GridCollectionView.Groups!.Count);
             Assert.Equal(taxValues, flags.Count);
             Assert.All(flags, visible => Assert.Equal(!expectCollapsed, visible));

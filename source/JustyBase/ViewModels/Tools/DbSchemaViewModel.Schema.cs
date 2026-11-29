@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using JustyBase.Common.Contracts;
 using JustyBase.PluginCommon.Contracts;
@@ -10,6 +10,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
 
 namespace JustyBase.ViewModels.Tools;
+
 public sealed partial class DbSchemaViewModel
 {
     private readonly IGeneralApplicationData _generalApplicationData;
@@ -218,16 +219,46 @@ public sealed partial class DbSchemaViewModel
     /// </summary>
     private List<SchemaMenuItemViewModel> BuildMenuViewModelsFromCatalog(TypeInDatabaseEnum type)
     {
+        // The flat catalog is split into a few coarse submenus so a 25-entry context menu
+        // is navigable. Group order follows the catalog's SortOrder; a group is omitted
+        // entirely when the engine supports none of its actions.
         var items = new List<SchemaMenuItemViewModel>();
-        foreach (var entry in SchemaContextMenuCatalog.ForType(type))
+        var entries = SchemaContextMenuCatalog.ForType(type).ToList();
+        foreach (var group in entries
+                     .Where(static entry => entry.Group != SchemaContextMenuGroup.Danger)
+                     .GroupBy(static entry => entry.Group)
+                     .OrderBy(static group => group.Min(static entry => entry.SortOrder)))
         {
-            var param = SchemaContextMenuCatalog.GetCommandParameter(entry.Kind, type);
-            if (param is null)
+            var parent = new SchemaMenuItemViewModel(SchemaContextMenuCatalog.GroupTitle(group.Key));
+            foreach (var entry in group)
             {
-                continue;
+                var param = SchemaContextMenuCatalog.GetCommandParameter(entry.Kind, type);
+                if (param is not null)
+                {
+                    parent.Children.Add(new SchemaMenuItemViewModel(entry.Title, ContextMenuActionCommand, param));
+                }
             }
 
-            items.Add(new SchemaMenuItemViewModel(entry.Title, ContextMenuActionCommand, param));
+            if (parent.HasChildren)
+            {
+                items.Add(parent);
+            }
+        }
+
+        // The destructive action stays one click away, after a separator, instead of
+        // hiding behind a single-item submenu.
+        foreach (var drop in entries.Where(static entry => entry.Group == SchemaContextMenuGroup.Danger))
+        {
+            var param = SchemaContextMenuCatalog.GetCommandParameter(drop.Kind, type);
+            if (param is not null)
+            {
+                if (items.Count > 0)
+                {
+                    items.Add(SchemaMenuItemViewModel.Separator());
+                }
+
+                items.Add(new SchemaMenuItemViewModel(drop.Title, ContextMenuActionCommand, param));
+            }
         }
 
         return items;

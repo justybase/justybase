@@ -1,4 +1,4 @@
-using JustyBase.PluginCommon.Enums;
+﻿using JustyBase.PluginCommon.Enums;
 using JustyBase.PluginCommon.Models;
 using JustyBase.Services.Schema;
 
@@ -6,6 +6,20 @@ namespace JustyBase.Tests;
 
 public class SchemaContextMenuCatalogTests
 {
+    [Fact]
+    public void EveryEntry_HasASensibleGroup()
+    {
+        Assert.All(
+            SchemaContextMenuCatalog.Entries,
+            entry => Assert.True(
+                Enum.IsDefined(entry.Group),
+                $"{entry.Title} has an undefined group"));
+        Assert.Equal(8, Enum.GetValues<SchemaContextMenuGroup>().Length);
+        Assert.All(
+            Enum.GetValues<SchemaContextMenuGroup>(),
+            group => Assert.False(string.IsNullOrWhiteSpace(SchemaContextMenuCatalog.GroupTitle(group))));
+    }
+
     [Fact]
     public void ForType_Table_IncludesCriticalNzActions()
     {

@@ -1,4 +1,4 @@
-using JustyBase.PluginCommon.Enums;
+﻿using JustyBase.PluginCommon.Enums;
 using JustyBase.PluginCommon.Models;
 
 namespace JustyBase.Services.Schema;
@@ -34,12 +34,26 @@ public enum SchemaContextActionKind
     CreateTableFrom
 }
 
+/// <summary>Coarse sections used by the schema context menu to split a long flat list.</summary>
+public enum SchemaContextMenuGroup
+{
+    Ddl,
+    Inspect,
+    Design,
+    Distribution,
+    Maintenance,
+    Transfer,
+    Analysis,
+    Danger,
+}
+
 public sealed record SchemaContextMenuEntry(
     string Title,
     SchemaContextActionKind Kind,
     TypeInDatabaseEnum[] SupportedTypes,
     int SortOrder,
-    string? SharedActionId = null);
+    string? SharedActionId = null,
+    SchemaContextMenuGroup Group = SchemaContextMenuGroup.Inspect);
 
 /// <summary>
 /// Avalonia UI adapter over shared Core schema menu SQL templates.
@@ -71,34 +85,47 @@ public static class SchemaContextMenuCatalog
 
     public static IReadOnlyList<SchemaContextMenuEntry> Entries { get; } =
     [
-        new("DDL → new tab", SchemaContextActionKind.DdlToTab, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View, TypeInDatabaseEnum.ExternalTable], 10, SharedIds.Ddl),
-        new("DDL → clipboard", SchemaContextActionKind.DdlToClipboard, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 11, SharedIds.Ddl),
-        new("Top 100", SchemaContextActionKind.Top100, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 20, SharedIds.SelectTop100),
-        new("Count rows", SchemaContextActionKind.CountRows, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 21, SharedIds.Count),
-        new("Duplicates", SchemaContextActionKind.Duplicates, [TypeInDatabaseEnum.Table], 22, SharedIds.Duplicates),
-        new("Deleted rows", SchemaContextActionKind.DeletedRows, [TypeInDatabaseEnum.Table], 23, SharedIds.Deleted),
-        new("GRANT template", SchemaContextActionKind.GrantTemplate, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 30, SharedIds.Grant),
-        new("GROOM…", SchemaContextActionKind.Groom, [TypeInDatabaseEnum.Table], 40, SharedIds.Groom),
-        new("Show distribution chart", SchemaContextActionKind.DistributionShow, [TypeInDatabaseEnum.Table], 41, SharedIds.Distribution),
-        new("Distribution code → clipboard", SchemaContextActionKind.DistributionChange, [TypeInDatabaseEnum.Table], 42),
-        new("Generate statistics", SchemaContextActionKind.GenerateStatistics, [TypeInDatabaseEnum.Table], 50, SharedIds.Statistics),
-        new("Empty table", SchemaContextActionKind.EmptyTable, [TypeInDatabaseEnum.Table], 51, SharedIds.Empty),
-        new("Recreate", SchemaContextActionKind.Recreate, [TypeInDatabaseEnum.Table], 52, SharedIds.Recreate),
-        new("Import data", SchemaContextActionKind.ImportData, [TypeInDatabaseEnum.Table], 60, SharedIds.Import),
-        new("Export data", SchemaContextActionKind.ExportData, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 61, SharedIds.Export),
-        new("Export DDL + data…", SchemaContextActionKind.ExportDdlAndData, [TypeInDatabaseEnum.Table], 62),
-        new("Add comment", SchemaContextActionKind.Comment, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 31, SharedIds.Comment),
-        new("Add primary key", SchemaContextActionKind.PrimaryKey, [TypeInDatabaseEnum.Table], 32),
-        new("Add unique constraint", SchemaContextActionKind.Unique, [TypeInDatabaseEnum.Table], 33),
-        new("Explain plan", SchemaContextActionKind.Explain, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 24),
-        new("Rename", SchemaContextActionKind.Rename, [TypeInDatabaseEnum.Table], 53),
-        new("Create table from this", SchemaContextActionKind.CreateTableFrom, [TypeInDatabaseEnum.Table], 54),
-        new("Drop object", SchemaContextActionKind.Drop, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View, TypeInDatabaseEnum.Index, TypeInDatabaseEnum.Trigger], 80),
-        new("Compare DDL with editor", SchemaContextActionKind.Compare, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 81),
-        new("Find usages", SchemaContextActionKind.FindUsages, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View, TypeInDatabaseEnum.Procedure, TypeInDatabaseEnum.Function], 82),
-        new("Impact analysis", SchemaContextActionKind.ImpactAnalysis, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View, TypeInDatabaseEnum.Procedure, TypeInDatabaseEnum.Function], 83),
-        new("Copy to another connection…", SchemaContextActionKind.CopyToConnection, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 63),
+        new("DDL → new tab", SchemaContextActionKind.DdlToTab, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View, TypeInDatabaseEnum.ExternalTable], 10, SharedIds.Ddl, SchemaContextMenuGroup.Ddl),
+        new("DDL → clipboard", SchemaContextActionKind.DdlToClipboard, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 11, SharedIds.Ddl, SchemaContextMenuGroup.Ddl),
+        new("Top 100", SchemaContextActionKind.Top100, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 20, SharedIds.SelectTop100, SchemaContextMenuGroup.Inspect),
+        new("Count rows", SchemaContextActionKind.CountRows, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 21, SharedIds.Count, SchemaContextMenuGroup.Inspect),
+        new("Duplicates", SchemaContextActionKind.Duplicates, [TypeInDatabaseEnum.Table], 22, SharedIds.Duplicates, SchemaContextMenuGroup.Inspect),
+        new("Deleted rows", SchemaContextActionKind.DeletedRows, [TypeInDatabaseEnum.Table], 23, SharedIds.Deleted, SchemaContextMenuGroup.Inspect),
+        new("GRANT template", SchemaContextActionKind.GrantTemplate, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 30, SharedIds.Grant, SchemaContextMenuGroup.Ddl),
+        new("GROOM…", SchemaContextActionKind.Groom, [TypeInDatabaseEnum.Table], 40, SharedIds.Groom, SchemaContextMenuGroup.Maintenance),
+        new("Show distribution chart", SchemaContextActionKind.DistributionShow, [TypeInDatabaseEnum.Table], 41, SharedIds.Distribution, SchemaContextMenuGroup.Distribution),
+        new("Distribution code → clipboard", SchemaContextActionKind.DistributionChange, [TypeInDatabaseEnum.Table], 42, null, SchemaContextMenuGroup.Distribution),
+        new("Generate statistics", SchemaContextActionKind.GenerateStatistics, [TypeInDatabaseEnum.Table], 50, SharedIds.Statistics, SchemaContextMenuGroup.Distribution),
+        new("Empty table", SchemaContextActionKind.EmptyTable, [TypeInDatabaseEnum.Table], 51, SharedIds.Empty, SchemaContextMenuGroup.Maintenance),
+        new("Recreate", SchemaContextActionKind.Recreate, [TypeInDatabaseEnum.Table], 52, SharedIds.Recreate, SchemaContextMenuGroup.Maintenance),
+        new("Import data", SchemaContextActionKind.ImportData, [TypeInDatabaseEnum.Table], 60, SharedIds.Import, SchemaContextMenuGroup.Transfer),
+        new("Export data", SchemaContextActionKind.ExportData, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 61, SharedIds.Export, SchemaContextMenuGroup.Transfer),
+        new("Export DDL + data…", SchemaContextActionKind.ExportDdlAndData, [TypeInDatabaseEnum.Table], 62, null, SchemaContextMenuGroup.Transfer),
+        new("Add comment", SchemaContextActionKind.Comment, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 31, SharedIds.Comment, SchemaContextMenuGroup.Design),
+        new("Add primary key", SchemaContextActionKind.PrimaryKey, [TypeInDatabaseEnum.Table], 32, null, SchemaContextMenuGroup.Design),
+        new("Add unique constraint", SchemaContextActionKind.Unique, [TypeInDatabaseEnum.Table], 33, null, SchemaContextMenuGroup.Design),
+        new("Explain plan", SchemaContextActionKind.Explain, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 24, null, SchemaContextMenuGroup.Inspect),
+        new("Rename", SchemaContextActionKind.Rename, [TypeInDatabaseEnum.Table], 53, null, SchemaContextMenuGroup.Design),
+        new("Create table from this", SchemaContextActionKind.CreateTableFrom, [TypeInDatabaseEnum.Table], 54, null, SchemaContextMenuGroup.Design),
+        new("Drop object", SchemaContextActionKind.Drop, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View, TypeInDatabaseEnum.Index, TypeInDatabaseEnum.Trigger], 80, null, SchemaContextMenuGroup.Danger),
+        new("Compare DDL with editor", SchemaContextActionKind.Compare, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 81, null, SchemaContextMenuGroup.Ddl),
+        new("Find usages", SchemaContextActionKind.FindUsages, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View, TypeInDatabaseEnum.Procedure, TypeInDatabaseEnum.Function], 82, null, SchemaContextMenuGroup.Analysis),
+        new("Impact analysis", SchemaContextActionKind.ImpactAnalysis, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View, TypeInDatabaseEnum.Procedure, TypeInDatabaseEnum.Function], 83, null, SchemaContextMenuGroup.Analysis),
+        new("Copy to another connection…", SchemaContextActionKind.CopyToConnection, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 63, null, SchemaContextMenuGroup.Transfer),
     ];
+
+    public static string GroupTitle(SchemaContextMenuGroup group) => group switch
+    {
+        SchemaContextMenuGroup.Ddl => "DDL & scripts",
+        SchemaContextMenuGroup.Inspect => "Inspect data",
+        SchemaContextMenuGroup.Design => "Table design",
+        SchemaContextMenuGroup.Distribution => "Distribution & statistics",
+        SchemaContextMenuGroup.Maintenance => "Maintenance",
+        SchemaContextMenuGroup.Transfer => "Import / export",
+        SchemaContextMenuGroup.Analysis => "Dependencies",
+        SchemaContextMenuGroup.Danger => "Drop",
+        _ => "Other",
+    };
 
     public static IEnumerable<SchemaContextMenuEntry> ForType(TypeInDatabaseEnum type)
         => Entries.Where(e => e.SupportedTypes.Contains(type)).OrderBy(e => e.SortOrder);

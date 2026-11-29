@@ -8,6 +8,12 @@
              mc:Ignorable="d"
              d:DesignWidth="300" d:DesignHeight="400"
              x:DataType="vm:DbSchemaViewModel">
+  <UserControl.Resources>
+    <!-- Tight per-level indentation: the schema tree is deep, so keep each level shallow. -->
+    <x:Double x:Key="TreeViewItemIndent">8</x:Double>
+    <x:Double x:Key="TreeViewItemExpandCollapseChevronSize">12</x:Double>
+    <Thickness x:Key="TreeViewItemExpandCollapseChevronMargin">2,0,4,0</Thickness>
+  </UserControl.Resources>
   <Grid Focusable="True" RowDefinitions="*,Auto">
     <TreeView x:Name="dbSchemaTree" Grid.Row="0"
               ItemsSource="{Binding SchemaRoots}"

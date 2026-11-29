@@ -11,6 +11,12 @@
              d:DesignWidth="300" d:DesignHeight="400"
              x:DataType="vm:SchemaSearchViewModel" 
 			 x:Name="searchControlRoot">
+	<UserControl.Resources>
+		<!-- Keep grouped search rows just as shallow as the schema tree. -->
+		<x:Double x:Key="TreeViewItemIndent">8</x:Double>
+		<x:Double x:Key="TreeViewItemExpandCollapseChevronSize">12</x:Double>
+		<Thickness x:Key="TreeViewItemExpandCollapseChevronMargin">2,0,4,0</Thickness>
+	</UserControl.Resources>
 	<Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Focusable="True">
 		<StackPanel Orientation="Horizontal" Grid.Row="0">
 			<TextBox Name="tb"

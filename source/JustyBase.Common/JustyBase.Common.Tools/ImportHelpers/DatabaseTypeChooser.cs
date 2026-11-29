@@ -166,6 +166,5 @@ public sealed class DatabaseTypeChooser
         using var source = new SpreadSheetImportSource(excelDataReader, isExclusiveOpen: false);
         SheetScanResult scan = TabularImportScanner.ScanSource(source, sheetName, messageAction, timeoutInSec);
         ApplyScan(scan);
-        messageAction?.Invoke("--" + string.Join('|', ColumnTypesBestMatch!.ToList()));
     }
 }

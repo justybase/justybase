@@ -41,6 +41,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The GROUP BY bar no longer occupies a permanent strip: like the VS Code result grid it appears only while a column header is being dragged (as a drop target) or when grouping is active, and hides again otherwise.
 - Schema tree and schema search use a tighter per-level indent (8 px instead of the Fluent default 16 px, with a narrower chevron margin), so deep connection/schema/table hierarchies stay readable in the narrow tool pane.
 - The import panel's Columns list is compact again: it uses a plain ItemsControl instead of padded ListBoxItem containers, with 24 px rows and 12 px text matching the preview grid, so 31 columns fit on screen. The preview grid now has a gap below the PREVIEW panel header instead of its column headers crowding the label.
+- Removed a leftover debug progress message that printed the whole pipe-joined type list (`--BIGINT|NVARCHAR(20)|…`) into the import panel's status label, overlapping the PREVIEW header. Long progress messages are now ellipsis-truncated.
 - The schema context menu is split into named submenus — DDL & scripts, Inspect data, Table design, Maintenance, Distribution & statistics, Import / export and Dependencies — instead of one long flat list. "Drop object" stays a single top-level action after a separator; engine capability filtering removes any group whose actions are unsupported.
 
 ## [1.4.5] - 2026-11-15

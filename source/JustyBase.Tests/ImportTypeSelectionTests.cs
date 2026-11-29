@@ -1,4 +1,4 @@
-using JustyBase.Common.Tools.ImportHelpers;
+﻿using JustyBase.Common.Tools.ImportHelpers;
 using JustyBase.ImportExport.Import;
 using DatabaseTypeChooser = JustyBase.Common.Tools.ImportHelpers.DatabaseTypeChooser;
 using JustyBase.PluginCommon.Enums;
@@ -475,6 +475,38 @@ public sealed class ImportTypeSelectionTests
 
             Assert.Equal(DbSimpleType.Nvarchar, chooser.ColumnTypesBestMatch![0].DatabaseTypeSimple);
             Assert.Equal(DbSimpleType.Numeric, chooser.ColumnTypesBestMatch[1].DatabaseTypeSimple);
+        }
+        finally
+        {
+            try
+            {
+                File.Delete(csv);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
+    [Fact]
+    public async Task DetectSheetAsync_DoesNotLeakDebugTypeListIntoStatus()
+    {
+        // A leftover "--BIGINT|NVARCHAR(20)|..." progress message used to be pushed into
+        // DetectionStatus and rendered over the import panel's PREVIEW header.
+        string csv = Path.Combine(Path.GetTempPath(), $"jbt_status_{Guid.NewGuid():N}.csv");
+        try
+        {
+            await File.WriteAllTextAsync(csv, "a,b\n1,abc\n2,def\n");
+            using var import = new ImportFromExcelFile(null, null)
+            {
+                FilePath = csv
+            };
+            Assert.True(import.InitImport());
+            string sheet = import.SheetNamesToImport![0];
+
+            var messages = new List<string>();
+            Assert.NotNull(await import.DetectSheetAsync(sheet, messages.Add));
+            Assert.DoesNotContain(messages, message => message.StartsWith("--", StringComparison.Ordinal));
         }
         finally
         {

@@ -583,7 +583,8 @@
                                     </StackPanel>
                                     <TextBlock Grid.Column="1" Text="{Binding DetectionStatus}"
                                                IsVisible="{Binding !!DetectionStatus}"
-                                               Classes="muted" FontSize="11" VerticalAlignment="Center" />
+                                               Classes="muted" FontSize="11" VerticalAlignment="Center"
+                                               MaxWidth="280" TextTrimming="CharacterEllipsis" />
                                 </Grid>
                             </Border>
 

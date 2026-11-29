@@ -1,4 +1,4 @@
-using JustyBase.ImportExport.Import;
+﻿using JustyBase.ImportExport.Import;
 using JustyBase.PluginCommon.Contracts;
 using JustyBase.PluginCommon.Enums;
 using System.Text;
@@ -152,7 +152,6 @@ public sealed class ImportFromExcelFile(Action<string>? exceptionMessageAction, 
                 _typeChoosers[sheetName] = chooser;
             }
 
-            messageAction?.Invoke("--" + string.Join('|', chooser.ColumnTypesBestMatch!.ToList()));
             return chooser;
         }
         finally

@@ -1,5 +1,6 @@
 ﻿using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using JustyBase.Common.Contracts;
@@ -62,6 +63,13 @@ public sealed class ImportViewLayoutHeadlessTests : HeadlessSessionTestBase
 
         var preview = view.FindControl<TreeDataGrid>("previewGrid")!;
         Assert.True(preview.Margin.Top >= 6, $"preview margin: {preview.Margin}");
+
+        // Even a long progress message must be truncated instead of covering the PREVIEW label.
+        vm.DetectionStatus = new string('X', 300);
+        Dispatcher.UIThread.RunJobs();
+        TextBlock status = view.GetVisualDescendants().OfType<TextBlock>()
+            .First(textBlock => double.IsFinite(textBlock.MaxWidth) && textBlock.Text == vm.DetectionStatus);
+        Assert.Equal(TextTrimming.CharacterEllipsis, status.TextTrimming);
         window.Close();
     });
 }

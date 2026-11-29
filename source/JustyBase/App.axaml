@@ -51,6 +51,27 @@
 					<SolidColorBrush x:Key="ResultTextBrush" Color="#1D4ED8" />
 					<SolidColorBrush x:Key="ResultBooleanTrueBrush" Color="#15803D" />
 					<SolidColorBrush x:Key="ResultNullBrush" Color="#8A8A8A" />
+					<SolidColorBrush x:Key="ResultNullBackgroundBrush" Color="#F8FAFC" />
+					<SolidColorBrush x:Key="ResultNullBorderBrush" Color="#CBD5E1" />
+					<SolidColorBrush x:Key="ResultBoolFalseBrush" Color="#94A3B8" />
+					<SolidColorBrush x:Key="ResultGridBackgroundBrush" Color="#FCFCFD" />
+					<SolidColorBrush x:Key="ResultGridRowAltBrush" Color="#F6F8FA" />
+					<SolidColorBrush x:Key="ResultGridHeaderBrush" Color="#E8ECEF" />
+					<SolidColorBrush x:Key="ResultGridLineBrush" Color="#D7DEE4" />
+					<SolidColorBrush x:Key="ResultGridTextBrush" Color="#1D252C" />
+					<SolidColorBrush x:Key="ResultGridMutedBrush" Color="#5F6C76" />
+					<SolidColorBrush x:Key="ResultGridAccentBrush" Color="#2A6FB8" />
+					<SolidColorBrush x:Key="ResultGridSelectionBrush" Color="#CFE1F5" />
+					<SolidColorBrush x:Key="ResultGridActiveTabBrush" Color="#DCEBFA" />
+					<SolidColorBrush x:Key="ResultGridDangerBrush" Color="#B91C1C" />
+					<SolidColorBrush x:Key="ResultTypeTextBackgroundBrush" Color="#1F1D4ED8" />
+					<SolidColorBrush x:Key="ResultTypeTextForegroundBrush" Color="#1D4ED8" />
+					<SolidColorBrush x:Key="ResultTypeNumericBackgroundBrush" Color="#2434C759" />
+					<SolidColorBrush x:Key="ResultTypeNumericForegroundBrush" Color="#166534" />
+					<SolidColorBrush x:Key="ResultTypeTemporalBackgroundBrush" Color="#2428A745" />
+					<SolidColorBrush x:Key="ResultTypeTemporalForegroundBrush" Color="#6D28D9" />
+					<SolidColorBrush x:Key="ResultTypeBoolBackgroundBrush" Color="#29259E0B" />
+					<SolidColorBrush x:Key="ResultTypeBoolForegroundBrush" Color="#92400E" />
 					<SolidColorBrush x:Key="GroupChipBackgroundBrush" Color="#E8F1FB" />
 					<SolidColorBrush x:Key="GroupChipForegroundBrush" Color="#1D4ED8" />
 					<SolidColorBrush x:Key="GroupingHintBrush" Color="#616161" />
@@ -110,6 +131,27 @@
 					<SolidColorBrush x:Key="ResultTextBrush" Color="#93C5FD" />
 					<SolidColorBrush x:Key="ResultBooleanTrueBrush" Color="#22C55E" />
 					<SolidColorBrush x:Key="ResultNullBrush" Color="#858585" />
+					<SolidColorBrush x:Key="ResultNullBackgroundBrush" Color="#1A1A1A" />
+					<SolidColorBrush x:Key="ResultNullBorderBrush" Color="#4B5563" />
+					<SolidColorBrush x:Key="ResultBoolFalseBrush" Color="#64748B" />
+					<SolidColorBrush x:Key="ResultGridBackgroundBrush" Color="#1E1E1E" />
+					<SolidColorBrush x:Key="ResultGridRowAltBrush" Color="#232323" />
+					<SolidColorBrush x:Key="ResultGridHeaderBrush" Color="#1E1E1F" />
+					<SolidColorBrush x:Key="ResultGridLineBrush" Color="#2D2D30" />
+					<SolidColorBrush x:Key="ResultGridTextBrush" Color="#CCCCCC" />
+					<SolidColorBrush x:Key="ResultGridMutedBrush" Color="#858585" />
+					<SolidColorBrush x:Key="ResultGridAccentBrush" Color="#007ACC" />
+					<SolidColorBrush x:Key="ResultGridSelectionBrush" Color="#094771" />
+					<SolidColorBrush x:Key="ResultGridActiveTabBrush" Color="#163A52" />
+					<SolidColorBrush x:Key="ResultGridDangerBrush" Color="#F48771" />
+					<SolidColorBrush x:Key="ResultTypeTextBackgroundBrush" Color="#263B82F6" />
+					<SolidColorBrush x:Key="ResultTypeTextForegroundBrush" Color="#93C5FD" />
+					<SolidColorBrush x:Key="ResultTypeNumericBackgroundBrush" Color="#2686EFAC" />
+					<SolidColorBrush x:Key="ResultTypeNumericForegroundBrush" Color="#86EFAC" />
+					<SolidColorBrush x:Key="ResultTypeTemporalBackgroundBrush" Color="#268B5CF6" />
+					<SolidColorBrush x:Key="ResultTypeTemporalForegroundBrush" Color="#D8B4FE" />
+					<SolidColorBrush x:Key="ResultTypeBoolBackgroundBrush" Color="#26F59E0B" />
+					<SolidColorBrush x:Key="ResultTypeBoolForegroundBrush" Color="#FCD34D" />
 					<SolidColorBrush x:Key="GroupChipBackgroundBrush" Color="#2D3D50" />
 					<SolidColorBrush x:Key="GroupChipForegroundBrush" Color="#9CDCFE" />
 					<SolidColorBrush x:Key="GroupingHintBrush" Color="#9A9A9A" />
@@ -227,8 +269,8 @@
 		<!--<StyleInclude Source="avares://AvaloniaEdit/AvaloniaEdit.xaml" />-->
 		<StyleInclude Source="avares://Avalonia.Controls.ColorPicker/Themes/Fluent/Fluent.xaml" />
 		<StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
-		<StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.v2.xaml"/>
-		<StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Flat.xaml"/>
+		<StyleInclude Source="avares://TreeDataGrid.Avalonia/Themes/Fluent.axaml" />
+		<StyleInclude Source="avares://JustyBase/Themes/ResultGridStyles.axaml" />
 		<Style Selector="NotificationCard">
 			<Setter Property="MinHeight" Value="88"/>
 			<Setter Property="CornerRadius" Value="8"/>
@@ -245,27 +287,6 @@
 		<Style Selector="TextBox">
 			<Setter Property="MinHeight" Value="30"/>
 			<!--<Setter Property="Height" Value="30"/>-->
-		</Style>
-		<Style Selector="DataGrid">
-			<Setter Property="RowHeight" Value="21"/>
-			<Setter Property="FontSize" Value="12"/>
-		</Style>
-		<Style Selector="DataGridCell">
-			<Setter Property="MinHeight" Value="21" />
-			<Setter Property="FontSize" Value="12" />
-			<Setter Property="Padding" Value="4 0 4 0" />
-		</Style>
-		<Style Selector="DataGridColumnHeader">
-			<Setter Property="MinHeight" Value="21" />
-			<Setter Property="FontSize" Value="12" />
-			<Setter Property="Padding" Value="4 0 4 0" />
-		</Style>
-		<Style Selector="DataGridRowGroupHeader">
-			<Setter Property="MinHeight" Value="21" />
-			<Setter Property="Height" Value="21" />
-			<Setter Property="FontWeight" Value="SemiBold" />
-			<Setter Property="FontSize" Value="12" />
-			<!--<Setter Property="Background" Value="{DynamicResource TextAreaSelectionBrush}" />-->
 		</Style>
 		<Style Selector="PathIcon">
 			<Setter Property="Width" Value="20"/>

@@ -1,14 +1,18 @@
-using Avalonia.Collections;
+﻿using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Dock.Model.Core;
 using JustyBase.Common;
 using JustyBase.Common.Contracts;
+using JustyBase.Controls.ResultGrid;
 using JustyBase.Models;
 using JustyBase.PluginCommon.Contracts;
 using JustyBase.Services;
-using JustyBase.Services.DataGrid;
+using JustyBase.Services.ResultGrid;
 using JustyBase.ViewModels.Tools;
 using JustyBase.Views.Tools;
 using Moq;
@@ -17,7 +21,7 @@ namespace JustyBase.HeadlessTests;
 
 /// <summary>
 /// Mounts the real SqlResultsView + SqlResultsViewModel (same wiring as the app)
-/// and verifies the Ctrl+F search produces results through the grid search adapter.
+/// and verifies the Ctrl+F search produces results through the TreeDataGrid host.
 /// </summary>
 public sealed class SqlResultsFindFlowHeadlessTests : HeadlessSessionTestBase
 {
@@ -35,7 +39,7 @@ public sealed class SqlResultsFindFlowHeadlessTests : HeadlessSessionTestBase
             ISimpleLogger.EmptyLogger,
             Mock.Of<IResultGridActionRoutingService>(),
             Mock.Of<IActiveDocumentManager>(),
-            new DataGridClipboardService());
+            new ResultGridClipboardService());
 
         var table = vm.CurrentResultsTable;
         table.Headers.Add("A");
@@ -46,23 +50,10 @@ public sealed class SqlResultsFindFlowHeadlessTests : HeadlessSessionTestBase
             table.Rows.Add(new TableRow { Fields = [$"Name{i}", i] });
         }
         table.FilteredRows.AddRange(table.Rows);
-        vm.GridCollectionView = new Avalonia.Collections.DataGridCollectionView(table.FilteredRows);
 
         var services = new SqlResultsViewServices(
-            Mock.Of<ISummaryRowService>(),
-            Mock.Of<IResultGridSearchService>(),
-            new ResultGridSummaryRefreshService(),
-            new ResultGridSummaryScrollService(),
             Mock.Of<IResultGridSelectionService>(),
-            Mock.Of<IResultGridDoubleTapService>(),
-            Mock.Of<IDataGridClipboardService>(),
-            Mock.Of<IResultGridGroupingService>(),
-            Mock.Of<IResultGridGroupingDragService>(),
-            new ResultGridColumnReorderService(),
-            Mock.Of<IResultGridGroupExpandCollapseService>(),
             Mock.Of<IResultGridStatsService>(),
-            new ResultGridKeyboardService(),
-            Mock.Of<IMessageForUserTools>(),
             ISimpleLogger.EmptyLogger);
 
         var view = new SqlResultsView(services)
@@ -84,14 +75,11 @@ public sealed class SqlResultsFindFlowHeadlessTests : HeadlessSessionTestBase
         vm.IsFindVisible = true;
         vm.FindText = "Name42";
 
-        var deadline = DateTime.UtcNow.AddSeconds(3);
-        while (vm.FindModel.Results.Count == 0 && DateTime.UtcNow < deadline)
-        {
-            await Task.Delay(50);
-            Dispatcher.UIThread.RunJobs();
-        }
+        await WaitForFindAsync(vm);
 
-        Assert.True(vm.FindModel.Results.Count > 0, $"results: {vm.FindModel.Results.Count}");
+        var grid = view.FindControl<ResultGridControl>("ResultGrid")!;
+        Assert.True(grid.FindMatchCount > 0, $"matches: {grid.FindMatchCount}");
+        Assert.NotEqual("", vm.FindResultSummary);
         window.Close();
     });
 
@@ -104,14 +92,18 @@ public sealed class SqlResultsFindFlowHeadlessTests : HeadlessSessionTestBase
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
-        vm.GridCollectionView.GroupDescriptions.Add(new DataGridPathGroupDescription("Fields[1]"));
+        vm.GroupedColumns.Add("B");
         Dispatcher.UIThread.RunJobs();
 
         vm.IsFindVisible = true;
         vm.FindText = "Name42";
         vm.RefreshFind();
 
-        Assert.True(vm.FindModel.Results.Count > 0, $"results: {vm.FindModel.Results.Count}");
+        await WaitForFindAsync(vm);
+
+        var grid = view.FindControl<ResultGridControl>("ResultGrid")!;
+        Assert.True(grid.IsGrouped);
+        Assert.True(grid.FindMatchCount > 0, $"matches: {grid.FindMatchCount}");
         window.Close();
     });
 
@@ -133,11 +125,69 @@ public sealed class SqlResultsFindFlowHeadlessTests : HeadlessSessionTestBase
         vm.FindText = "Name42";
         vm.RefreshFind();
 
-        Assert.True(vm.FindModel.Results.Count > 0, $"results: {vm.FindModel.Results.Count}");
+        await WaitForFindAsync(vm);
+
+        var grid = view.FindControl<ResultGridControl>("ResultGrid")!;
+        Assert.True(grid.FindMatchCount > 0, $"matches: {grid.FindMatchCount}");
         window.Close();
     });
 
-    private Task RunWithAsyncUi(Func<Task> action)
+    [Fact]
+    public Task FullView_DragHeaderToGroupingPanel_Groups() => RunOnUi(() =>
+    {
+        var view = CreateView(out var vm);
+        using var vmLease = vm;
+        var window = new Window { Width = 900, Height = 500, Content = view };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        vm.GridVisible = true;
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
+        var grid = view.FindControl<ResultGridControl>("ResultGrid")!;
+        var panel = view.FindControl<Border>("GroupingPanelBorder")!;
+        ResultGridColumnDroppedEventArgs? dropped = null;
+        grid.ColumnHeaderDropped += (_, e) => dropped = e;
+
+        TreeDataGridColumnHeader header = grid.GetVisualDescendants()
+            .OfType<TreeDataGridColumnHeader>()
+            .First(item => item.ColumnIndex == 0);
+        TextBlock grip = header.GetVisualDescendants()
+            .OfType<TextBlock>()
+            .First(block => block.Classes.Contains("headerDrag"));
+        Point start = grip.TranslatePoint(
+            new Point(grip.Bounds.Width / 2, grip.Bounds.Height / 2),
+            window)!.Value;
+        Point end = panel.TranslatePoint(
+            new Point(panel.Bounds.Width / 2, panel.Bounds.Height / 2),
+            window)!.Value;
+
+        window.MouseDown(start, MouseButton.Left, RawInputModifiers.None);
+        window.MouseMove(end, RawInputModifiers.LeftMouseButton);
+        window.MouseUp(end, MouseButton.Left, RawInputModifiers.LeftMouseButton);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.NotNull(dropped);
+        Assert.True(
+            grid.GroupColumns.Contains(0),
+            $"group columns: {string.Join(',', grid.GroupColumns)}; " +
+            $"columns={grid.Columns.Count}; droppedColumn={dropped.ColumnIndex}; " +
+            $"start={start}; end={end}; panel={panel.Bounds}; drop={dropped.Position}");
+        Assert.Contains("A", vm.GroupedColumns);
+        window.Close();
+    });
+
+    private static async Task WaitForFindAsync(SqlResultsViewModel vm)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(3);
+        while (string.IsNullOrEmpty(vm.FindResultSummary) && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(50);
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    private Task<bool> RunWithAsyncUi(Func<Task> action)
     {
         Assert.NotNull(Session);
         return Session!.Dispatch(async () =>

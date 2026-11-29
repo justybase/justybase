@@ -1,31 +1,17 @@
 ﻿using System.ComponentModel;
-using System.Globalization;
-using Avalonia.Collections;
 using JustyBase.Models;
-using JustyBase.Services.DataGrid;
+using JustyBase.Services.ResultGrid;
 
 namespace JustyBase.Tests;
 
 /// <summary>
 /// Group keys for the results grid must come from the column value, and NULL must be
-/// its own single group. The regression these cover: <see cref="DataGridPathGroupDescription"/>
-/// resolves <c>Fields[0]</c> through property-path reflection, and that API is
-/// <c>[RequiresUnreferencedCode]</c>. In the Native AOT Windows build the lookup is
-/// trimmed away, the path yields null, the grid falls back to using the row as the key,
-/// every row collapses into one group and the header renders
-/// <see cref="TableRow.EMPTY_NAME_PLACEHOLDED"/> as <c>&lt;NULL&gt;</c>.
+/// its own single group. Grouping reads the row through compiled delegates, so the
+/// trimmed Windows build cannot lose the column lookup.
 /// </summary>
 public sealed class ResultGridGroupingFactoryTests
 {
     private static TableRow Row(params object?[] fields) => new() { Fields = fields };
-
-    private static TableOfSqlResults TableWithHeaders(params string[] headers)
-    {
-        var table = new TableOfSqlResults();
-        table.Headers.AddRange(headers);
-        table.TypeCodes.AddRange(Enumerable.Repeat(TypeCode.Int32, headers.Length));
-        return table;
-    }
 
     [Fact]
     public void GetGroupKeyValue_ReturnsColumnValue()
@@ -50,83 +36,25 @@ public sealed class ResultGridGroupingFactoryTests
     }
 
     [Fact]
-    public void CreateGroupDescription_ProducesDistinctKeysPerValue()
+    public void CreateRowComparer_SortsByColumnValue()
     {
-        var description = ResultGridGroupingFactory.CreateGroupDescription(TableWithHeaders("ACCOUNTKEY"), 0);
+        var comparer = ResultGridGroupingFactory.CreateRowComparer(0, ListSortDirection.Ascending);
+        var rows = new[] { Row(3), Row(2), Row(4) };
 
-        Assert.NotNull(description);
-        Assert.Equal("ACCOUNTKEY", description.PropertyName);
-        var resultDescription = Assert.IsType<ResultGridGroupDescription>(description);
-        Assert.Equal(0, resultDescription.ColumnIndex);
-
-        var rows = new[] { Row(2), Row(2), Row(3), Row(4) };
-        var keys = rows
-            .Select(row => description.GroupKeyFromItem(row, 0, CultureInfo.InvariantCulture))
-            .Select(key => key?.ToString() ?? "<null>")
-            .ToList();
-
-        Assert.Equal(3, keys.Distinct(StringComparer.Ordinal).Count());
-        Assert.DoesNotContain("<NULL>", keys);
-        Assert.DoesNotContain(TableRow.EMPTY_NAME_PLACEHOLDED, keys);
-        Assert.Equal(["2", "2", "3", "4"], keys);
-    }
-
-    [Fact]
-    public void CreateGroupDescription_CollapsesNullsIntoSingleGroup()
-    {
-        var description = ResultGridGroupingFactory.CreateGroupDescription(TableWithHeaders("ACCOUNTKEY"), 0);
-
-        Assert.NotNull(description);
-
-        var keys = new[] { Row(2), Row((object?)null), Row(3), Row(DBNull.Value) }
-            .Select(row => description.GroupKeyFromItem(row, 0, CultureInfo.InvariantCulture))
-            .ToList();
-
-        var nullKeys = keys.Where(key => key is NullResultGridGroupKey).ToList();
-        Assert.Equal(2, nullKeys.Count);
-        Assert.All(nullKeys, key => Assert.Same(NullResultGridGroupKey.Instance, key));
-        Assert.Equal(2, keys.Count(key => key is not NullResultGridGroupKey));
-    }
-
-    [Fact]
-    public void CreateGroupDescription_RejectsColumnOutsideTable()
-    {
-        var table = TableWithHeaders("ACCOUNTKEY");
-
-        Assert.Null(ResultGridGroupingFactory.CreateGroupDescription(table, -1));
-        Assert.Null(ResultGridGroupingFactory.CreateGroupDescription(table, 1));
-    }
-
-    [Fact]
-    public void CreateSortDescription_SortsByColumnValue()
-    {
-        var table = TableWithHeaders("ACCOUNTKEY");
-        var description = ResultGridGroupingFactory.CreateSortDescription(table, 0, ListSortDirection.Ascending);
-
-        Assert.NotNull(description);
-        Assert.Equal(ListSortDirection.Ascending, description.Direction);
-
-        var sorted = description.OrderBy(new object[] { Row(3), Row(2), Row(4) }).Cast<TableRow>().ToList();
+        var sorted = rows.OrderBy(static row => row, comparer).ToList();
 
         Assert.Equal([2, 3, 4], sorted.Select(row => (int)row.Fields[0]!));
     }
 
     [Fact]
-    public void CreateSortDescription_RejectsColumnOutsideTable()
+    public void CreateRowComparer_Descending_ReversesOrder()
     {
-        var table = TableWithHeaders("ACCOUNTKEY");
+        var comparer = ResultGridGroupingFactory.CreateRowComparer(0, ListSortDirection.Descending);
+        var rows = new[] { Row(3), Row(2), Row(4) };
 
-        Assert.Null(ResultGridGroupingFactory.CreateSortDescription(table, -1, ListSortDirection.Ascending));
-        Assert.Null(ResultGridGroupingFactory.CreateSortDescription(table, 1, ListSortDirection.Ascending));
-    }
+        var sorted = rows.OrderBy(static row => row, comparer).ToList();
 
-    [Fact]
-    public void ResolveColumnIndex_ParsesGroupPropertyName()
-    {
-        Assert.Equal(0, ResultGridGroupingFactory.ResolveColumnIndex("Fields[0]"));
-        Assert.Equal(42, ResultGridGroupingFactory.ResolveColumnIndex("Fields[42]"));
-        Assert.Equal(-1, ResultGridGroupingFactory.ResolveColumnIndex("NAME"));
-        Assert.Equal(-1, ResultGridGroupingFactory.ResolveColumnIndex(null));
+        Assert.Equal([4, 3, 2], sorted.Select(row => (int)row.Fields[0]!));
     }
 
     /// <summary>

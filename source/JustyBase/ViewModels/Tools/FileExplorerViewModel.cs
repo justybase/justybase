@@ -1,8 +1,4 @@
-﻿using Avalonia.Collections;
-using Avalonia.Controls.DataGridHierarchical;
-using Avalonia.Data;
-using Avalonia.Data.Core;
-using Avalonia.Input.Platform;
+﻿using Avalonia.Input.Platform;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
@@ -11,6 +7,7 @@ using CommunityToolkit.Mvvm.Input;
 using Dock.Model.Core;
 using Dock.Model.Mvvm.Controls;
 using JustyBase.Common.Contracts;
+using Avalonia.Data;
 using JustyBase.Common.Models;
 using JustyBase.Converters;
 using JustyBase.Models.Tools;
@@ -78,55 +75,7 @@ public partial class FileExplorerViewModel : Tool
 
         WholeWords = false;
 
-        var options = new HierarchicalOptions<FileTreeNodeModel>
-        {
-            ChildrenSelector = item => item.Children,
-            IsExpandedSelector = item => item.IsExpanded,
-            IsExpandedSetter = (item, value) => item.IsExpanded = value,
-            IsLeafSelector = item => !item.HasChildren
-        };
-
-        HierarchicalModel = new HierarchicalModel<FileTreeNodeModel>(options);
-
-        var nameColumn = new DataGridHierarchicalColumnDefinition
-        {
-            Header = "Name",
-            Binding = CreateNodeBinding<string>("Name", item => item.Name),
-            Width = new DataGridLength(1, DataGridLengthUnitType.Star)
-        };
-
-        var sizeColumn = new DataGridTextColumnDefinition
-        {
-            Header = "Size",
-            Binding = CreateNodeBinding<string>("Size", item => item.FormattedSize),
-            Width = new DataGridLength(100, DataGridLengthUnitType.Pixel)
-        };
-
-        var modifiedColumn = new DataGridTextColumnDefinition
-        {
-            Header = "Modified",
-            Binding = CreateNodeBinding<DateTimeOffset?>("Modified", item => item.Modified),
-            Width = new DataGridLength(150, DataGridLengthUnitType.Pixel)
-        };
-
-        ColumnDefinitions = new ObservableCollection<DataGridColumnDefinition>
-        {
-            nameColumn,
-            sizeColumn,
-            modifiedColumn
-        };
-
         SearchItemCollections = new ObservableCollection<SearchItem>();
-        SearchItems = new DataGridCollectionView(SearchItemCollections)
-        {
-            GroupDescriptions =
-            {
-                    new SearchItemTypeGroupDescription()
-            }
-        };
-        //var sortOrder = DataGridSortDescription.FromPath("Last write time", ListSortDirection.Descending);
-        //SearchItems.SortDescriptions.Add(sortOrder);
-
         if (_generalApplicationData.Config.StartsFolderPaths?.Count > 0 && Directory.Exists(_generalApplicationData.Config.StartsFolderPaths[0]))
         {
             InitialFilePath = string.Join(';', _generalApplicationData.Config.StartsFolderPaths);
@@ -140,15 +89,12 @@ public partial class FileExplorerViewModel : Tool
         _startupTimer.Tick += Timer_Tick;
         _startupTimer.Start();
     }
-    public HierarchicalModel<FileTreeNodeModel> HierarchicalModel { get; }
-    public ObservableCollection<DataGridColumnDefinition> ColumnDefinitions { get; }
 
     /// <summary>
     /// Explorer tree roots (VS Code Explorer section). Same nodes as
-    /// <see cref="HierarchicalModel"/>, exposed for a plain TreeView.
+    /// Explorer roots; shared by the recursive ItemsControl tree.
     /// </summary>
     public ObservableCollection<FileTreeNodeModel> TreeRoots { get; } = [];
-    public DataGridCollectionView SearchItems { get; set; }
     public ObservableCollection<SearchItem> SearchItemCollections { get; set; }
 
     private readonly FolderIconConverter? _folderIconConverter;
@@ -208,8 +154,8 @@ public partial class FileExplorerViewModel : Tool
             }
         }
         SearchItemCollections = new ObservableCollection<SearchItem>(filteredList);
-        SearchItems = new DataGridCollectionView(SearchItemCollections);
-        OnPropertyChanged(new PropertyChangedEventArgs(nameof(SearchItems)));
+
+        OnPropertyChanged(new PropertyChangedEventArgs(nameof(SearchItemCollections)));
     }
 
     public ICommand RefreshFileListCmd { get; set; }
@@ -746,7 +692,6 @@ public partial class FileExplorerViewModel : Tool
             }
             var rootData = new FileTreeNodeModel(IGeneralApplicationData.DataDirectory, true, true, _messageForUserTools, _generalApplicationData.GlobalLoggerObject);
             arr.Add(rootData);
-            HierarchicalModel.SetRoots(arr);
 
             foreach (var old in TreeRoots)
             {
@@ -1011,57 +956,6 @@ public partial class FileExplorerViewModel : Tool
         return item.IsFounded;
     }
 
-    private static DataGridBindingDefinition CreateNodeBinding<TValue>(string name, Func<FileTreeNodeModel, TValue> getter)
-    {
-        return CreateBinding<HierarchicalNode, TValue>(
-            name,
-            node => getter((FileTreeNodeModel)node.Item));
-    }
-
-    private static DataGridBindingDefinition CreateBinding<TItem, TValue>(
-        string name,
-        Func<TItem, TValue> getter,
-        Action<TItem, TValue>? setter = null)
-    {
-        var propertyInfo = new ClrPropertyInfo(
-            name,
-            target => TryGetValue(target, getter),
-            setter == null
-                ? null
-                : (target, value) => TrySetValue(target, value, setter),
-            typeof(TValue));
-
-        return DataGridBindingDefinition.Create<TItem, TValue>(propertyInfo, getter, setter);
-    }
-
-    private static TValue TryGetValue<TItem, TValue>(object target, Func<TItem, TValue> getter)
-    {
-        if (target is not TItem item)
-        {
-            return default!;
-        }
-        return getter(item);
-    }
-
-    private static void TrySetValue<TItem, TValue>(object target, object? value, Action<TItem, TValue> setter)
-    {
-        if (target is not TItem item)
-        {
-            return;
-        }
-        if (value is null)
-        {
-            setter(item, default!);
-            return;
-        }
-        if (value is TValue typedValue)
-        {
-            setter(item, typedValue);
-            return;
-        }
-        setter(item, (TValue)value);
-    }
-
     private StackPanel FileNameTemplate(FileTreeNodeModel node, INameScope ns)
     {
         return new StackPanel
@@ -1100,20 +994,6 @@ public partial class FileExplorerViewModel : Tool
     }
 }
 
-/// <summary>
-/// Groups search results by <see cref="SearchItem.Type"/> without a property path,
-/// so the grouping stays available when ProDataGrid runs with reflection disabled.
-/// </summary>
-internal sealed class SearchItemTypeGroupDescription : DataGridGroupDescription
-{
-    public override string PropertyName => nameof(SearchItem.Type);
-
-    public override object GroupKeyFromItem(object item, int level, CultureInfo culture)
-        => item is SearchItem searchItem && !string.IsNullOrEmpty(searchItem.Type)
-            ? searchItem.Type
-            : item;
-}
-
 public sealed class SearchItem
 {
     public string Type { get; set; } = string.Empty;
@@ -1124,3 +1004,4 @@ public sealed class SearchItem
     public DateTime? LastWriteTime { get; set; }
     public bool IsFounded { get; set; }
 }
+

@@ -1,4 +1,5 @@
-﻿using JustyBase.Models;
+﻿using Avalonia.Controls;
+using JustyBase.Models;
 
 namespace JustyBase.Views.Tools;
 
@@ -16,10 +17,14 @@ public sealed partial class SqlResultsView
 
     private static void OnCurrentResultsTableChanged(SqlResultsView view, AvaloniaPropertyChangedEventArgs args)
     {
-        // Refresh columns when CurrentResultsTable changes (e.g., when data is loaded)
+        // Refresh columns when CurrentResultsTable changes (e.g., when data is loaded).
         if (args.NewValue is TableOfSqlResults newTable && newTable.Headers.Count > 0)
         {
-            view.RefreshDataGridColumns();
+            view.ResultGrid.SetTable(newTable);
+            if (view.FindControl<AutoCompleteBox>("columnAutoComplet") is { } box)
+            {
+                box.ItemsSource = newTable.Headers;
+            }
         }
     }
 

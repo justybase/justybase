@@ -8,7 +8,7 @@ using JustyBase.Models;
 using JustyBase.PluginCommon.Contracts;
 using JustyBase.PluginDatabaseBase.Database;
 using JustyBase.Services;
-using JustyBase.Services.DataGrid;
+using JustyBase.Services.ResultGrid;
 using JustyBase.Services.Results;
 using JustyBase.ViewModels.Tools;
 using Microsoft.Data.Sqlite;
@@ -55,7 +55,7 @@ public sealed class SqlResultsBlockBoundaryHeadlessTests : HeadlessSessionTestBa
             ISimpleLogger.EmptyLogger,
             Mock.Of<IResultGridActionRoutingService>(),
             Mock.Of<IActiveDocumentManager>(),
-            new DataGridClipboardService(),
+            new ResultGridClipboardService(),
             storeService);
 
         using var reader = new BlockBoundaryReader(rowCount: 1_200, blockSize: 500);

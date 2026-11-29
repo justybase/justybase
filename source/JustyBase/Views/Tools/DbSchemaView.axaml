@@ -1,4 +1,4 @@
-<UserControl x:Class="JustyBase.Views.Tools.DbSchemaView"
+﻿<UserControl x:Class="JustyBase.Views.Tools.DbSchemaView"
              xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -9,70 +9,80 @@
              d:DesignWidth="300" d:DesignHeight="400"
              x:DataType="vm:DbSchemaViewModel">
   <Grid Focusable="True" RowDefinitions="*,Auto">
-	  <DataGrid x:Name="dbSchemaTreeGrid" Grid.Row="0"
-				Theme="{StaticResource DataGridFlatTheme}"
-				VisualLayoutMode="Flat"
-				HierarchicalModel="{Binding SchemaModel}"
-				SelectedItem="{Binding SelectedSchemaItem, Mode=TwoWay}"
-				ColumnDefinitionsSource="{Binding ColumnDefinitions}"
-				HierarchicalRowsEnabled="True"
-				AutoGenerateColumns="False"
-				RowHeight="24"
-				HeadersVisibility="Column"
-				IsEnabled="{Binding SchemaEnabled}"
-				Focusable="True"
-				AutomationProperties.Name="DbSchemaTree"
-				AutomationProperties.AutomationId="DbSchemaTree"
-				SelectionChanged="DbSchemaTreeGrid_SelectionChanged">
-		<DataGrid.Resources>
-			<DataTemplate x:Key="DbSchemaNameTemplate" x:DataType="models:DbSchemaModel">
-				<StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="2,1,2,1">
-					<Image Source="{Binding Self, Converter={StaticResource databaseIconConverter}}"
-						   Width="16" Height="16"
-						   Margin="0"
-						   VerticalAlignment="Center"
-						   Stretch="Uniform"/>
-					<TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
-					<TextBlock Text="Loading…"
-							   IsVisible="{Binding IsLoading}"
-							   VerticalAlignment="Center"
-							   FontStyle="Italic"
-							   Opacity="0.7"/>
-				</StackPanel>
-			</DataTemplate>
-		</DataGrid.Resources>
-		<DataGrid.ContextMenu>
-			  <ContextMenu Name="cmSchema" ItemsSource="{Binding MenuItems}">
-			  </ContextMenu>
-		  </DataGrid.ContextMenu>
-	  </DataGrid>
-	  <Border Grid.Row="1" BorderThickness="0 1 0 0" BorderBrush="{DynamicResource SystemAccentColor}" >
-		  <StackPanel Orientation="Horizontal">
-			  <Button Name="btAddNewConnection" Background="Transparent">
-				  <ToolTip.Tip>
-					  <StackPanel Spacing="3">
-						  <TextBlock FontSize="15">Add new database connection</TextBlock>
-						  <StackPanel Orientation="Horizontal">
-							  <Image Source="/Assets/DatabaseIcons/NetezzaIcons/netezza_icon16.png" Height="32" />
-							  <TextBlock Margin="5 0 0 0" FontSize="14" VerticalAlignment="Center">Netezza</TextBlock>
-						  </StackPanel>
-						  <StackPanel Orientation="Horizontal">
-							  <Image Source="/Assets/DatabaseIcons/OracleIcons/oracle_icon16.png" Height="32" />
-							  <TextBlock Margin="5 0 0 0" FontSize="14" VerticalAlignment="Center">Oracle</TextBlock>
-						  </StackPanel>
-						  <StackPanel Orientation="Horizontal">
-							  <Image Source="/Assets/DatabaseIcons/PostgresIcons/Postgre_icon16.png" Height="32" />
-							  <TextBlock Margin="5 0 0 0" FontSize="14" VerticalAlignment="Center">Postgres</TextBlock>
-						  </StackPanel>
-						  <TextBlock FontSize="14" >more..</TextBlock>
-					  </StackPanel>
-				  </ToolTip.Tip>
-				  <PathIcon Data="{StaticResource AddIcon}"/>
-			  </Button>
-			  <Button Name="btConnectionsSettings" Background="Transparent" ToolTip.Tip="manage connections">
-				  <PathIcon Data="{StaticResource WrenchIcon}"/>
-			  </Button>
-		  </StackPanel>
-	  </Border>
+    <TreeView x:Name="dbSchemaTree" Grid.Row="0"
+              ItemsSource="{Binding SchemaRoots}"
+              SelectedItem="{Binding SelectedSchemaItem, Mode=TwoWay}"
+              IsEnabled="{Binding SchemaEnabled}"
+              Focusable="True"
+              FontSize="12"
+              Background="Transparent"
+              AutomationProperties.Name="DbSchemaTree"
+              AutomationProperties.AutomationId="DbSchemaTree">
+      <TreeView.Styles>
+        <Style Selector="TreeViewItem" x:DataType="models:DbSchemaModel">
+          <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+          <Setter Property="MinHeight" Value="22" />
+          <Setter Property="Padding" Value="4,0" />
+        </Style>
+      </TreeView.Styles>
+      <TreeView.ItemTemplate>
+        <TreeDataTemplate x:DataType="models:DbSchemaModel" ItemsSource="{Binding Children}">
+          <Grid ColumnDefinitions="16,Auto,*,Auto" Margin="2,0" VerticalAlignment="Center">
+            <Image Source="{Binding Self, Converter={StaticResource databaseIconConverter}}"
+                   Width="16" Height="16"
+                   Margin="0"
+                   VerticalAlignment="Center"
+                   Stretch="Uniform"/>
+            <TextBlock Grid.Column="1" Text="{Binding Name}" Margin="6,0,0,0" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="2"
+                       Text="{Binding Comment}"
+                       IsVisible="{Binding HasComment}"
+                       Margin="8,0,4,0"
+                       VerticalAlignment="Center"
+                       FontSize="10"
+                       Opacity="0.65"
+                       TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="{Binding Comment}"/>
+            <TextBlock Grid.Column="3" Text="Loading"
+                       IsVisible="{Binding IsLoading}"
+                       VerticalAlignment="Center"
+                       FontStyle="Italic"
+                       Opacity="0.7"/>
+          </Grid>
+        </TreeDataTemplate>
+      </TreeView.ItemTemplate>
+      <TreeView.ContextMenu>
+        <ContextMenu Name="cmSchema" ItemsSource="{Binding MenuItems}">
+        </ContextMenu>
+      </TreeView.ContextMenu>
+    </TreeView>
+    <Border Grid.Row="1" BorderThickness="0 1 0 0" BorderBrush="{DynamicResource SystemAccentColor}" >
+      <StackPanel Orientation="Horizontal">
+        <Button Name="btAddNewConnection" Background="Transparent">
+          <ToolTip.Tip>
+            <StackPanel Spacing="3">
+              <TextBlock FontSize="15">Add new database connection</TextBlock>
+              <StackPanel Orientation="Horizontal">
+                <Image Source="/Assets/DatabaseIcons/NetezzaIcons/netezza_icon16.png" Height="32" />
+                <TextBlock Margin="5 0 0 0" FontSize="14" VerticalAlignment="Center">Netezza</TextBlock>
+              </StackPanel>
+              <StackPanel Orientation="Horizontal">
+                <Image Source="/Assets/DatabaseIcons/OracleIcons/oracle_icon16.png" Height="32" />
+                <TextBlock Margin="5 0 0 0" FontSize="14" VerticalAlignment="Center">Oracle</TextBlock>
+              </StackPanel>
+              <StackPanel Orientation="Horizontal">
+                <Image Source="/Assets/DatabaseIcons/PostgresIcons/Postgre_icon16.png" Height="32" />
+                <TextBlock Margin="5 0 0 0" FontSize="14" VerticalAlignment="Center">Postgres</TextBlock>
+              </StackPanel>
+              <TextBlock FontSize="14" >more..</TextBlock>
+            </StackPanel>
+          </ToolTip.Tip>
+          <PathIcon Data="{StaticResource AddIcon}"/>
+        </Button>
+        <Button Name="btConnectionsSettings" Background="Transparent" ToolTip.Tip="manage connections">
+          <PathIcon Data="{StaticResource WrenchIcon}"/>
+        </Button>
+      </StackPanel>
+    </Border>
   </Grid>
 </UserControl>

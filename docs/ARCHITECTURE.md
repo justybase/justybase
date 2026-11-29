@@ -1,4 +1,4 @@
-# Architecture
+﻿# Architecture
 
 JustyBase is an Avalonia desktop SQL IDE with a plugin-based database layer.
 
@@ -16,7 +16,7 @@ JustyBase (UI host: Views, ViewModels, app services)
 
 External:
 
-- **ProDataGrid** — NuGet dependency for DataGrid / hierarchical schema tree (MIT, resolved from nuget.org only)
+- **TreeDataGrid** — NuGet packages `TreeDataGrid.Core` / `TreeDataGrid.Controls.Avalonia` for the result grid and the import preview; the schema tree and schema search are plain `TreeView`s (MIT, resolved from nuget.org only)
  - **JustyBase.NetezzaSql** — required sibling projects for parser, DDL, catalog SQL, core, import/export, and AI
  - **JustyBase.UCanAccessCs** — required sibling provider used by `AccessPlugin`; it references the sibling Netezza parser project
 

@@ -1,4 +1,4 @@
-using JustyBase.Services.DataGrid;
+using JustyBase.Services.ResultGrid;
 
 namespace JustyBase.Tests;
 

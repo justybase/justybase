@@ -9,7 +9,7 @@ using JustyBase.Editor;
 using JustyBase.PluginCommon.Contracts;
 using JustyBase.PluginCommon.Models;
 using JustyBase.Services;
-using JustyBase.Services.DataGrid;
+using JustyBase.Services.ResultGrid;
 using JustyBase.Services.Docking;
 using JustyBase.Services.Documents;
 using JustyBase.ViewModels.Documents;
@@ -65,7 +65,7 @@ public sealed class SqlDocumentActivationTests
             ISimpleLogger.EmptyLogger,
             Mock.Of<IResultGridActionRoutingService>(),
             Mock.Of<IActiveDocumentManager>(),
-            new DataGridClipboardService())
+            new ResultGridClipboardService())
         {
             Id = "result-1",
             RelatedSqlDocumentId = "doc-results",

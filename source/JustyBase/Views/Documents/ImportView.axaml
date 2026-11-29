@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -113,22 +113,6 @@
         <Style Selector="Expander.import-expander > StackPanel">
             <Setter Property="Margin" Value="0 8 0 2" />
             <Setter Property="Spacing" Value="8" />
-        </Style>
-
-        <Style Selector="DataGrid.import-grid">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="GridLinesVisibility" Value="None" />
-            <Setter Property="HeadersVisibility" Value="Column" />
-            <Setter Property="RowHeight" Value="24" />
-            <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource ThemeBorderLowBrush}" />
-            <Setter Property="VerticalGridLinesBrush" Value="{DynamicResource ThemeBorderLowBrush}" />
-        </Style>
-
-        <Style Selector="DataGrid.import-grid DataGridColumnHeader">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Opacity" Value="0.8" />
-            <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
 
         <Style Selector="Border.empty-state">
@@ -499,7 +483,7 @@
                 <Grid Grid.Row="1" RowDefinitions="3*,Auto,4*" RowSpacing="10"
                       IsVisible="{Binding !IsSourceEmpty}">
                     <Border Grid.Row="0" Classes="import-card grid-card">
-                        <Grid RowDefinitions="Auto,*">
+                        <Grid RowDefinitions="Auto,Auto,*">
                             <Border Classes="panel-header">
                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                     <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -514,71 +498,51 @@
                                 </Grid>
                             </Border>
 
-                            <DataGrid Grid.Row="1"
-                                      Classes="import-grid"
-                                      IsReadOnly="False"
-                                      ItemsSource="{Binding ColumnsInGrid}"
-                                      AutoGenerateColumns="False"
-                                      CanUserSortColumns="False"
-                                      CanUserReorderColumns="False"
-                                      Margin="4 0">
-                                <DataGrid.Columns>
-                                    <DataGridTextColumn Header="Name" IsReadOnly="True"
-                                                        Binding="{Binding ColumnName}" Width="2*" />
-                                    <DataGridTextColumn Header="Detected type" IsReadOnly="True"
-                                                        Binding="{Binding DetectedType}" Width="1.6*" />
-                                    <DataGridTemplateColumn Header="Target type" IsReadOnly="False" Width="2.2*">
-                                        <DataGridTemplateColumn.CellTemplate>
-                                            <DataTemplate x:DataType="vm:ColumnInGrid">
-                                                <StackPanel Orientation="Horizontal" Spacing="6" Margin="6 0">
-                                                    <TextBlock Text="{Binding SelectedType}" VerticalAlignment="Center" />
-                                                    <Border IsVisible="{Binding IsOverridden}"
-                                                            CornerRadius="8" Padding="6 1"
-                                                            Background="{DynamicResource SystemAccentColorLight3Brush}"
-                                                            VerticalAlignment="Center">
-                                                        <TextBlock Text="overridden" FontSize="10"
-                                                                   Foreground="{DynamicResource SystemAccentColorBrush}" />
-                                                    </Border>
-                                                    <Button Content="Reset"
-                                                            Command="{Binding ResetToDetectedCommand}"
-                                                            IsVisible="{Binding IsOverridden}"
-                                                            Classes="ghost-action"
-                                                            FontSize="10"
-                                                            Padding="4 0"
-                                                            VerticalAlignment="Center"
-                                                            ToolTip.Tip="Revert this column to its detected type." />
-                                                </StackPanel>
-                                            </DataTemplate>
-                                        </DataGridTemplateColumn.CellTemplate>
-                                        <DataGridTemplateColumn.CellEditingTemplate>
-                                            <DataTemplate x:DataType="vm:ColumnInGrid">
+                            <Grid Grid.Row="1" ColumnDefinitions="2*,1.6*,2.2*,Auto" ColumnSpacing="6"
+                                  Margin="8 2 12 2">
+                                <TextBlock Text="Name" FontSize="11" FontWeight="SemiBold" Opacity="0.65"/>
+                                <TextBlock Grid.Column="1" Text="Detected type" FontSize="11" FontWeight="SemiBold" Opacity="0.65"/>
+                                <TextBlock Grid.Column="2" Text="Target type" FontSize="11" FontWeight="SemiBold" Opacity="0.65"/>
+                                <TextBlock Grid.Column="3" Text="Validation" FontSize="11" FontWeight="SemiBold" Opacity="0.65"/>
+                            </Grid>
+
+                            <ListBox Grid.Row="2" ItemsSource="{Binding ColumnsInGrid}" Margin="4 0"
+                                     Background="Transparent">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ColumnInGrid">
+                                        <Grid ColumnDefinitions="2*,1.6*,2.2*,Auto" ColumnSpacing="6" Margin="0 1">
+                                            <TextBlock Text="{Binding ColumnName}" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding DetectedType}" VerticalAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
                                                 <ComboBox ItemsSource="{Binding AvailableChoices}"
                                                           SelectedItem="{Binding SelectedChoice}"
-                                                          HorizontalAlignment="Stretch"
-                                                          VerticalAlignment="Stretch">
+                                                          HorizontalAlignment="Stretch" MinWidth="150">
                                                     <ComboBox.ItemTemplate>
                                                         <DataTemplate x:DataType="vm:TypeChoice">
                                                             <TextBlock Text="{Binding Label}" />
                                                         </DataTemplate>
                                                     </ComboBox.ItemTemplate>
                                                 </ComboBox>
-                                            </DataTemplate>
-                                        </DataGridTemplateColumn.CellEditingTemplate>
-                                    </DataGridTemplateColumn>
-                                    <DataGridTemplateColumn Header="Validation" Width="Auto">
-                                        <DataGridTemplateColumn.CellTemplate>
-                                            <DataTemplate x:DataType="vm:ColumnInGrid">
-                                                <TextBlock Text="{Binding ValidationError}"
-                                                           IsVisible="{Binding HasValidationError}"
-                                                           TextWrapping="Wrap"
-                                                           Foreground="{DynamicResource SystemControlErrorTextForegroundBrush}"
-                                                           VerticalAlignment="Center"
-                                                           Margin="6 0" />
-                                            </DataTemplate>
-                                        </DataGridTemplateColumn.CellTemplate>
-                                    </DataGridTemplateColumn>
-                                </DataGrid.Columns>
-                            </DataGrid>
+                                                <Button Content="Reset"
+                                                        Command="{Binding ResetToDetectedCommand}"
+                                                        IsVisible="{Binding IsOverridden}"
+                                                        Classes="ghost-action"
+                                                        FontSize="10"
+                                                        Padding="4 0"
+                                                        VerticalAlignment="Center"
+                                                        ToolTip.Tip="Revert this column to its detected type." />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="3" Text="{Binding ValidationError}"
+                                                       IsVisible="{Binding HasValidationError}"
+                                                       TextWrapping="Wrap"
+                                                       Foreground="{DynamicResource SystemControlErrorTextForegroundBrush}"
+                                                       VerticalAlignment="Center"
+                                                       Margin="6 0" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
                         </Grid>
                     </Border>
 
@@ -601,12 +565,9 @@
                                 </Grid>
                             </Border>
 
-                            <DataGrid Name="previewDataGrid" Grid.Row="1"
-                                      Classes="import-grid"
-                                      AutoGenerateColumns="False"
-                                      IsReadOnly="True"
-                                      MinHeight="80"
-                                      Margin="4 0" />
+                            <TreeDataGrid Name="previewGrid" Grid.Row="1"
+                                          MinHeight="80"
+                                          Margin="4 0" />
                         </Grid>
                     </Border>
                 </Grid>

@@ -1,4 +1,4 @@
-# Third-party notices
+﻿# Third-party notices
 
 JustyBase includes the third-party NuGet packages listed below. The inventory is generated
 from the production dependency graphs (application, plugins, drivers, editor and the required
@@ -27,7 +27,7 @@ Packages: 110. Licenses are taken from each package's nuspec metadata.
 | [Avalonia.FreeDesktop](https://www.nuget.org/packages/Avalonia.FreeDesktop/12.2.0) | 12.2.0 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
 | [Avalonia.FreeDesktop.AtSpi](https://www.nuget.org/packages/Avalonia.FreeDesktop.AtSpi/12.2.0) | 12.2.0 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
 | [Avalonia.HarfBuzz](https://www.nuget.org/packages/Avalonia.HarfBuzz/12.2.0) | 12.2.0 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
-| [Avalonia.Labs.Lottie](https://www.nuget.org/packages/Avalonia.Labs.Lottie/12.1.0) | 12.1.0 | MIT | https://avaloniaui.net/ |
+| [Avalonia.Labs.Lottie](https://www.nuget.org/packages/Avalonia.Labs.Lottie/12.2.0) | 12.2.0 | MIT | https://avaloniaui.net/ |
 | [Avalonia.Native](https://www.nuget.org/packages/Avalonia.Native/12.2.0) | 12.2.0 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
 | [Avalonia.Remote.Protocol](https://www.nuget.org/packages/Avalonia.Remote.Protocol/12.2.0) | 12.2.0 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
 | [Avalonia.Skia](https://www.nuget.org/packages/Avalonia.Skia/12.2.0) | 12.2.0 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
@@ -61,7 +61,7 @@ Packages: 110. Licenses are taken from each package's nuspec metadata.
 | [K4os.Compression.LZ4](https://www.nuget.org/packages/K4os.Compression.LZ4/1.3.8) | 1.3.8 | https://github.com/MiloszKrajewski/K4os.Compression.LZ4/blob/master/LICENSE?raw=true | https://github.com/MiloszKrajewski/K4os.Compression.LZ4 |
 | [K4os.Compression.LZ4.Streams](https://www.nuget.org/packages/K4os.Compression.LZ4.Streams/1.3.8) | 1.3.8 | https://github.com/MiloszKrajewski/K4os.Compression.LZ4/blob/master/LICENSE?raw=true | https://github.com/MiloszKrajewski/K4os.Compression.LZ4 |
 | [K4os.Hash.xxHash](https://www.nuget.org/packages/K4os.Hash.xxHash/1.0.8) | 1.0.8 | https://raw.githubusercontent.com/MiloszKrajewski/K4os.Hash.xxHash/master/LICENSE | https://github.com/MiloszKrajewski/K4os.Hash.xxHash |
-| [LiveMarkdown.Avalonia](https://www.nuget.org/packages/LiveMarkdown.Avalonia/2.7.0) | 2.7.0 | Apache-2.0 | https://github.com/DearVa/LiveMarkdown.Avalonia |
+| [LiveMarkdown.Avalonia](https://www.nuget.org/packages/LiveMarkdown.Avalonia/2.8.0) | 2.8.0 | Apache-2.0 | https://github.com/DearVa/LiveMarkdown.Avalonia |
 | [Markdig](https://www.nuget.org/packages/Markdig/1.1.2) | 1.1.2 | BSD-2-Clause | https://xoofx.github.io/markdig |
 | [MicroCom.Runtime](https://www.nuget.org/packages/MicroCom.Runtime/0.11.7) | 0.11.7 | MIT | https://github.com/kekekeks/MicroCom |
 | [Microsoft.Data.Sqlite](https://www.nuget.org/packages/Microsoft.Data.Sqlite/11.0.0) | 11.0.0 | MIT | https://docs.microsoft.com/dotnet/standard/data/sqlite/ |
@@ -78,9 +78,6 @@ Packages: 110. Licenses are taken from each package's nuspec metadata.
 | [Onigwrap](https://www.nuget.org/packages/Onigwrap/1.0.9) | 1.0.9 | MIT | https://github.com/aikawayataro/Onigwrap |
 | [OpenAI](https://www.nuget.org/packages/OpenAI/2.15.0) | 2.15.0 | MIT | https://github.com/openai/openai-dotnet/tree/OpenAI_2.15.0 |
 | [Oracle.ManagedDataAccess.Core](https://www.nuget.org/packages/Oracle.ManagedDataAccess.Core/23.26.401) | 23.26.401 | See package license file (LICENSE.txt) | https://www.oracle.com/database/technologies/appdev/dotnet.html |
-| [ProDataGrid](https://www.nuget.org/packages/ProDataGrid/12.2.0) | 12.2.0 | MIT | https://github.com/wieslawsoltes/ProDataGrid |
-| [ProDataGrid.FormulaEngine](https://www.nuget.org/packages/ProDataGrid.FormulaEngine/12.2.0) | 12.2.0 | MIT | https://github.com/wieslawsoltes/ProDataGrid |
-| [ProDataGrid.FormulaEngine.Excel](https://www.nuget.org/packages/ProDataGrid.FormulaEngine.Excel/12.2.0) | 12.2.0 | MIT | https://github.com/wieslawsoltes/ProDataGrid |
 | [SkiaSharp](https://www.nuget.org/packages/SkiaSharp/3.119.4) | 3.119.4 | MIT | https://go.microsoft.com/fwlink/?linkid=868515 |
 | [SkiaSharp.NativeAssets.Linux](https://www.nuget.org/packages/SkiaSharp.NativeAssets.Linux/3.119.4) | 3.119.4 | MIT | https://go.microsoft.com/fwlink/?linkid=868515 |
 | [SkiaSharp.NativeAssets.macOS](https://www.nuget.org/packages/SkiaSharp.NativeAssets.macOS/3.119.4) | 3.119.4 | MIT | https://go.microsoft.com/fwlink/?linkid=868515 |
@@ -107,6 +104,7 @@ Packages: 110. Licenses are taken from each package's nuspec metadata.
 | [System.DirectoryServices.Protocols](https://www.nuget.org/packages/System.DirectoryServices.Protocols/8.0.2) | 8.0.2 | MIT | https://dot.net/ |
 | [System.Memory.Data](https://www.nuget.org/packages/System.Memory.Data/10.0.10) | 10.0.10 | MIT | https://dot.net/ |
 | [System.Numerics.Tensors](https://www.nuget.org/packages/System.Numerics.Tensors/11.0.0) | 11.0.0 | MIT | https://dot.net/ |
+| [System.Reactive](https://www.nuget.org/packages/System.Reactive/5.0.0) | 5.0.0 | MIT | https://github.com/dotnet/reactive |
 | [System.Security.Cryptography.Pkcs](https://www.nuget.org/packages/System.Security.Cryptography.Pkcs/11.0.0) | 11.0.0 | MIT | https://dot.net/ |
 | [System.Security.Cryptography.ProtectedData](https://www.nuget.org/packages/System.Security.Cryptography.ProtectedData/10.0.8) | 10.0.8 | MIT | https://dot.net/ |
 | [System.Security.Cryptography.ProtectedData](https://www.nuget.org/packages/System.Security.Cryptography.ProtectedData/11.0.0) | 11.0.0 | MIT | https://dot.net/ |
@@ -115,6 +113,8 @@ Packages: 110. Licenses are taken from each package's nuspec metadata.
 | [TextMateSharp](https://www.nuget.org/packages/TextMateSharp/2.0.0) | 2.0.0 | MIT | https://github.com/danipen/TextMateSharp |
 | [TextMateSharp.Grammars](https://www.nuget.org/packages/TextMateSharp.Grammars/2.0.0) | 2.0.0 | MIT | https://github.com/danipen/TextMateSharp |
 | [Tmds.DBus.Protocol](https://www.nuget.org/packages/Tmds.DBus.Protocol/0.94.1) | 0.94.1 | MIT | https://github.com/tmds/Tmds.DBus.git |
+| [TreeDataGrid.Controls.Avalonia](https://www.nuget.org/packages/TreeDataGrid.Controls.Avalonia/12.2.0) | 12.2.0 | Not declared in package metadata | https://github.com/wieslawsoltes/TreeDataGrid |
+| [TreeDataGrid.Core](https://www.nuget.org/packages/TreeDataGrid.Core/12.2.0) | 12.2.0 | Not declared in package metadata | https://github.com/wieslawsoltes/TreeDataGrid |
 | [Velopack](https://www.nuget.org/packages/Velopack/1.2.161) | 1.2.161 | MIT | https://github.com/velopack/velopack |
 | [Xaml.Behaviors.Animations](https://www.nuget.org/packages/Xaml.Behaviors.Animations/12.2.0) | 12.2.0 | MIT | https://github.com/wieslawsoltes/Xaml.Behaviors |
 | [Xaml.Behaviors.Avalonia](https://www.nuget.org/packages/Xaml.Behaviors.Avalonia/12.2.0) | 12.2.0 | MIT | https://github.com/wieslawsoltes/Xaml.Behaviors |
@@ -131,7 +131,7 @@ Packages: 110. Licenses are taken from each package's nuspec metadata.
 
 - `MySql.Data` is **GPL-2.0-only WITH Universal-FOSS-exception-1.0**. It is used only by the optional MySQL driver. The FOSS exception covers distribution as part of this MIT-licensed project; review the exception before shipping a non-FOSS build.
 - `Oracle.ManagedDataAccess.Core` ships under the Oracle Universal Permissive License; the package license file is authoritative.
-- `ProDataGrid` and its formula-engine assemblies are **MIT**. They ship as nuget.org packages (`nuget.config` pins the feed); local builds may instead compile the grid from an optional sibling `ProDataGrid` checkout (see `UseLocalProDataGrid` in `Directory.Build.props`), same license and source provenance.
+- `TreeDataGrid` (`TreeDataGrid.Core` / `TreeDataGrid.Controls.Avalonia`) is **MIT**. It ships as nuget.org packages (`nuget.config` pins the feed).
 
 ## Components not distributed as NuGet packages
 

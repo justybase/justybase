@@ -1,4 +1,4 @@
-using JustyBase.Services;
+﻿using JustyBase.Services;
 using JustyBase.Services.Database;
 using JustyBase.ViewModels.Tools;
 
@@ -113,66 +113,21 @@ public partial class DbSchemaView : UserControl
             return;
         }
 
-        ViewModel.FocusAndBringSelectionIntoView = () =>
-        {
-            dbSchemaTreeGrid.Focus();
-
-            // Prefer the grid's current SelectedItem (may be HierarchicalNode after binding sync).
-            var selected = dbSchemaTreeGrid.SelectedItem;
-            if (selected is not null)
-            {
-                dbSchemaTreeGrid.ScrollIntoView(selected, null);
-                return;
-            }
-
-            if (ViewModel.SelectedSchemaItem is not null)
-            {
-                dbSchemaTreeGrid.ScrollIntoView(ViewModel.SelectedSchemaItem, null);
-            }
-        };
-        dbSchemaTreeGrid.DoubleTapped += DbSchemaView_DoubleTapped;
+        ViewModel.FocusAndBringSelectionIntoView = () => dbSchemaTree.Focus();
+        dbSchemaTree.DoubleTapped += DbSchemaView_DoubleTapped;
     }
 
     private void DbSchemaView_DoubleTapped(object? sender, RoutedEventArgs e)
     {
-        if (dbSchemaTreeGrid.SelectedItem is null)
-        {
-            return;
-        }
-        
-        // ProDataGrid returns HierarchicalNode, extract the actual item
-        var selectedItem = dbSchemaTreeGrid.SelectedItem;
-        if (selectedItem is Avalonia.Controls.DataGridHierarchical.HierarchicalNode node && node.Item is IDatabaseSchemaItem schemaModel)
+        if (ViewModel?.SelectedSchemaItem is IDatabaseSchemaItem schemaModel)
         {
             IDatabaseSchemaItem.InsertDoubleClicked(schemaModel);
         }
-        else if (selectedItem is IDatabaseSchemaItem schemaModel2)
-        {
-            IDatabaseSchemaItem.InsertDoubleClicked(schemaModel2);
-        }
     }
-    
-    private void DbSchemaTreeGrid_SelectionChanged(object? sender, Avalonia.Controls.SelectionChangedEventArgs e)
-    {
-        // Convert HierarchicalNode to DbSchemaModel for the ViewModel
-        if (dbSchemaTreeGrid.SelectedItem is Avalonia.Controls.DataGridHierarchical.HierarchicalNode node)
-        {
-            if (this.ViewModel is not null && node.Item is JustyBase.Models.Tools.DbSchemaModel model)
-            {
-                this.ViewModel.SelectedSchemaItem = model;
-            }
-        }
-        else if (dbSchemaTreeGrid.SelectedItem is JustyBase.Models.Tools.DbSchemaModel model)
-        {
-            if (this.ViewModel is not null)
-            {
-                this.ViewModel.SelectedSchemaItem = model;
-            }
-        }
-    }
-    
+
     private void SchemaContextMenu_ContextMenuOpening(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         this.ViewModel?.PrepareContextMenu(null);
     }
 }
+

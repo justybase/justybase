@@ -1,4 +1,4 @@
-<Window xmlns="https://github.com/avaloniaui"
+﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -24,9 +24,6 @@
 			<Setter Property="Background" Value="Transparent"/>
 			<Setter Property="Padding" Value="5 3 2 2"/>
 		</Style>
-		<!--<Style Selector="DataGridCell.pinnedStyle" >
-			<Setter Property="HorizontalContentAlignment" Value="Right" />
-		</Style>-->
 	</Window.Styles>
 	<Window.KeyBindings>
 		<KeyBinding Command="{Binding ClickOkCmd}" Gesture="F5"/>
@@ -41,25 +38,17 @@
 		<TextBlock 
 			DockPanel.Dock="Top" HorizontalAlignment="Center"
 				   >Please enter value(s)</TextBlock>
-		<DataGrid Name="dg"
-				  DockPanel.Dock="Top" ItemsSource="{Binding MyItems}" AutoGenerateColumns="False"
-				  Padding="10 10 10 10" RowHeight="26">
-			<DataGrid.Columns>
-				<DataGridTextColumn x:DataType="vm:Pair" Width="Auto" IsReadOnly="True"  Header="Name"  Binding="{Binding Key}"/>
-				<DataGridTemplateColumn Header="Value" IsReadOnly="False" Width="*">
-					<DataGridTemplateColumn.CellTemplate>
-						<DataTemplate DataType="vm:Pair">
-							<TextBox Text="{Binding Value}" Width="{Binding $parent.Width}"/>
-						</DataTemplate>
-					</DataGridTemplateColumn.CellTemplate>
-					<DataGridTemplateColumn.CellEditingTemplate>
-						<DataTemplate DataType="vm:Pair">
-							<TextBox Initialized="TextBox_Initialized" Text="{Binding Value}" Width="{Binding $parent.Width}"/>
-						</DataTemplate>
-					</DataGridTemplateColumn.CellEditingTemplate>
-				</DataGridTemplateColumn>
-			</DataGrid.Columns>
-		</DataGrid>
+		<ListBox Name="parametersList"
+				  DockPanel.Dock="Top" ItemsSource="{Binding MyItems}" Padding="10 10 10 10">
+			<ListBox.ItemTemplate>
+				<DataTemplate DataType="vm:Pair">
+					<Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0 2">
+						<TextBlock Text="{Binding Key}" VerticalAlignment="Center"/>
+						<TextBox Grid.Column="1" Initialized="TextBox_Initialized" Text="{Binding Value}"/>
+					</Grid>
+				</DataTemplate>
+			</ListBox.ItemTemplate>
+		</ListBox>
 		<!--TextBox DockPanel.Dock="Top" Watermark="{Binding Waterm}"
 			 Text="{Binding TextValue}"
 					 /-->

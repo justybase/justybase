@@ -31,9 +31,9 @@ partial class SqlResultsViewModel
     {
         DisposeSpill();
 
-        // A new query starts with a clean filter state; stale colN descriptors
+        // A new query starts with a clean filter state; stale descriptors
         // must not apply to a different result set.
-        _messageForUserTools.DispatcherActionInstance(FilteringModel.Clear);
+        _messageForUserTools.DispatcherActionInstance(() => ViewBridge?.ClearAllFilters());
 
         if (!string.IsNullOrWhiteSpace(res.errorMessage))
         {
@@ -345,7 +345,6 @@ partial class SqlResultsViewModel
                 }
 
                 DropUnfilteredGroupedView();
-                GridCollectionView = new Avalonia.Collections.DataGridCollectionView(CurrentResultsTable.FilteredRows);
                 ViewBridge?.ResumeGridBinding(clearSelection: true);
                 GridVisible = true;
                 DataLoadingInProgress = false;
@@ -619,7 +618,6 @@ partial class SqlResultsViewModel
             }
 
             DropUnfilteredGroupedView();
-            GridCollectionView = new Avalonia.Collections.DataGridCollectionView(CurrentResultsTable.FilteredRows);
             RowsLoadingMessage = $"{rows.Count:N0} rows materialized for grouping";
             NotifySpillCommands();
             return true;

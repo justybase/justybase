@@ -1,19 +1,20 @@
-﻿using Avalonia.Collections;
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Dock.Model.Mvvm.Controls;
 using JustyBase.NetezzaSqlParser.Authoring;
 using JustyBase.NetezzaSqlParser.Linter;
 using JustyBase.Common.Contracts;
 using Microsoft.Extensions.DependencyInjection;
+using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 
 namespace JustyBase.ViewModels.Tools;
 
 public sealed partial class SqlDiagnosticsViewModel : Tool
 {
-    public DataGridCollectionView DiagnosticsCollectionView { get; }
+    public ObservableCollection<DiagnosticItem> DiagnosticsCollectionView { get; } = [];
 
-    private readonly AvaloniaList<DiagnosticItem> _items = new();
+
     private readonly IGeneralApplicationData? _generalApplicationData;
 
     public SqlDiagnosticsViewModel(
@@ -21,14 +22,9 @@ public sealed partial class SqlDiagnosticsViewModel : Tool
     {
         _generalApplicationData = generalApplicationData;
         IssueCount = "0 issues";
-        DiagnosticsCollectionView = new DataGridCollectionView(_items);
-        DiagnosticsCollectionView.SortDescriptions.Add(
-            DataGridSortDescription.FromAccessor(
-                new Avalonia.Controls.DataGridColumnValueAccessor<DiagnosticItem, string>(item => item.Severity),
-                System.ComponentModel.ListSortDirection.Ascending));
     }
 
-    public IReadOnlyList<DiagnosticItem> Items => _items;
+    public IReadOnlyList<DiagnosticItem> Items => DiagnosticsCollectionView;
 
     /// <summary>
     /// Optional delegate invoked when the user selects a diagnostic item.
@@ -146,7 +142,7 @@ public sealed partial class SqlDiagnosticsViewModel : Tool
     public void UpdateDiagnostics(IReadOnlyList<LintIssue> issues,
         Func<string>? getSql = null, Action<string>? setSql = null)
     {
-        _items.Clear();
+        DiagnosticsCollectionView.Clear();
         _getSql = getSql;
         _setSql = setSql;
         _lastIssues = issues;
@@ -167,7 +163,7 @@ public sealed partial class SqlDiagnosticsViewModel : Tool
             if (displayMessage.StartsWith(issue.RuleId + ": ", StringComparison.OrdinalIgnoreCase))
                 displayMessage = displayMessage[(issue.RuleId.Length + 2)..];
 
-            _items.Add(new DiagnosticItem(
+            DiagnosticsCollectionView.Add(new DiagnosticItem(
                 issue.RuleId,
                 displayMessage,
                 SeverityToString(issue.Severity),
@@ -183,8 +179,8 @@ public sealed partial class SqlDiagnosticsViewModel : Tool
                 quickFix));
         }
 
-        IssueCount = _items.Count == 0 ? "No issues" : $"{_items.Count} issue{(_items.Count != 1 ? "s" : "")}";
-        HasIssues = _items.Count > 0;
+        IssueCount = DiagnosticsCollectionView.Count == 0 ? "No issues" : $"{DiagnosticsCollectionView.Count} issue{(DiagnosticsCollectionView.Count != 1 ? "s" : "")}";
+        HasIssues = DiagnosticsCollectionView.Count > 0;
         HasSafeFixes = _lastIssues.Any(i => NzLintCodeActions.IsSafeForFixAll(i.RuleId));
     }
 
@@ -219,7 +215,7 @@ public sealed partial class SqlDiagnosticsViewModel : Tool
     [RelayCommand]
     private void Clear()
     {
-        _items.Clear();
+        DiagnosticsCollectionView.Clear();
         _lastIssues = [];
         IssueCount = "0 issues";
         HasIssues = false;
@@ -230,7 +226,7 @@ public sealed partial class SqlDiagnosticsViewModel : Tool
 #if AI
     private async Task SendToAiChatAsync()
     {
-        if (_items.Count == 0) return;
+        if (DiagnosticsCollectionView.Count == 0) return;
 
         // Resolve on demand instead of injecting IAiChatNavigator here. The chat
         // service depends on this diagnostics view model, so constructor injection
@@ -341,3 +337,5 @@ public sealed class DiagnosticItem
         }
     }
 }
+
+

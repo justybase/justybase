@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string] $Solution = (Join-Path $PSScriptRoot '..\JustyBase.slnx'),
     [ValidateSet('Debug', 'Release')]
@@ -11,7 +11,6 @@ $solutionPath = [System.IO.Path]::GetFullPath($Solution)
 $solutionText = Get-Content -LiteralPath $solutionPath -Raw
 $projectPaths = [regex]::Matches($solutionText, '<Project\s+Path="(?<path>[^"]+\.csproj)"') |
     ForEach-Object { $_.Groups['path'].Value } |
-    Where-Object { $_ -notmatch '(?i)ProDataGrid' } |
     ForEach-Object { [System.IO.Path]::GetFullPath((Join-Path (Split-Path $solutionPath) $_)) }
 
 $buildOutput = @()
@@ -36,9 +35,8 @@ $warnings = foreach ($line in $buildOutput) {
         continue
     }
 
-    # ProDataGrid is an intentionally external package. Its warnings
-    # are not part of this repository's quality gate.
-    if ($text -match '(?i)ProDataGrid|Avalonia\.Controls\.DataGrid') { continue }
+    # NuGet package warnings are not part of this repository's quality gate.
+    if ($text -match '(?i)TreeDataGrid') { continue }
 
     [pscustomobject]@{
         Code = $warning.Groups['code'].Value

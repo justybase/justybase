@@ -1,495 +1,710 @@
 ﻿// =============================================================================
-// SqlResultsView code-behind — thin adapter that wires DataGrid controls to the
-// view model and to dedicated grid services. Grid logic lives elsewhere:
+// SqlResultsView code-behind - thin adapter around ResultGridControl.
 //
-//  - grouping / filter-search / selection stats / sorting : SqlResultsViewModel
-//  - copy text building                                   : IDataGridClipboardService
-//  - selection / stats / keyboard / grouping plans        : JustyBase.Services.DataGrid
-//  - column + header template construction                : SqlResultsView.Columns.cs
-//
-// What remains here is genuine view plumbing: event wiring, control lookups,
-// flyouts, row details, summary-row presentation and bridge wiring.
+// The TreeDataGrid host owns sorting, grouping, filters, aggregates and selection. This
+// file keeps the application shell: toolbar hooks, find bar, grouping chips, row details,
+// export/clipboard commands and the view bridge used by the view model during bulk loads.
 // =============================================================================
 
-using Avalonia.Collections;
-using Avalonia.Controls.DataGridFiltering;
-using Avalonia.Controls.Primitives;
-using Avalonia.Controls.Templates;
-using Avalonia.Data;
+using System.Collections;
+using System.Collections.Specialized;
+using System.ComponentModel;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
-using System.Collections.ObjectModel;
-using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
 using JustyBase.Common.Contracts;
-using JustyBase.Behaviors;
-using JustyBase.Converters;
+using JustyBase.Controls.ResultGrid;
+using JustyBase.PluginCommon.Contracts;
 using JustyBase.Helpers;
 using JustyBase.Models;
-using JustyBase.PluginCommon.Contracts;
 using JustyBase.Services;
-using JustyBase.Services.DataGrid;
-using JustyBase.ViewModels;
+using JustyBase.Services.ResultGrid;
 using JustyBase.ViewModels.Tools;
-using System.ComponentModel;
 
 namespace JustyBase.Views.Tools;
 
 public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
 {
-    private readonly SummaryRowPresenter _summaryRowPresenter;
-    private readonly IResultGridSearchService _searchService;
-    private readonly IResultGridSummaryRefreshService _summaryRefreshService;
-    private readonly IResultGridSummaryScrollService _summaryScrollService;
-    private readonly IResultGridSelectionService _selectionService;
-    private readonly IResultGridDoubleTapService _doubleTapService;
-    private readonly IDataGridClipboardService _clipboardService;
-    private readonly IResultGridGroupingService _groupingService;
-    private readonly IResultGridGroupingDragService _groupingDragService;
-    private readonly IResultGridColumnReorderService _columnReorderService;
-    private readonly IResultGridGroupExpandCollapseService _groupExpandCollapseService;
     private readonly IResultGridStatsService _statsService;
-    private readonly IResultGridKeyboardService _keyboardService;
-    private readonly IMessageForUserTools _messageForUserTools;
+    private readonly IResultGridSelectionService _selectionService;
     private readonly ISimpleLogger _simpleLogger;
-    private readonly Dictionary<int, double> _lastColumnWidths = [];
-    private object[] _selectedRowsBeforeBindingSuspension = [];
+    private readonly DispatcherTimer _searchTimer;
+
     private SqlResultsViewModel? _boundViewModel;
+    private TableOfSqlResults? _boundTable;
+    private bool _syncingGroups;
+    private int _previousSelectedRows = -1;
+    private Flyout? _copiedNoticeFlyout;
+    private Dictionary<string, (Control Host, string Message)> _flyoutOnControls = [];
+    private Border? _draggedGroupChip;
+    private TopLevel? _chipDragTop;
 
     public SqlResultsView(ISqlResultsViewServices services)
     {
-        _summaryRowPresenter = new SummaryRowPresenter(services.SummaryRowService);
-        _searchService = services.SearchService;
-        _summaryRefreshService = services.SummaryRefreshService;
-        _summaryScrollService = services.SummaryScrollService;
-        _selectionService = services.SelectionService;
-        _doubleTapService = services.DoubleTapService;
-        _clipboardService = services.ClipboardService;
-        _groupingService = services.GroupingService;
-        _groupingDragService = services.GroupingDragService;
-        _columnReorderService = services.ColumnReorderService;
-        _groupExpandCollapseService = services.GroupExpandCollapseService;
         _statsService = services.StatsService;
-        _keyboardService = services.KeyboardService;
-        _messageForUserTools = services.MessageForUserTools;
+        _selectionService = services.SelectionService;
         _simpleLogger = services.SimpleLogger;
+        _searchTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(220), DispatcherPriority.Background, OnSearchTimerTick);
+
         InitializeComponent();
-        ResultDataGrid.Initialized += DataGrid_Initialized;
-        ResultDataGrid.ClipboardCopyMode = DataGridClipboardCopyMode.None;
-        // Result columns are sorted by the view model; stop the grid from sorting the view
-        // as well (a header click used to reset the grouped view twice).
-        ResultDataGrid.SortingAdapterFactory = ResultGridSortingAdapterFactory.Instance;
-#if LOCAL_PRODATAGRID
-        // Local ProDataGrid builds expose an opt-out from one CollectionChanged subscription per
-        // group. Result grids rebuild the whole grouped view on every change, so those
-        // subscriptions only cost time. The NuGet build predates the property and keeps its
-        // default behaviour.
-        ResultDataGrid.TrackGroupItemChanges = false;
-        ConfigureDefaultGroupExpansion();
-#endif
-        Initialized += SqlResultsView_Initialized;
-        DataContextChanged += SqlResultsView_DataContextChanged;
-        DetachedFromVisualTree += SqlResultsView_DetachedFromVisualTree;
-        rowDetailsDataGrid.Initialized += RowDetailsDataGrid_Initialized;
 
-        ResultDataGrid.KeyDown += DataGrid_KeyDown; // Handle grid keyboard shortcuts
-        ResultDataGrid.SelectionChanged += DataGrid_SelectionChanged;
-        ResultDataGrid.DoubleTapped += DataGrid_DoubleTapped;
-        this.CopySelectionWithHeadersOptions.Command = new RelayCommand(CopyWithHeadersAsPlainText);
-        ConfigureColumnAutocomplete();
-        ResultDataGrid.LoadingRow += DataGrid_LoadingRow;
-        // Cells are realized after LoadingRow and recycled independently, so the per-cell group
-        // marks (label rail, aggregate muting) must be applied when each cell appears.
-        ResultDataGrid.CellPrepared += ResultDataGrid_CellPrepared;
-        ResultDataGrid.Sorting += ResultDataGrid_Sorting;
-        ResultDataGrid.LoadingRowGroup += DataGrid_LoadingRowGroup;
-        // Tunnel phase so a click on a virtual group row never reaches the grid's own
-        // cell/row-header selection pipeline with a row that is about to be invalidated.
-        ResultDataGrid.AddHandler(
-            PointerPressedEvent,
-            ResultDataGrid_VirtualGroupPointerPressed,
-            RoutingStrategies.Tunnel);
-        rowDetailsDataGrid.DoubleTapped += DataGrid_DoubleTapped;
         TriggerSearchTimerCommand = new RelayCommand(TriggerSearchTimer);
+        ShowFlyoutCommand = new RelayCommand<string>(ShowCopiedFlyout);
+        ChangeColumVisiblityCommand = new RelayCommand<string>(_ => { /* column visibility is not exposed yet */ });
 
-        ConfigureGroupingPanelDropBehavior();
+        ResultGrid.SelectionChanged += OnGridSelectionChanged;
+        ResultGrid.CellDoubleTapped += OnGridCellDoubleTapped;
+        ResultGrid.StatusChanged += OnGridStatusChanged;
+        ResultGrid.FilterChanged += OnGridFilterChanged;
+        ResultGrid.GroupingChanged += OnGridGroupingChanged;
+        ResultGrid.ColumnHeaderDropped += OnGridColumnHeaderDropped;
+        ResultGrid.GridContextMenu = ResultGrid.ContextMenu;
+        WireContextMenu();
+
+        Initialized += OnInitialized;
+        DataContextChanged += OnDataContextChanged;
+        AttachedToVisualTree += OnAttachedToVisualTree;
+        DetachedFromVisualTree += OnDetachedFromVisualTree;
     }
 
-#if LOCAL_PRODATAGRID
-    /// <summary>
-    /// Result grids group tens of thousands of distinct values, so the grid starts every
-    /// group collapsed once a grouping exceeds a small header threshold. Small
-    /// groupings (categories, regions) keep their rows visible. The NuGet build predates
-    /// the properties and keeps its default behaviour.
-    /// </summary>
-    private void ConfigureDefaultGroupExpansion()
+    private void OnAttachedToVisualTree(object? sender, Avalonia.VisualTreeAttachmentEventArgs e) => BindViewModel();
+
+    private void OnInitialized(object? sender, EventArgs e)
     {
-        ResultDataGrid.DefaultGroupExpansion = DataGridGroupExpansion.CollapsedAboveThreshold;
-        ResultDataGrid.DefaultGroupExpansionGroupThreshold = 60;
-    }
-#endif
-
-    private void ConfigureColumnAutocomplete()
-    {
-        if (columnAutoComplet is null)
+        _flyoutOnControls = new Dictionary<string, (Control, string)>
         {
-            return;
-        }
-
-        columnAutoComplet.GotFocus += (_, _) => EnsureColumnAutocompleteDropDown();
-        columnAutoComplet.ItemFilter = new AutoCompleteFilterPredicate<object?>((search, item) => FilterColumnAutocomplete(search, item));
-    }
-
-    private static bool FilterColumnAutocomplete(string? typedValue, object? item)
-    {
-        if (string.IsNullOrWhiteSpace(typedValue))
-        {
-            return true;
-        }
-
-        return item?.ToString()?.Contains(typedValue.Trim(), StringComparison.OrdinalIgnoreCase) == true;
-    }
-
-    private void EnsureColumnAutocompleteDropDown()
-    {
-        if (columnAutoComplet is null || !string.IsNullOrWhiteSpace(columnAutoComplet.Text))
-        {
-            return;
-        }
-
-        columnAutoComplet.Text = " ";
-        columnAutoComplet.IsDropDownOpen = true;
-    }
-
-    private void ConfigureGroupingPanelDropBehavior()
-    {
-        var groupingPanel = this.FindControl<Border>("GroupingPanelBorder");
-        if (groupingPanel == null)
-        {
-            return;
-        }
-
-        var dropBehavior = new Behaviors.GroupingPanelDropBehavior
-        {
-            ColumnNameDataFormat = _columnNameDataFormat,
-            GroupByColumnAction = OnGroupByColumnRequested
+            { "CopyAsCsvClipboard|button", (copyClipboardBt, "Copied") },
+            { "CopyAsExcelFileClipboard|button", (copyXlsToClipboard, "Copied") },
+            { "OpenAsExcelFileClipboard|button", (openAsXlsx, "Opening started") },
+            { "SaveAsExcelFile|button", (openAsXlsx, "Saved") },
+            { "CopyAsHtml|button", (copyAsHtml, "Copied") },
+            { "ERROR", (this, "Error") },
         };
-        Avalonia.Xaml.Interactivity.Interaction.GetBehaviors(groupingPanel).Add(dropBehavior);
+        BindViewModel();
     }
 
-    private void OnGroupByColumnRequested(string columnName)
+    private void OnDataContextChanged(object? sender, EventArgs e) => BindViewModel();
+
+    private void OnDetachedFromVisualTree(object? sender, Avalonia.VisualTreeAttachmentEventArgs e)
     {
-        if (DataContext is SqlResultsViewModel vm && !vm.GroupedColumns.Contains(columnName))
-        {
-            vm.ToggleGroupByColumn(columnName, _groupingService);
-        }
+        _searchTimer.Stop();
+        UnbindViewModel();
     }
 
-    public Action RecalculateSummaryValuesAction => RefreshSummaryRowWidths;
-
-    /// <summary>
-    /// Invalidates cached summary alignment measurements after the data or column layout changed.
-    /// </summary>
-    public void InvalidateSummaryLayout()
+    private void BindViewModel()
     {
-        _summaryScrollService.InvalidateRowHeaderWidthCache();
-    }
-
-    /// <summary>
-    /// Refreshes the summary row widths to match current column widths
-    /// </summary>
-    private void RefreshSummaryRowWidths()
-    {
-        if (DataContext is SqlResultsViewModel vm &&
-            _summaryRefreshService.ShouldRefreshSummaryRow(vm.ShowSummaryRow, ResultDataGrid.Columns.Count))
-        {
-            RecalculateSummaryValues();
-        }
-    }
-
-    private ScrollViewer? _summaryScrollViewer;
-
-    private void SetupSummaryRowSync()
-    {
-        _summaryScrollViewer = this.FindControl<ScrollViewer>("SummaryScrollViewer");
-
-        // Initialize the behavior with the scroll service
-        var behavior = Avalonia.Xaml.Interactivity.Interaction.GetBehaviors(ResultDataGrid)
-            .OfType<SummaryRowSyncBehavior>()
-            .FirstOrDefault();
-
-        behavior?.Initialize(_summaryScrollService);
-
-        RefreshSummaryRowWidths();
-    }
-
-
-
-    /// <summary>
-    /// Recalculates summary values for all columns that have summaries enabled
-    /// </summary>
-    /// <summary>
-    /// Refreshes the summary row below the grid. In flat virtual grouping the grid is bound to
-    /// the virtual view (not a <see cref="DataGridCollectionView"/>), so the row set comes from
-    /// the grouped table and group-header aggregates come from the virtual group index.
-    /// </summary>
-    private void RecalculateSummaryValues()
-    {
-        if (DataContext is not SqlResultsViewModel vm || CurrentResultsTable?.FilteredRows == null)
-            return;
-
-        var summaryPanel = this.FindControl<StackPanel>("SummaryRowPanel");
-        if (summaryPanel == null || ResultDataGrid.Columns.Count == 0)
-            return;
-
-        double spacerWidth = _summaryScrollService.GetFirstColumnSpacerWidth(ResultDataGrid, _summaryScrollViewer);
-
-        if (vm.IsVirtualGrouping)
-        {
-            _summaryRowPresenter.BuildSummaryRow(
-                summaryPanel,
-                ResultDataGrid.Columns,
-                CurrentResultsTable,
-                vm.GetVisibleRowsForSummary(),
-                vm.ColumnSummaries,
-                spacerWidth);
-            return;
-        }
-
-        // The grid may not be bound yet (e.g. a search/filter fires before
-        // results load): ItemsSource is then null or not a collection view.
-        // Clear stale summary cells so SuspendGridBinding() (ItemsSource=null)
-        // does not leave the previous result set visible.
-        DataGridCollectionView? collectionView = GridCollectionView;
-        if (collectionView is null)
-        {
-            summaryPanel.Children.Clear();
-            return;
-        }
-
-        // Summaries reflect the currently visible rows (filtered collection view). When the
-        // grouping plan windowed the view, the window only holds the first groups; the summary
-        // must still cover the whole result, which the plan keeps in Rows.
-        IReadOnlyList<TableRow> visibleRows = vm.LastGroupPlan is { IsWindowed: true } windowedPlan
-            ? windowedPlan.Rows
-            : collectionView.Cast<object>().OfType<TableRow>().ToList();
-
-        _summaryRowPresenter.BuildSummaryRow(
-            summaryPanel,
-            ResultDataGrid.Columns,
-            CurrentResultsTable,
-            visibleRows,
-            vm.ColumnSummaries,
-            spacerWidth);
-
-        // Update SummaryRowValues for binding (still used for visibility)
-        vm.SummaryRowValues = new ObservableCollection<string>();
-
-        // Also update group header summaries if grouped
-        if (_summaryRefreshService.ShouldRefreshGroupHeaderSummaries(vm.ColumnSummaries.Count, GetGroupCount()))
-        {
-            _summaryRowPresenter.UpdateGroupHeaderSummaries(
-                ResultDataGrid,
-                CurrentResultsTable,
-                collectionView,
-                vm.ColumnSummaries,
-                vm.LastGroupPlan);
-        }
-
-        // Behavior handles scrolling
-        // SyncSummaryRowScroll(GetCurrentGridHorizontalOffset());
-    }
-
-    private int GetGroupCount()
-    {
-        return GridCollectionView?.Groups?.Count ?? 0;
-    }
-
-
-
-
-    /// <summary>
-    /// Exposes <see cref="MoveGroup"/> as a delegate property so XAML can bind
-    /// it with a compiled binding (method groups require reflection binding,
-    /// which is not Native AOT compatible).
-    /// </summary>
-    public Action<string, string> MoveGroupAction => _moveGroupAction ??= MoveGroup;
-    private Action<string, string>? _moveGroupAction;
-
-    public void MoveGroup(string sourceColName, string targetColName)
-    {
-        if (!_groupingDragService.TryCreateMoveRequest(sourceColName, targetColName, out var moveRequest))
+        var current = DataContext as SqlResultsViewModel;
+        if (ReferenceEquals(_boundViewModel, current))
         {
             return;
         }
 
-        if (DataContext is SqlResultsViewModel vm)
+        UnbindViewModel();
+        _boundViewModel = current;
+        if (current is null)
         {
-            vm.MoveGroup(moveRequest.SourceColumnName, moveRequest.TargetColumnName, _groupingService);
-        }
-    }
-
-    private void SqlResultsView_Initialized(object? sender, EventArgs e)
-    {
-        BindViewBridge();
-        // Setup summary row scroll sync behavior
-        // do not remove this, the behavior is responsible for syncing scroll of summary row and grid, and it needs the view bridge to access scroll viewers
-        SetupSummaryRowSync();
-        _flyoutOnControls = new Dictionary<string, (Control, string)>()
-        {
-            { "CopyAsCsvClipboard|button", (copyClipboardBt, "Copied")},
-            { "CopyAsExcelFileClipboard|button", (copyXlsToClipboard, "Copied")},
-            { "OpenAsExcelFileClipboard|button",(openAsXlsx, "Opening started") },
-            { "SaveAsExcelFile|button",(openAsXlsx, "Saved") },
-            { "CopyAsHtml|button",(copyAsHtml, "Copied") },
-            { "ERROR", (this, "Error") }
-        };
-
-        ShowFlyoutCommand = new RelayCommand<string>((x) =>
-        {
-            if (x is not null && _flyoutOnControls.TryGetValue(x, out var flyout))
-            {
-                ShowCopiedFlyout(flyout.Item1, flyout.Item2);
-            }
-        });
-
-
-        ChangeColumVisiblityCommand = new RelayCommand<string>((colname) =>
-        {
-            foreach (var item in ResultDataGrid.Columns)
-            {
-                if (item.Header.ToString() == colname)
-                {
-                    _messageForUserTools.DispatcherActionInstance(() => item.IsVisible = !item.IsVisible);
-                    return;
-                }
-            }
-        });
-    }
-
-    private void SqlResultsView_DataContextChanged(object? sender, EventArgs e)
-    {
-        BindViewBridge();
-    }
-
-    private void SqlResultsView_DetachedFromVisualTree(object? sender, VisualTreeAttachmentEventArgs e)
-    {
-        UnbindViewBridge();
-    }
-
-    private void BindViewBridge()
-    {
-        var currentViewModel = DataContext as SqlResultsViewModel;
-        if (!ReferenceEquals(_boundViewModel, currentViewModel))
-        {
-            if (_boundViewModel is not null)
-            {
-                _boundViewModel.FilteringModel.FilteringChanged -= OnFilteringChanged;
-                if (ReferenceEquals(_boundViewModel.ViewBridge, this))
-                {
-                    _boundViewModel.ViewBridge = null;
-                }
-            }
-
-            _boundViewModel = currentViewModel;
+            return;
         }
 
-        if (currentViewModel is not null)
-        {
-            currentViewModel.ViewBridge = this;
-            currentViewModel.FilteringModel.FilteringChanged += OnFilteringChanged;
-
-            // The view model mutates the grid selection (e.g. clears it when a
-            // filter leaves a huge selection), so it needs the grid's own list
-            // rather than a copy. This cannot be a XAML binding on the root:
-            // root bindings are evaluated while InitializeComponent() is still
-            // building the tree, before the named ResultDataGrid field exists.
-            if (ResultDataGrid is not null)
-            {
-                currentViewModel.SelectedItems = ResultDataGrid.SelectedItems;
-            }
-        }
+        current.ViewBridge = this;
+        current.PropertyChanged += OnViewModelPropertyChanged;
+        current.GroupedColumns.CollectionChanged += OnGroupedColumnsChanged;
+        ResultGrid.GridContextMenu = ResultGrid.ContextMenu;
+        SyncTable();
+        SyncGroupColumnsFromViewModel();
     }
 
-    private void UnbindViewBridge()
+    private void UnbindViewModel()
     {
-        if (_boundViewModel is not null)
+        if (_boundViewModel is null)
         {
-            _boundViewModel.FilteringModel.FilteringChanged -= OnFilteringChanged;
-            if (ReferenceEquals(_boundViewModel.ViewBridge, this))
-            {
-                _boundViewModel.ViewBridge = null;
-            }
+            return;
+        }
+
+        _boundViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _boundViewModel.GroupedColumns.CollectionChanged -= OnGroupedColumnsChanged;
+        if (ReferenceEquals(_boundViewModel.ViewBridge, this))
+        {
+            _boundViewModel.ViewBridge = null;
         }
 
         _boundViewModel = null;
-    }
-
-    private void OnFilteringChanged(object? sender, FilteringChangedEventArgs e)
-    {
-        Dispatcher.UIThread.Post(() =>
+        if (_boundTable is not null)
         {
-            if (DataContext is not SqlResultsViewModel vm)
-            {
-                return;
-            }
-
-            if (vm.IsSpillMode)
-            {
-                vm.ApplySpillColumnFiltering();
-            }
-            else
-            {
-                vm.RowsLoadingMessage = $"{GridCollectionView?.Count ?? 0:N0} rows";
-            }
-
-            RefreshSummaryRowWidths();
-            vm.RefreshFind();
-        }, DispatcherPriority.Background);
+            _boundTable.FilteredRows.CollectionChanged -= OnRowsChanged;
+            _boundTable = null;
+        }
     }
 
-    private Dictionary<string, (Control, string)> _flyoutOnControls = [];
-
-    private void DataGridDoubleClicked(object? data, bool rawMode)
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (data is null)
+        if (e.PropertyName is nameof(SqlResultsViewModel.CurrentResultsTable) or "GridItems")
+        {
+            SyncTable();
+        }
+        else if (e.PropertyName == nameof(SqlResultsViewModel.GridVisible) && _boundViewModel?.GridVisible == true)
+        {
+            ResultGrid.Focus();
+        }
+    }
+
+    private void SyncTable()
+    {
+        if (_boundViewModel?.CurrentResultsTable is not { } table)
         {
             return;
         }
 
-        GridDoubleClickCommand?.Execute(new GridDoubleClickArg(data, rawMode));
-    }
-
-
-    private void DataGrid_SelectionChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        var selectedCellsCount = ResultDataGrid.SelectedCells?.Count ?? 0;
-        var selectionPlan = _selectionService.BuildSelectionChangePlan(
-            selectedCellsCount,
-            ResultDataGrid.SelectedItems.Count,
-            _prevSelectedCount);
-        GridSelectionChangedCommand?.Execute(selectionPlan.StatusMessage);
-
-        if (selectionPlan.IsSingleCellSelection)
+        if (!ReferenceEquals(table, _boundTable))
         {
-            (DataContext as SqlResultsViewModel)?.SetSingleCellSelectionSummary();
+            if (_boundTable is not null)
+            {
+                _boundTable.FilteredRows.CollectionChanged -= OnRowsChanged;
+            }
+
+            _boundTable = table;
+            _boundTable.FilteredRows.CollectionChanged += OnRowsChanged;
+            ResultGrid.SetTable(table);
+            SyncGroupColumnsFromViewModel();
+            if (_boundViewModel.IsFindVisible)
+            {
+                ApplyFindQuery(_boundViewModel.FindText);
+            }
+
             return;
         }
 
-        _prevSelectedCount = selectionPlan.UpdatedPreviousSelectedCount;
-        if (selectionPlan.ShouldRefreshRowDetails)
+        ResultGrid.RefreshData();
+    }
+
+    private void OnRowsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        // Bulk loads can raise Reset once per batch; defer so the grid lays out once
+        // after the collection is complete.
+        Dispatcher.UIThread.Post(
+            () =>
+            {
+                if (ReferenceEquals(sender, _boundTable?.FilteredRows))
+                {
+                    ResultGrid.RefreshData();
+                }
+            },
+            DispatcherPriority.Background);
+    }
+
+    // ------------------------------------------------------------------
+    // Search / find
+    // ------------------------------------------------------------------
+
+    private void TriggerSearchTimer()
+    {
+        if (_boundViewModel is null)
+        {
+            return;
+        }
+
+        _searchTimer.Stop();
+        if (string.IsNullOrWhiteSpace(_boundViewModel.SearchText))
+        {
+            ApplySearchNow();
+            return;
+        }
+
+        _searchTimer.Start();
+    }
+
+    private void OnSearchTimerTick(object? sender, EventArgs e)
+    {
+        _searchTimer.Stop();
+        ApplySearchNow();
+    }
+
+    private void ApplySearchNow()
+    {
+        if (_boundViewModel is not { } vm)
+        {
+            return;
+        }
+
+        ResultGrid.ApplySearch(vm.SearchText, contains: true);
+        vm.RowsLoadingMessage = $"{ResultGrid.VisibleRowCount:N0} rows";
+        if (vm.IsFindVisible)
+        {
+            ApplyFindQuery(vm.FindText);
+        }
+    }
+
+    private void ApplyFindQuery(string query)
+    {
+        ResultGrid.ClearFind();
+        ResultGrid.Find(query, forward: true);
+        UpdateFindSummary();
+    }
+
+    private void UpdateFindSummary()
+    {
+        if (_boundViewModel is not { } vm)
+        {
+            return;
+        }
+
+        int count = ResultGrid.FindMatchCount;
+        vm.FindResultSummary = count > 0
+            ? $"{Math.Max(0, ResultGrid.CurrentFindIndex) + 1} of {count}"
+            : string.Empty;
+    }
+
+    // ------------------------------------------------------------------
+    // Grouping
+    // ------------------------------------------------------------------
+
+    private void OnGroupedColumnsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (!_syncingGroups)
+        {
+            SyncGroupColumnsFromViewModel();
+        }
+    }
+
+    private void SyncGroupColumnsFromViewModel()
+    {
+        if (_boundViewModel?.CurrentResultsTable is not { } table)
+        {
+            return;
+        }
+
+        List<int> indices = [];
+        foreach (string name in _boundViewModel.GroupedColumns)
+        {
+            int index = table.Headers.IndexOf(name);
+            if (index >= 0)
+            {
+                indices.Add(index);
+            }
+        }
+
+        if (indices.SequenceEqual(ResultGrid.GroupColumns))
+        {
+            return;
+        }
+
+        _syncingGroups = true;
+        try
+        {
+            ResultGrid.SetGroupColumns(indices);
+        }
+        finally
+        {
+            _syncingGroups = false;
+        }
+    }
+
+    private void OnGridGroupingChanged(object? sender, EventArgs e)
+    {
+        if (_boundViewModel is not { } vm || _syncingGroups)
+        {
+            return;
+        }
+
+        _syncingGroups = true;
+        try
+        {
+            vm.GroupedColumns.Clear();
+            foreach (string header in ResultGrid.GroupColumnHeaders)
+            {
+                vm.GroupedColumns.Add(header);
+            }
+        }
+        finally
+        {
+            _syncingGroups = false;
+        }
+    }
+
+    private void OnGridColumnHeaderDropped(object? sender, ResultGridColumnDroppedEventArgs e)
+    {
+        Point? local = ResultGrid.TranslatePoint(e.Position, GroupingPanelBorder);
+        if (local is not { } point ||
+            point.X < 0 || point.Y < 0 ||
+            point.X > GroupingPanelBorder.Bounds.Width ||
+            point.Y > GroupingPanelBorder.Bounds.Height)
+        {
+            return;
+        }
+
+        if (e.ColumnIndex >= 0 &&
+            e.ColumnIndex < ResultGrid.Columns.Count &&
+            !ResultGrid.GroupColumns.Contains(e.ColumnIndex))
+        {
+            ResultGrid.ToggleGroup(e.ColumnIndex);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Grouping chip reorder
+    // ------------------------------------------------------------------
+
+    private void OnGroupChipPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not Border { Name: "GroupChip" } chip ||
+            FindAncestor<Button>(e.Source) is not null)
+        {
+            return;
+        }
+
+        _draggedGroupChip = chip;
+        chip.Opacity = 0.5;
+        _chipDragTop = TopLevel.GetTopLevel(this);
+        if (_chipDragTop is not null)
+        {
+            _chipDragTop.AddHandler(PointerMovedEvent, OnGroupChipPointerMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
+            _chipDragTop.AddHandler(PointerReleasedEvent, OnGroupChipPointerReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
+        }
+
+        e.Handled = true;
+    }
+
+    private void OnGroupChipPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_draggedGroupChip is null)
+        {
+            return;
+        }
+
+        Border? target = FindGroupChipAt(e.GetPosition(GroupingPanelBorder));
+        foreach (Border chip in GroupChips())
+        {
+            chip.BorderThickness = ReferenceEquals(chip, target) ? new Thickness(2) : new Thickness(1);
+        }
+
+        e.Handled = true;
+    }
+
+    private void OnGroupChipPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (_draggedGroupChip is null)
+        {
+            DetachChipDrag();
+            return;
+        }
+
+        string? source = _draggedGroupChip.Tag as string;
+        string? target = FindGroupChipAt(e.GetPosition(GroupingPanelBorder))?.Tag as string;
+        DetachChipDrag();
+
+        if (source is not null && target is not null && !string.Equals(source, target, StringComparison.Ordinal))
+        {
+            _boundViewModel?.MoveGroup(source, target);
+        }
+
+        e.Handled = true;
+    }
+
+    private IEnumerable<Border> GroupChips() => GroupingPanelBorder.GetVisualDescendants()
+        .OfType<Border>()
+        .Where(border => border.Name == "GroupChip");
+
+    private Border? FindGroupChipAt(Point point)
+    {
+        foreach (Border chip in GroupChips())
+        {
+            Point? origin = chip.TranslatePoint(default, GroupingPanelBorder);
+            if (origin is { } location && new Rect(location, chip.Bounds.Size).Contains(point))
+            {
+                return chip;
+            }
+        }
+
+        return null;
+    }
+
+    private static T? FindAncestor<T>(object? source) where T : Visual
+    {
+        for (Visual? current = source as Visual; current is not null; current = current.GetVisualParent())
+        {
+            if (current is T match)
+            {
+                return match;
+            }
+        }
+
+        return null;
+    }
+
+    private void DetachChipDrag()
+    {
+        if (_draggedGroupChip is not null)
+        {
+            _draggedGroupChip.Opacity = 1;
+        }
+
+        foreach (Border chip in GroupChips())
+        {
+            chip.BorderThickness = new Thickness(1);
+        }
+
+        _draggedGroupChip = null;
+        if (_chipDragTop is not null)
+        {
+            _chipDragTop.RemoveHandler(PointerMovedEvent, OnGroupChipPointerMoved);
+            _chipDragTop.RemoveHandler(PointerReleasedEvent, OnGroupChipPointerReleased);
+            _chipDragTop = null;
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Selection, row details, stats
+    // ------------------------------------------------------------------
+
+    private void OnGridSelectionChanged(object? sender, EventArgs e)
+    {
+        if (_boundViewModel is not { } vm)
+        {
+            return;
+        }
+
+        var selectedRows = ResultGrid.GetSelectedRows();
+        vm.SelectedItems = selectedRows.Cast<object>().ToList();
+        TableRow? currentRow = ResultGrid.GetRowAt(ResultGrid.CurrentRowIndex);
+        vm.SelInd = currentRow is null ? -1 : vm.CurrentResultsTable.GetRowIndex(currentRow);
+
+        int cellCount = ResultGrid.GetSelectedCells().Count;
+        ResultGridSelectionChangePlan plan = _selectionService.BuildSelectionChangePlan(
+            cellCount,
+            selectedRows.Count,
+            _previousSelectedRows);
+        string status = plan.StatusMessage;
+        if (cellCount > 0)
+        {
+            status = CalculateSelectedCellsStats()?.ToDisplayString() ?? status;
+        }
+
+        GridSelectionChangedCommand?.Execute(status);
+
+        if (plan.IsSingleCellSelection)
+        {
+            vm.SetSingleCellSelectionSummary();
+        }
+
+        _previousSelectedRows = plan.UpdatedPreviousSelectedCount;
+        if (plan.ShouldRefreshRowDetails || selectedRows.Count > 0)
         {
             RefreshRowView();
         }
 
+        UpdateSelectedColumnCells();
         TriggerStatsUpdate();
     }
-    private int _prevSelectedCount = -1;
 
-    private Flyout? _copiedNoticeFlyout;
+    private void OnGridCellDoubleTapped(object? sender, ResultGridCellEventArgs e)
+    {
+        GridDoubleClickCommand?.Execute(new GridDoubleClickArg(e.Row.Fields[e.ColumnIndex] ?? e.Text, false));
+    }
+
+    private void OnGridStatusChanged(object? sender, string e)
+    {
+        if (_boundViewModel is { } vm && !string.IsNullOrEmpty(e))
+        {
+            vm.RowsLoadingMessage = e;
+        }
+    }
+
+    private void OnGridFilterChanged(object? sender, EventArgs e)
+    {
+        if (_boundViewModel is { } vm && vm.IsFindVisible)
+        {
+            ApplyFindQuery(vm.FindText);
+        }
+    }
+
+    private void RefreshRowView()
+    {
+        if (_boundViewModel is not { } vm)
+        {
+            return;
+        }
+
+        IReadOnlyList<TableRow> rows = ResultGrid.GetSelectedRows();
+        vm.SelectedItems = rows.Cast<object>().ToList();
+        vm.RefreshRowDetails();
+    }
+
+    private void UpdateSelectedColumnCells()
+    {
+        if (_boundViewModel is not { } vm)
+        {
+            return;
+        }
+
+        int column = ResultGrid.CurrentColumnIndex;
+        if (column < 0)
+        {
+            vm.SelectedColumnCells = Array.Empty<object>();
+            return;
+        }
+
+        var values = new List<object?>();
+        foreach (TableCellSelection cell in ResultGrid.GetSelectedCells())
+        {
+            if (cell.Column == column &&
+                ResultGrid.GetRowAt(cell.Row) is { } row &&
+                column < row.Fields.Length)
+            {
+                values.Add(row.Fields[column]);
+            }
+        }
+
+        vm.SelectedColumnCells = values;
+    }
+
+    private void TriggerStatsUpdate()
+    {
+        _statsService.ScheduleStatsUpdate(UpdateSelectedCellsStats);
+    }
+
+    private void UpdateSelectedCellsStats()
+    {
+        if (_boundViewModel is not { } vm)
+        {
+            return;
+        }
+
+        CellStatsResult? stats = CalculateSelectedCellsStats();
+        if (stats is not null)
+        {
+            vm.StatsText = stats.ToDisplayString();
+        }
+    }
+
+    private CellStatsResult? CalculateSelectedCellsStats()
+    {
+        if (_boundViewModel is not { } vm || vm.CurrentResultsTable is not { } table)
+        {
+            return null;
+        }
+
+        var raw = new List<(int ColumnIndex, int RowIndex, object? Value, TypeCode TypeCode)>();
+        foreach (TableCellSelection cell in ResultGrid.GetSelectedCells())
+        {
+            if (ResultGrid.GetRowAt(cell.Row) is not { } row)
+            {
+                continue;
+            }
+
+            int rowIndex = table.GetRowIndex(row);
+            if (rowIndex < 0)
+            {
+                continue;
+            }
+
+            TypeCode typeCode = cell.Column >= 0 && cell.Column < table.TypeCodes.Count
+                ? table.TypeCodes[cell.Column]
+                : TypeCode.Object;
+            raw.Add((cell.Column, rowIndex, row.Fields[cell.Column], typeCode));
+        }
+
+        return _statsService.CalculateStatsFromRawData(raw, table);
+    }
+
+    // ------------------------------------------------------------------
+    // Context menu and copy
+    // ------------------------------------------------------------------
+
+    private void WireContextMenu()
+    {
+        if (ResultGrid.ContextMenu is null)
+        {
+            return;
+        }
+
+        foreach (MenuItem item in EnumerateMenuItems(ResultGrid.ContextMenu))
+        {
+            switch (item.Header as string)
+            {
+                case "Copy selection with headers":
+                    item.Click += (_, _) => CopySelectionWithHeadersToClipboard();
+                    break;
+                case "Clear all column filters":
+                    item.Click += (_, _) => ResultGrid.ClearAllFilters();
+                    break;
+                case "Group/ungroup current column":
+                    item.Click += (_, _) => ResultGrid.ToggleGroup(ResultGrid.CurrentColumnIndex);
+                    break;
+                case "Expand all groups":
+                    item.Click += (_, _) => ResultGrid.ExpandAll();
+                    break;
+                case "Collapse all groups":
+                    item.Click += (_, _) => ResultGrid.CollapseAll();
+                    break;
+            }
+        }
+    }
+
+    private static IEnumerable<MenuItem> EnumerateMenuItems(ItemsControl menu)
+    {
+        foreach (object? item in menu.Items)
+        {
+            if (item is MenuItem menuItem)
+            {
+                yield return menuItem;
+                foreach (MenuItem child in EnumerateMenuItems(menuItem))
+                {
+                    yield return child;
+                }
+            }
+        }
+    }
+
+    private void CopySelectionWithHeadersToClipboard()
+    {
+        string text = ResultGrid.BuildSelectionText(includeHeaders: true);
+        if (text.Length > 0)
+        {
+            Copy1Command?.Execute(text);
+        }
+    }
+
+    private async Task CopyAllRowsToClipboardAsync()
+    {
+        try
+        {
+            if (_boundViewModel is not { } vm)
+            {
+                return;
+            }
+
+            IReadOnlyList<string> headers = ResultGrid.Columns.Select(static column => column.Header).ToList();
+            string text = await vm.BuildAllRowsClipboardTextAsync(headers);
+            if (text.Length > 0)
+            {
+                await vm.Clipboard.SetTextAsync(text);
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _simpleLogger.TrackError(ex, isCrash: false);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Flyout helpers
+    // ------------------------------------------------------------------
+
+    private void ShowCopiedFlyout(string? action)
+    {
+        if (action is not null && _flyoutOnControls.TryGetValue(action, out (Control Host, string Message) target))
+        {
+            ShowCopiedFlyout(target.Host, target.Message);
+        }
+    }
 
     private void ShowCopiedFlyout(Control host, string message = "Copied!", bool fail = false)
     {
-        if (_copiedNoticeFlyout == null)
+        if (_copiedNoticeFlyout is null)
         {
             _copiedNoticeFlyout = new Flyout
             {
@@ -497,16 +712,13 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
                 {
                     Text = message,
                     VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                    HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center
-                }
+                    HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
+                },
             };
         }
-        else
+        else if (_copiedNoticeFlyout.Content is TextBlock textBlock)
         {
-            if (_copiedNoticeFlyout.Content is TextBlock textBlock)
-            {
-                textBlock.Text = message;
-            }
+            textBlock.Text = message;
         }
 
         if (fail)
@@ -519,685 +731,152 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
         }
 
         _copiedNoticeFlyout.ShowAt(host);
-
-
-        Dispatcher.UIThread.Post(async () =>
-        {
-            try
+        Dispatcher.UIThread.Post(
+            async () =>
             {
-                await Task.Delay(2000);
-                _copiedNoticeFlyout.Hide();
-            }
-            catch (ObjectDisposedException ex)
-            {
-                _simpleLogger.TrackError(ex, isCrash: false);
-            }
-            catch (InvalidOperationException ex)
-            {
-                _simpleLogger.TrackError(ex, isCrash: false);
-            }
-        }, priority: DispatcherPriority.Background);
-    }
-
-    private static readonly Thickness RowHeaderMargin = new(5, 0, 5, 0);
-
-    private void DataGrid_LoadingRow(object? sender, DataGridRowEventArgs e)
-    {
-        string rowText = ResultGridRowHeaderRules.GetRowHeaderText(e.Row.Index);
-        if (e.Row.DataContext is VirtualGroupHeaderRow groupHeader)
-        {
-            // The expander glyph lives in the group cell, next to the value; the row header
-            // keeps the row number like any other row.
-            e.Row.Classes.Add("virtualGroupHeader");
-            // Indentation and weight per nesting level keep a two-level grouping readable.
-            e.Row.Classes.Set("virtualGroupLevel1", groupHeader.Level == 1);
-            e.Row.Classes.Set("virtualGroupLevel2", groupHeader.Level >= 2);
-            // Group rows are bands, not striped data rows: keeping the stripe class off avoids
-            // the odd-row background fighting the header background after recycling.
-            e.Row.Classes.Set("odd-row", false);
-        }
-        else
-        {
-            e.Row.Classes.Remove("virtualGroupHeader");
-            e.Row.Classes.Remove("virtualGroupLevel1");
-            e.Row.Classes.Remove("virtualGroupLevel2");
-            e.Row.Classes.Set("odd-row", ResultGridRowHeaderRules.IsOddRow(e.Row.Index));
-        }
-
-        bool isGroupRow = e.Row.DataContext is VirtualGroupHeaderRow;
-        if (e.Row.Header is TextBlock tb)
-        {
-            tb.Text = rowText;
-            tb.FontWeight = isGroupRow ? FontWeight.Bold : FontWeight.Normal;
-        }
-        else
-        {
-            e.Row.Header = new TextBlock()
-            {
-                Text = rowText,
-                Margin = RowHeaderMargin,
-                FontSize = 12,
-                FontWeight = isGroupRow ? FontWeight.Bold : FontWeight.Normal
-            };
-        }
-    }
-
-    /// <summary>
-    /// Applies group-row cell marks as each cell container is prepared. Cells are realized after
-    /// <see cref="DataGrid_LoadingRow"/> and are recycled on their own, so this is the only place
-    /// that can reliably tag them (the row handler sees no cells yet).
-    /// </summary>
-    private void ResultDataGrid_CellPrepared(object? sender, DataGridCellLifecycleEventArgs e)
-    {
-        VirtualGroupHeaderRow? groupHeader = e.Row.DataContext as VirtualGroupHeaderRow;
-        DataGridCell cell = e.Cell;
-
-        // Flat grouping keeps the label column at the left edge (DisplayIndex 0), so the label
-        // cell is the leftmost displayed one.
-        bool isLabelCell = groupHeader is not null && e.Column?.DisplayIndex == 0;
-        int columnIndex = e.Column is { } column ? ResultDataGrid.Columns.IndexOf(column) : -1;
-        bool isAggregateCell = groupHeader?.Aggregates?.ContainsKey(columnIndex) == true;
-
-        cell.Classes.Set("virtualGroupLabelCell", isLabelCell);
-        cell.Classes.Set("virtualGroupAggregateCell", isAggregateCell);
-
-        if (isLabelCell)
-        {
-            double indent = groupHeader!.Level switch
-            {
-                0 => 0,
-                1 => 18,
-                _ => 34
-            };
-            cell.Padding = new Thickness(4 + indent, 0, 4, 0);
-        }
-        else
-        {
-            cell.ClearValue(DataGridCell.PaddingProperty);
-        }
-    }
-
-    private void TriggerStatsUpdate()
-    {
-        if (CurrentResultsTable is null)
-        {
-            return;
-        }
-
-        _statsService.ScheduleStatsUpdate(UpdateSelectedCellsStats);
-    }
-
-    private void UpdateSelectedCellsStats()
-    {
-        if (DataContext is not SqlResultsViewModel vm)
-        {
-            return;
-        }
-
-        var selectedCells = ResultDataGrid.SelectedCells?.OfType<DataGridCellInfo>().ToList() ?? [];
-        vm.UpdateSelectionStats(selectedCells, _statsService);
-    }
-
-    private void RowDetailsDataGrid_Initialized(object? sender, EventArgs e)
-    {
-        if (CurrentResultsTable is null)
-            return;
-        RefreshRowView();
-    }
-    private void RefreshRowView()
-    {
-        while (rowDetailsDataGrid.Columns.Count > 3)
-        {
-            rowDetailsDataGrid.Columns.RemoveAt(2);
-        }
-
-        int selectedCount = _selectionService.GetRowDetailValueColumnCount(ResultDataGrid.SelectedItems.Count);
-        if (selectedCount > 0)
-        {
-            for (int i = 0; i < selectedCount; i++)
-            {
-                int savedI = i;
-                var valCol = new DataGridTextColumn()
+                try
                 {
-                    Header = $"Value {savedI + 1}",
-                    MaxWidth = 600,
-                    Width = DataGridLength.Auto,
-                    Binding = CompiledBindingFactory.OneWayIndexer<RowDetail>(
-                        savedI,
-                        detail => detail == null || detail.FieldsValues == null || savedI < 0 || savedI >= detail.FieldsValues.Count ? null : detail.FieldsValues[savedI]),
-                    IsReadOnly = true,
-                    CanUserSort = true,
-                    CanUserResize = true
-                };
-                rowDetailsDataGrid.Columns.Insert(rowDetailsDataGrid.Columns.Count - 1, valCol);
-            }
-        }
-    }
-
-    private void DataGrid_KeyDown(object? sender, Avalonia.Input.KeyEventArgs e)
-    {
-        var action = _keyboardService.ParseKeyDown(e.Key, e.KeyModifiers);
-        if (action == ResultGridKeyboardAction.Copy)
-        {
-            CopyWithHeadersAsPlainText();
-            e.Handled = true;
-        }
-        else if (action == ResultGridKeyboardAction.CopyAll)
-        {
-            e.Handled = true;
-            _ = Dispatcher.UIThread.InvokeAsync(CopyAllRowsToClipboardAsync, DispatcherPriority.Background);
-        }
-        else if (action == ResultGridKeyboardAction.Find)
-        {
-            ShowFindBar();
-            e.Handled = true;
-        }
-        else if (action is ResultGridKeyboardAction.FindNext or ResultGridKeyboardAction.FindPrevious)
-        {
-            if (DataContext is not SqlResultsViewModel findVm)
-            {
-                return;
-            }
-            if (!findVm.IsFindVisible)
-            {
-                findVm.IsFindVisible = true;
-            }
-            if (action == ResultGridKeyboardAction.FindNext)
-            {
-                findVm.FindNextCommand.Execute(null);
-            }
-            else
-            {
-                findVm.FindPreviousCommand.Execute(null);
-            }
-            e.Handled = true;
-        }
-    }
-
-    private void ShowFindBar()
-    {
-        if (DataContext is not SqlResultsViewModel findVm)
-        {
-            return;
-        }
-        findVm.IsFindVisible = true;
-        _ = Dispatcher.UIThread.InvokeAsync(() =>
-        {
-            findTextBox?.Focus();
-            findTextBox?.SelectAll();
-        }, DispatcherPriority.Input);
-    }
-
-    private async Task CopyAllRowsToClipboardAsync()
-    {
-        try
-        {
-            if (DataContext is not SqlResultsViewModel vm)
-            {
-                return;
-            }
-
-            var columnHeaders = ResultDataGrid.Columns.Select(c => c.Header?.ToString() ?? "").ToList();
-            string text = await vm.BuildAllRowsClipboardTextAsync(columnHeaders);
-            if (!string.IsNullOrEmpty(text))
-            {
-                if (vm.Clipboard is { } clipboard)
-                {
-                    await clipboard.SetTextAsync(text);
+                    await Task.Delay(2000);
+                    _copiedNoticeFlyout.Hide();
                 }
-            }
-        }
-        catch
-        {
-            // Best-effort clipboard copy: the grid may be empty or the clipboard busy.
-        }
-    }
-
-    private void CopyWithHeadersAsPlainText()
-    {
-        // Prefer ProDataGrid native copy for cell selection ranges.
-        if (ResultDataGrid.SelectedCells?.Count > 0)
-        {
-            var prevCopyMode = ResultDataGrid.ClipboardCopyMode;
-            try
-            {
-                ResultDataGrid.ClipboardCopyMode = DataGridClipboardCopyMode.IncludeHeader;
-                if (ResultDataGrid.CopySelectionToClipboard(DataGridClipboardExportFormat.Text))
+                catch (ObjectDisposedException ex)
                 {
-                    return;
+                    _simpleLogger.TrackError(ex, isCrash: false);
                 }
-            }
-            finally
-            {
-                ResultDataGrid.ClipboardCopyMode = prevCopyMode;
-            }
-        }
-
-        var columnHeaders = ResultDataGrid.Columns.Select(c => c.Header?.ToString() ?? "").ToList();
-        string text = _clipboardService.BuildCopyWithHeadersText(
-            columnHeaders,
-            ResultDataGrid.SelectedItems,
-            ResultDataGrid.SelectedItem,
-            ResultDataGrid.CurrentColumn?.Header?.ToString(),
-            CurrentResultsTable);
-        Copy1Command.Execute(text);
+            },
+            DispatcherPriority.Background);
     }
 
+    // ------------------------------------------------------------------
+    // ISqlResultsViewBridge
+    // ------------------------------------------------------------------
 
+    public void CollapseAllGroups() => ResultGrid.CollapseAll();
 
+    public void ExpandAllGroups() => ResultGrid.ExpandAll();
 
-    private DataGridCollectionView? GridCollectionView => this.ResultDataGrid.ItemsSource as DataGridCollectionView;
-
-    /// <summary>
-    /// Handles a click on a virtual group row before the grid's selection pipeline runs.
-    /// The toggle replaces the virtual layout, so it must not run in the middle of the cell's
-    /// pointer handling: the row the grid is still holding would be recycled and the grid would
-    /// select against a slot that no longer exists (the <c>slot >= 0</c> assert). The press is
-    /// marked handled and the toggle runs right after the input pass.
-    /// </summary>
-    private void ResultDataGrid_VirtualGroupPointerPressed(object? sender, PointerPressedEventArgs e)
+    public void RemoveGroupByColumnName(string columnName)
     {
-        if (DataContext is not SqlResultsViewModel vm || !vm.IsVirtualGrouping)
+        if (_boundViewModel?.CurrentResultsTable is not { } table)
         {
             return;
         }
 
-        if (!e.GetCurrentPoint(ResultDataGrid).Properties.IsLeftButtonPressed)
+        int index = table.Headers.IndexOf(columnName);
+        if (index >= 0 && ResultGrid.GroupColumns.Contains(index))
         {
-            return;
-        }
-
-        VirtualGroupHeaderRow? header = null;
-        for (Visual? visual = e.Source as Visual; visual is not null; visual = visual.GetVisualParent())
-        {
-            if (visual is DataGridRow row)
-            {
-                header = row.DataContext as VirtualGroupHeaderRow;
-                break;
-            }
-
-            if (ReferenceEquals(visual, ResultDataGrid))
-            {
-                break;
-            }
-        }
-
-        if (header is null)
-        {
-            return;
-        }
-
-        // Only the group cell toggles; the aggregate cells stay inert so a group row can be
-        // selected/copied like a normal row without expanding it. In flat mode the label
-        // column is moved to DisplayIndex 0.
-        DataGridCell? cell = (e.Source as Visual)?.FindAncestorOfType<DataGridCell>(includeSelf: true);
-        if (cell?.OwningColumn is not null && cell.OwningColumn.DisplayIndex != 0)
-        {
-            return;
-        }
-
-        string path = header.Path;
-        e.Handled = true;
-        Dispatcher.UIThread.Post(() => vm.ToggleVirtualGroup(path), DispatcherPriority.Input);
-    }
-
-    private void TriggerSearchTimer()
-    {
-        if (DataContext is SqlResultsViewModel vm)
-        {
-            if (string.IsNullOrWhiteSpace(vm.SearchText))
-            {
-                // Clearing the filter is cheap (the pre-filter grouped view is cached), so apply
-                // it immediately instead of making the user wait for the typing debounce.
-                _searchService.CancelPendingSearch();
-                vm.ApplyFilterSearch(_searchService);
-                return;
-            }
-
-            _searchService.ScheduleSearch(() => vm.ApplyFilterSearch(_searchService));
+            ResultGrid.ToggleGroup(index);
         }
     }
 
-    /// <summary>
-    /// Removes grouping for a specific column - called from ViewModel via view bridge.
-    /// </summary>
-    private void RemoveGroupByColumnName(string columnName)
+    public void ClearGrouping() => ResultGrid.ClearGrouping();
+
+    public void ClearAllFilters() => ResultGrid.ClearAllFilters();
+
+    public void RecalculateSummaryValues()
     {
-        if (DataContext is SqlResultsViewModel vm)
+        // The host rebuilds the pinned summary as part of every model rebuild.
+    }
+
+    public void InvalidateSummaryLayout()
+    {
+        // Widths are recomputed when the columns are rebuilt.
+    }
+
+    public void RefreshColumns()
+    {
+        if (_boundViewModel?.CurrentResultsTable is { } table)
         {
-            vm.ToggleGroupByColumn(columnName, _groupingService);
+            ResultGrid.SetTable(table);
         }
     }
 
-    private void ResultDataGrid_Sorting(object? sender, DataGridColumnEventArgs e)
+    public void SuspendGridBinding() => ResultGrid.SuspendUpdates();
+
+    public void PrepareGridBindingSwap()
     {
-        var boundColumn = e.Column as DataGridBoundColumn;
-        if (boundColumn is null || !ResultGridColumnSortRules.CanApplyCustomSort(boundColumn.CustomSortComparer))
+        // Selection is rebuilt from the row identity by the host on resume.
+    }
+
+    public void ResumeGridBinding(bool clearSelection = false)
+    {
+        ResultGrid.ResumeUpdates(refresh: true);
+        if (clearSelection)
+        {
+            ResultGrid.ClearSelection();
+        }
+    }
+
+    public double GetGridVerticalOffset() => ResultGrid.GetVerticalOffset();
+
+    public void RestoreGridVerticalOffset(double offset) => ResultGrid.SetVerticalOffset(offset);
+
+    public void SetVirtualGroupingMode(bool enabled, int groupColumnIndex = -1, string labelSample = "")
+    {
+        // Grouping is a single TreeDataGrid with one scroll surface; no mode switch is needed.
+    }
+
+    public int FindNext(string query)
+    {
+        ResultGrid.Find(query, forward: true);
+        UpdateFindSummary();
+        return ResultGrid.FindMatchCount;
+    }
+
+    public int FindPrevious(string query)
+    {
+        ResultGrid.Find(query, forward: false);
+        UpdateFindSummary();
+        return ResultGrid.FindMatchCount;
+    }
+
+    public int RefreshFind(string query)
+    {
+        ApplyFindQuery(query);
+        return ResultGrid.FindMatchCount;
+    }
+
+    public void CopySelectionWithHeaders() => CopySelectionWithHeadersToClipboard();
+
+    public void ScrollToColumn(string columnName) => ResultGrid.ScrollToColumn(columnName);
+
+    private void OnColumnAutoCompleteKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || sender is not AutoCompleteBox box)
         {
             return;
         }
 
-        if (CurrentResultsTable is null || DataContext is not SqlResultsViewModel)
-        {
-            return;
-        }
-
-        var newDirection = ResultGridColumnSortRules.NextDirection(e.Column.SortDirection);
-        ApplyColumnSort(e.Column, newDirection);
+        GoToColumn(box.Text);
         e.Handled = true;
     }
 
-    private void ApplyColumnSort(DataGridColumn targetColumn, ListSortDirection direction)
+    private void GoToColumn(string? text)
     {
-        if (targetColumn is not DataGridBoundColumn boundColumn ||
-            !ResultGridColumnSortRules.CanApplyCustomSort(boundColumn.CustomSortComparer) ||
-            CurrentResultsTable is null || DataContext is not SqlResultsViewModel vm)
+        if (_boundViewModel?.CurrentResultsTable is not { } table || string.IsNullOrWhiteSpace(text))
         {
             return;
         }
 
-        var comparer = (CustomResultComparer)boundColumn.CustomSortComparer;
-        // Single-column sort: every other column loses its glyph.
-        foreach (var otherColumn in ResultDataGrid.Columns)
+        string query = text.Trim();
+        string? match =
+            table.Headers.FirstOrDefault(header => string.Equals(header, query, StringComparison.OrdinalIgnoreCase)) ??
+            table.Headers.FirstOrDefault(header => header.StartsWith(query, StringComparison.OrdinalIgnoreCase)) ??
+            table.Headers.FirstOrDefault(header => header.Contains(query, StringComparison.OrdinalIgnoreCase));
+        if (match is not null)
         {
-            if (!ReferenceEquals(otherColumn, targetColumn))
-            {
-                otherColumn.SortDirection = null;
-            }
-        }
-        targetColumn.SortDirection = direction;
-
-        vm.ApplyColumnSort(comparer, direction);
-    }
-    private void DataGrid_LoadingRowGroup(object? sender, DataGridRowGroupHeaderEventArgs e)
-    {
-        DataGridRowGroupHeader group = e.RowGroupHeader;
-        group.IsItemCountVisible = true;
-        group.IsPropertyNameVisible = true;
-#if LOCAL_PRODATAGRID
-        // Local ProDataGrid builds format the property name; native group labels then read
-        // "NAME = VALUE (count)" instead of the default "NAME:".
-        group.PropertyNameFormat = ResultGridRowHeaderRules.GroupPropertyNameFormat;
-#endif
-        group.ItemCountFormat = ResultGridRowHeaderRules.GroupItemCountFormat;
-    }
-
-    private void DataGrid_DoubleTapped(object? sender, RoutedEventArgs e)
-    {
-        if (sender is not DataGrid dg)
-        {
-            return;
-        }
-
-        var sourceDataContext = (e.Source as Control)?.DataContext;
-        bool headerClicked = e.Source is not Control control || control.DataContext is not TableRow;
-
-        bool shouldHandleHeaderDoubleTap = _doubleTapService.ShouldHandleHeaderDoubleTap(
-            headerClicked,
-            dg.Name == nameof(rowDetailsDataGrid),
-            sourceDataContext is SqlResultsViewModel,
-            sourceDataContext is Avalonia.Collections.DataGridCollectionViewGroup);
-        if (shouldHandleHeaderDoubleTap)
-        {
-            DataGridDoubleClicked(_doubleTapService.GetHeaderDoubleTapValue(sourceDataContext), true);
-            return;
-        }
-        else if (dg?.SelectedItem is TableRow row)
-        {
-            int currentColumnIndex = ResultDataGrid.Columns.IndexOf(ResultDataGrid.CurrentColumn);
-            var value = _doubleTapService.GetTableRowDoubleTapValue(row, currentColumnIndex);
-            DataGridDoubleClicked(value, false);
-        }
-        else if (dg?.SelectedItem is RowDetail rowDetail)
-        {
-            var payload = _doubleTapService.GetRowDetailDoubleTapPayload(rowDetail, dg.CurrentColumn.DisplayIndex, dg.Columns.Count);
-            DataGridDoubleClicked(payload.Value, payload.RawMode);
+            ScrollToColumn(match);
         }
     }
 
-    public void CollapseAllGroups()
+    public void FocusFind()
     {
-        ExecuteGroupOperation(ResultGridGroupOperation.Collapse);
+        findTextBox?.Focus();
+        findTextBox?.SelectAll();
     }
 
-    public void ExpandAllGroups()
+    public void ApplySearch(string text, bool contains)
     {
-        ExecuteGroupOperation(ResultGridGroupOperation.Expand);
-    }
-
-    private void ExecuteGroupOperation(ResultGridGroupOperation operation)
-    {
-        // Workaround for Avalonia DataGrid bug: clear validation state before group operation.
-        if (!_groupExpandCollapseService.TryCommitPendingEdit(() => _ = ResultDataGrid.CommitEdit(), TrackGroupOperationError))
-        {
-            return;
-        }
-
-        // Defer operation to allow UI to settle.
-        Dispatcher.UIThread.Post(() =>
-        {
-            _groupExpandCollapseService.TryExecuteGroupOperation(
-                operation,
-                ResultDataGrid.CollapseAllGroups,
-                ResultDataGrid.ExpandAllGroups,
-                TrackGroupOperationError);
-        }, DispatcherPriority.Background);
-    }
-
-    private void TrackGroupOperationError(Exception ex)
-    {
-        _simpleLogger.TrackError(ex, isCrash: false);
-    }
-
-    void ISqlResultsViewBridge.RemoveGroupByColumnName(string columnName)
-    {
-        RemoveGroupByColumnName(columnName);
-    }
-
-    void ISqlResultsViewBridge.RecalculateSummaryValues()
-    {
-        RecalculateSummaryValues();
-    }
-
-    void ISqlResultsViewBridge.RefreshColumns()
-    {
-        RefreshDataGridColumns();
-    }
-
-    void ISqlResultsViewBridge.SuspendGridBinding()
-    {
-        if (ResultDataGrid is not null)
-        {
-            _selectedRowsBeforeBindingSuspension = ResultDataGrid.SelectedItems.Cast<object>().ToArray();
-            ResultDataGrid.ItemsSource = null!; // clears the grid; the grid accepts null at runtime
-        }
-    }
-
-    void ISqlResultsViewBridge.PrepareGridBindingSwap()
-    {
-        // Rebinding directly (without setting ItemsSource to null first) keeps the grid's
-        // existing structure alive. ResumeGridBinding still needs the old selection.
-        if (ResultDataGrid is not null)
-        {
-            _selectedRowsBeforeBindingSuspension = ResultDataGrid.SelectedItems.Cast<object>().ToArray();
-        }
-    }
-
-    private ScrollViewer? GridScrollViewer
-        => ResultDataGrid.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
-
-    double ISqlResultsViewBridge.GetGridVerticalOffset()
-        => GridScrollViewer?.Offset.Y ?? 0;
-
-    void ISqlResultsViewBridge.RestoreGridVerticalOffset(double offset)
-    {
-        var scrollViewer = GridScrollViewer;
-        if (scrollViewer is null)
-        {
-            return;
-        }
-
-        var current = scrollViewer.Offset;
-        scrollViewer.Offset = new Vector(current.X, offset);
-    }
-
-    void ISqlResultsViewBridge.SetVirtualGroupingMode(bool enabled, int groupColumnIndex, string labelSample)
-    {
-        // The group label is rendered in the grouping column. Moving it to the left edge and
-        // freezing it keeps group headers readable while the user scrolls the remaining columns
-        // horizontally (TanStack's sticky group cell).
-        if (enabled)
-        {
-            if (_virtualGroupingColumnIndex >= 0 &&
-                _virtualGroupingColumnIndex != groupColumnIndex &&
-                (uint)_virtualGroupingColumnIndex < (uint)ResultDataGrid.Columns.Count)
-            {
-                // A second grouping level or a regroup while the flat layout is already active:
-                // put the previous label column back before moving the new one to the edge.
-                DataGridColumn previous = ResultDataGrid.Columns[_virtualGroupingColumnIndex];
-                previous.DisplayIndex = Math.Min(_virtualGroupingColumnIndex, ResultDataGrid.Columns.Count - 1);
-                if (_virtualGroupingColumnMinWidth is { } previousMinWidth)
-                {
-                    previous.MinWidth = previousMinWidth;
-                    _virtualGroupingColumnMinWidth = null;
-                }
-            }
-
-            _virtualGroupingColumnIndex = groupColumnIndex;
-            if ((uint)groupColumnIndex < (uint)ResultDataGrid.Columns.Count)
-            {
-                DataGridColumn labelColumn = ResultDataGrid.Columns[groupColumnIndex];
-                labelColumn.DisplayIndex = 0;
-                // Column width comes from the header ("STATUS"), but the label cell shows
-                // "STATUS = CANCELLED (25,000)". Measure the widest label of the layout plus
-                // the deepest indentation so no label is cut off; the user can still resize.
-                _virtualGroupingColumnMinWidth ??= labelColumn.MinWidth;
-                labelColumn.MinWidth = Math.Max(
-                    _virtualGroupingColumnMinWidth.Value,
-                    MeasureVirtualGroupLabel(labelSample));
-            }
-
-            // Group rows are single bands: a label plus aggregates, not a table of empty
-            // cells. Suppressing the vertical lines keeps them from being cut into a grid
-            // while the data rows keep their horizontal separators.
-            _gridLinesBeforeVirtualGrouping ??= ResultDataGrid.GridLinesVisibility;
-            ResultDataGrid.GridLinesVisibility &= ~DataGridGridLinesVisibility.Vertical;
-            ResultDataGrid.FrozenColumnCount = Math.Max(1, _pinnedColumns.Count);
-            return;
-        }
-
-        if (_virtualGroupingColumnIndex >= 0 && (uint)_virtualGroupingColumnIndex < (uint)ResultDataGrid.Columns.Count)
-        {
-            // Restore the column to the position the user saw before virtual grouping.
-            DataGridColumn labelColumn = ResultDataGrid.Columns[_virtualGroupingColumnIndex];
-            labelColumn.DisplayIndex = Math.Min(_virtualGroupingColumnIndex, ResultDataGrid.Columns.Count - 1);
-            if (_virtualGroupingColumnMinWidth is { } minWidth)
-            {
-                labelColumn.MinWidth = minWidth;
-            }
-        }
-
-        _virtualGroupingColumnMinWidth = null;
-        _virtualGroupingColumnIndex = -1;
-        if (_gridLinesBeforeVirtualGrouping is { } gridLines)
-        {
-            ResultDataGrid.GridLinesVisibility = gridLines;
-            _gridLinesBeforeVirtualGrouping = null;
-        }
-
-        ResultDataGrid.FrozenColumnCount = _pinnedColumns.Count;
-    }
-
-    /// <summary>Data column moved to the left edge by flat virtual grouping, or -1.</summary>
-    private int _virtualGroupingColumnIndex = -1;
-
-    /// <summary>MinWidth of the label column before flat grouping widened it.</summary>
-    private double? _virtualGroupingColumnMinWidth;
-
-    /// <summary>Grid lines to restore when flat virtual grouping ends.</summary>
-    private DataGridGridLinesVisibility? _gridLinesBeforeVirtualGrouping;
-
-    /// <summary>
-    /// Width the frozen label column needs for the widest group label of the current layout.
-    /// Measured with the grid's typeface, then padded for the cell padding, the expander
-    /// glyph, the nesting indent and a scrollbar margin.
-    /// </summary>
-    private double MeasureVirtualGroupLabel(string labelSample)
-    {
-        const double glyphAndPadding = 58;
-        const double deepestIndent = 34;
-        const double maxWidth = 520;
-        if (labelSample.Length == 0)
-        {
-            return 220;
-        }
-
-        var typeface = new Typeface(
-            ResultDataGrid.FontFamily ?? FontFamily.Default,
-            ResultDataGrid.FontStyle,
-            FontWeight.Bold);
-        var formatted = new FormattedText(
-            labelSample,
-            CultureInfo.InvariantCulture,
-            FlowDirection.LeftToRight,
-            typeface,
-            ResultDataGrid.FontSize > 0 ? ResultDataGrid.FontSize : 12,
-            Brushes.Black);
-        double width = formatted.WidthIncludingTrailingWhitespace + glyphAndPadding + deepestIndent;
-        return Math.Clamp(width, 220, maxWidth);
-    }
-
-    void ISqlResultsViewBridge.ResumeGridBinding(bool clearSelection)
-    {
-        if (ResultDataGrid is null)
-        {
-            return;
-        }
-
-        if (DataContext is SqlResultsViewModel vm)
-        {
-            var selectedRows = _selectedRowsBeforeBindingSuspension;
-            _selectedRowsBeforeBindingSuspension = [];
-
-            // GridItems is the virtual view in flat grouping mode and the normal collection
-            // view otherwise; binding GridCollectionView here would silently drop flat grouping
-            // after any filter/search pass.
-            ResultDataGrid.ItemsSource = vm.GridItems as System.Collections.IEnumerable;
-            // ProDataGrid selects row 0 when ItemsSource is reattached, even if
-            // there was no selection before. Reapply the prior selection by row
-            // identity so sorting/filtering does not select a different first row.
-            vm.SelInd = -1;
-            if (clearSelection)
-            {
-                ResultDataGrid.SelectedItems.Clear();
-                return;
-            }
-            if (selectedRows.Length > 0)
-            {
-                // Use FilteredRows as the visible-row set: DataGridCollectionView
-                // enumeration may yield group objects when GroupDescriptions are set.
-                HashSet<object> visibleRows;
-                var filteredRows = vm.CurrentResultsTable?.FilteredRows;
-                if (filteredRows is not null)
-                {
-                    visibleRows = new HashSet<object>(filteredRows.Cast<object>(), ReferenceEqualityComparer.Instance);
-                }
-                else
-                {
-                    visibleRows = vm.GridCollectionView
-                        .OfType<TableRow>()
-                        .Cast<object>()
-                        .ToHashSet(ReferenceEqualityComparer.Instance);
-                }
-
-                foreach (var selectedRow in selectedRows)
-                {
-                    if (selectedRow is not null && visibleRows.Contains(selectedRow))
-                    {
-                        ResultDataGrid.SelectedItems.Add(selectedRow);
-                    }
-                }
-            }
-        }
+        ResultGrid.ApplySearch(text, contains);
     }
 }

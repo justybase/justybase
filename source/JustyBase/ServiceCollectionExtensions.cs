@@ -1,4 +1,4 @@
-using Dock.Model.Core;
+﻿using Dock.Model.Core;
 #if AI
 using JustyBase.Ai.Chat;
 #endif
@@ -19,7 +19,7 @@ using JustyBase.Services.Ai;
 #endif
 using JustyBase.Services.Credentials;
 using JustyBase.Services.Docking;
-using JustyBase.Services.DataGrid;
+using JustyBase.Services.ResultGrid;
 using JustyBase.Services.Documents;
 #if AI
 using JustyBase.Services.Embedded;
@@ -268,21 +268,10 @@ public static class ServiceCollectionExtensions
 
         collection.AddSingleton<INotificationManagerProvider, NotificationManagerProvider>();
 
-        collection.AddSingleton<ISummaryRowService, SummaryRowService>();
-        collection.AddSingleton<IResultGridSummaryRefreshService, ResultGridSummaryRefreshService>();
-        collection.AddSingleton<IResultGridSummaryScrollService, ResultGridSummaryScrollService>();
         collection.AddSingleton<IResultGridSelectionService, ResultGridSelectionService>();
-        collection.AddSingleton<IResultGridDoubleTapService, ResultGridDoubleTapService>();
-        collection.AddSingleton<IDataGridClipboardService, DataGridClipboardService>();
+        collection.AddSingleton<IResultGridClipboardService, ResultGridClipboardService>();
         collection.AddSingleton<IResultGridActionRoutingService, ResultGridActionRoutingService>();
-        collection.AddSingleton<IResultGridGroupingService, ResultGridGroupingService>();
-        collection.AddSingleton<IResultGridGroupingDragService, ResultGridGroupingDragService>();
-        collection.AddSingleton<IResultGridColumnReorderService, ResultGridColumnReorderService>();
-        collection.AddSingleton<IResultGridGroupExpandCollapseService, ResultGridGroupExpandCollapseService>();
-
-        collection.AddSingleton<IResultGridSearchService, ResultGridSearchService>();
         collection.AddSingleton<IResultGridStatsService, ResultGridStatsService>();
-        collection.AddSingleton<IResultGridKeyboardService, ResultGridKeyboardService>();
 
         // SqlResultsView services aggregator for DI
         collection.AddSingleton<ISqlResultsViewServices, SqlResultsViewServices>();

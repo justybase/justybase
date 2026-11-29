@@ -1,4 +1,4 @@
-using JustyBase.Common.Contracts;
+﻿using JustyBase.Common.Contracts;
 using JustyBase.Common.Models;
 using JustyBase.PluginCommon.Contracts;
 using JustyBase.PluginDatabaseBase.Database;
@@ -44,9 +44,52 @@ public sealed class SchemaSearchResponsivenessTests : HeadlessSessionTestBase
         UiResponsivenessProbe.AssertWithinBudget(snapshot);
 
         Assert.True(vm.SchemaSearchItemCollections.Count > 0);
+        Assert.NotEmpty(vm.SchemaSearchGroups);
+        Assert.Equal(
+            vm.SchemaSearchItemCollections.Count,
+            vm.SchemaSearchGroups.Sum(group => group.Items.Count));
 
         DatabaseServiceHelpers.RemoveCachedConnection(connectionName);
     });
+
+    [Fact]
+    public async Task SchemaSearch_FilterColumns_ApplyWithoutSearchText()
+    {
+        Assert.NotNull(Session);
+
+        await RunOnUiAsync(async () =>
+        {
+            const string connectionName = "SCHEMA_SEARCH_FILTER_CONNECTION";
+            var appData = HeadlessProductHost.CreateAppData(connectionName);
+            var fakeService = HeadlessProductHost.CreateLargeSchemaService(tablesPerSchema: 50, schemas: 2);
+            DatabaseServiceHelpers.RemoveCachedConnection(connectionName);
+            _ = DatabaseServiceHelpers.GetDatabaseService(null, connectionName, ownDatabaseService: fakeService.Object);
+
+            var logVm = new LogToolViewModel(Mock.Of<IFactory>(), Mock.Of<IClipboardService>(), Mock.Of<IMessageForUserTools>());
+            var vm = new SchemaSearchViewModel(Mock.Of<IFactory>(), appData.Object, Mock.Of<IMessageForUserTools>(), logVm)
+            {
+                ConnectionName = connectionName
+            };
+
+            await vm.RefreshDbCmd.ExecuteAsync(null);
+
+            int total = vm.SchemaSearchItemCollections.Count;
+            Assert.True(total > 0);
+
+            vm.NameFilterString = "T1";
+            for (int i = 0; i < 200 && !vm.GridEnabled; i++)
+            {
+                await Task.Delay(10);
+            }
+
+            Assert.NotEmpty(vm.SchemaSearchItemCollections);
+            Assert.True(vm.SchemaSearchItemCollections.Count < total);
+            Assert.All(vm.SchemaSearchItemCollections, item => Assert.Contains("T1", item.Name));
+            Assert.All(vm.SchemaSearchGroups, group => Assert.Equal("Table", group.Type));
+
+            DatabaseServiceHelpers.RemoveCachedConnection(connectionName);
+        });
+    }
 
     [Fact]
     public Task SchemaSearch_Refresh_WithDelayedGetDatabases_StaysWithinStallBudget() => RunOnUi(() =>

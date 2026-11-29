@@ -1,4 +1,4 @@
-# JustyBase
+﻿# JustyBase
 
 <p align="center">
   <img src="pictures/justybase-banner.png" alt="JustyBase — Local-first AI SQL workspace" width="100%">
@@ -67,7 +67,7 @@ It is especially useful for:
 - **Other database engines** (Postgres, DB2, Oracle, DuckDB, MySQL) remain experimental or work in progress; SQLite is supported for native browsing, SQL execution, and SQLite-specific DDL/diagnostics
 - **Self-contained ReadyToRun** release packages for deployment without a separately installed .NET runtime
 
-> The hierarchical DataGrid is provided by the official `ProDataGrid` NuGet package and is restored automatically during the normal build.
+> The result grid and the import preview are rendered by `TreeDataGrid` (NuGet packages `TreeDataGrid.Core` and `TreeDataGrid.Controls.Avalonia`), restored automatically during the normal build. The schema tree and schema search are plain Avalonia `TreeView`s.
 
 > [!WARNING]
 > **DB2 support is highly experimental — do not use it in production.** It is based on the prerelease `JustyBase.Db2` managed .NET driver (`0.1.0-alpha.1`) and its optional `JustyBase.Db2.IBMCompat` compatibility layer. The compatibility layer implements only a selected subset of IBM's `IBM.Data.Db2` API; it is not a complete or binary-compatible replacement for IBM's provider. The driver targets Db2 LUW, and protocol/platform coverage is limited and must be validated against your own server and workload. Expect connection, query, metadata, or bulk-import failures; do not use production databases or credentials, and always verify generated DDL scripts before running them elsewhere.
@@ -102,7 +102,7 @@ Dark theme screenshots are shown below for a consistent presentation.
 
 * [Avalonia](https://avaloniaui.net/) — cross-platform .NET UI
 * [Dock](https://github.com/wieslawsoltes/Dock) — docking layout
-* [ProDataGrid](https://github.com/wieslawsoltes/ProDataGrid) — high-performance DataGrid (NuGet 12.2.0; a local sibling checkout is used when present)
+* [TreeDataGrid](https://github.com/wieslawsoltes/TreeDataGrid) — high-performance tree/table control for the result grid and the import preview (NuGet 12.2.0)
 * [AvaloniaEdit](https://github.com/AvaloniaUI/AvaloniaEdit) — Avalonia-based text editor (port of AvalonEdit)
 * [SpreadSheetTasks](https://github.com/justybase/SpreadSheetTasks) — Excel I/O
 * [Sylvan CSV](https://github.com/MarkPflug/Sylvan) — fast CSV
@@ -113,7 +113,7 @@ Dark theme screenshots are shown below for a consistent presentation.
 
 - **.NET 11.0 SDK**
 - **Windows x64**, **Linux x64**, **macOS ARM64**
-- NuGet access to restore **ProDataGrid 12.2.0**
+- NuGet access to restore **TreeDataGrid 12.2.0**
 
 ## Quick start
 
@@ -137,7 +137,7 @@ On first launch, add an IBM Netezza connection from the schema or connections UI
 
 | Dependency | How it is resolved |
 |------------|--------------------|
-| **ProDataGrid** | NuGet package `ProDataGrid` version `12.2.0`. If a `../ProDataGrid` sibling checkout exists, the grid is compiled from that source instead (see `Directory.Build.props`, `UseLocalProDataGrid`), so local grid fixes can be validated before they ship in a package. |
+| **TreeDataGrid** | NuGet packages `TreeDataGrid.Core` and `TreeDataGrid.Controls.Avalonia` version `12.2.0`, restored from nuget.org. The result grid and the import preview are built on the flat TreeDataGrid model; the schema explorer uses a plain `TreeView`. No local grid fork and no `ProDataGrid`/`Avalonia.Controls.DataGrid` dependency is required. |
 | **Netezza SQL libraries** | Required `../JustyBase.NetezzaSql` sibling, referenced as projects for parser, DDL, catalog, core, and import/export. The AI libraries (`JustyBase.Ai`, `JustyBase.Ai.Embedded`) are referenced only when `EnableAi=true` (the default); `JustyBase.Ai.Contracts` is dependency-free and is always referenced. `JustyBase.NetezzaDriver` remains a separate NuGet dependency. |
 | **JustyBase.UCanAccessCs** | Required `../JustyBase.UCanAccessCs` sibling, referenced by `AccessPlugin` for `.mdb`/`.accdb` execution and optional encrypted-ACCDB support. Its parser dependency also points to the local Netezza parser project. |
 | **JustyBase.Db2** | NuGet packages `JustyBase.Db2` + `JustyBase.Db2.IBMCompat`, restored from NuGet (default `0.1.0-alpha.1`; pin with `-p:JustyBaseDb2PackageVersion=...`). No local sibling checkout. |
@@ -210,7 +210,7 @@ publishWindows.bat <version>
 ./publishMacOS.sh <version> osx-arm64 artifacts
 ```
 
-The GitHub Actions release workflow builds a self-contained Native AOT package on Windows and self-contained ReadyToRun packages on Linux/macOS. Dynamic plugins and reflection-heavy database providers remain in-process. The closed-source DataGrid assembly is preserved with `TrimmerRootAssembly` (see `source/JustyBase/JustyBase.csproj`), and trimming is disabled on Linux/macOS for provider compatibility.
+The GitHub Actions release workflow builds a self-contained Native AOT package on Windows and self-contained ReadyToRun packages on Linux/macOS. Dynamic plugins and reflection-heavy database providers remain in-process, and trimming is disabled on Linux/macOS for provider compatibility.
 
 Windows installations created with Velopack automatically check the JustyBase GitHub Releases feed once per 24 hours, including prereleases. Updates download in the background and ask before restarting the application. The manual **Check for updates** command is available from the main window. Settings → Others → **Distribution variant** switches between the Full and Slim (light) builds: the other installer is downloaded from its own Velopack channel (`win` / `win-slim`) and applied on restart, keeping connections, settings and open files. Development runs and the Linux/macOS ZIP distributions do not perform automatic updates.
 

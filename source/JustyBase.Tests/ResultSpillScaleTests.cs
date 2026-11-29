@@ -83,7 +83,7 @@ public sealed class ResultSpillScaleTests
         store.SetFilter(filter);
 
         using var reader = new SpillResultReader(store, sortKeys: null, filter);
-        var service = new JustyBase.Services.DataGrid.DataGridClipboardService();
+        var service = new JustyBase.Services.ResultGrid.ResultGridClipboardService();
         string text = await service.BuildAllRowsTextAsync(["id", "name"], reader);
 
         Assert.Contains("id\tname", text);

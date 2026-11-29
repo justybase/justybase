@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$OutputPath,
     [switch]$Check
@@ -173,7 +173,7 @@ foreach ($row in $rows) {
 [void]$builder.AppendLine()
 [void]$builder.AppendLine('- `MySql.Data` is **GPL-2.0-only WITH Universal-FOSS-exception-1.0**. It is used only by the optional MySQL driver. The FOSS exception covers distribution as part of this MIT-licensed project; review the exception before shipping a non-FOSS build.')
 [void]$builder.AppendLine('- `Oracle.ManagedDataAccess.Core` ships under the Oracle Universal Permissive License; the package license file is authoritative.')
-[void]$builder.AppendLine('- `ProDataGrid` and its formula-engine assemblies are **MIT**. They ship as nuget.org packages (`nuget.config` pins the feed); local builds may instead compile the grid from an optional sibling `ProDataGrid` checkout (see `UseLocalProDataGrid` in `Directory.Build.props`), same license and source provenance.')
+[void]$builder.AppendLine('- `TreeDataGrid` (`TreeDataGrid.Core` / `TreeDataGrid.Controls.Avalonia`) is **MIT**. It ships as nuget.org packages (`nuget.config` pins the feed).')
 [void]$builder.AppendLine()
 [void]$builder.AppendLine('## Components not distributed as NuGet packages')
 [void]$builder.AppendLine()

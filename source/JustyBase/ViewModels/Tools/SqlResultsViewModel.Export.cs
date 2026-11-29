@@ -7,14 +7,14 @@ using JustyBase.Helpers;
 using JustyBase.Models;
 using JustyBase.PluginCommon.Contracts;
 using JustyBase.PluginCommons;
-using JustyBase.Services.DataGrid;
+using JustyBase.Services.ResultGrid;
 using JustyBase.ViewModels.Documents;
 
 namespace JustyBase.ViewModels.Tools;
 
 /// <summary>
 /// Export and toolbar actions of <see cref="SqlResultsViewModel"/>. The clipboard text
-/// itself is built by <see cref="JustyBase.Services.DataGrid.IDataGridClipboardService"/>;
+/// itself is built by <see cref="JustyBase.Services.ResultGrid.IResultGridClipboardService"/>;
 /// this file only orchestrates dialogs, file writers and clipboard writes.
 /// </summary>
 public sealed partial class SqlResultsViewModel
@@ -112,7 +112,7 @@ public sealed partial class SqlResultsViewModel
         try
         {
             using var reader = CreateResultReader();
-            return await _dataGridClipboardService.BuildAllRowsTextAsync(columnHeaders, reader);
+            return await _resultGridClipboardService.BuildAllRowsTextAsync(columnHeaders, reader);
         }
         finally
         {
@@ -348,7 +348,7 @@ public sealed partial class SqlResultsViewModel
                 }
                 else if (action == ResultGridToolbarAction.CopySelectedCellsCurrentColumn)
                 {
-                    await _clipboardService.SetTextAsync(_dataGridClipboardService.BuildSelectedCellsColumnText(SelectedColumnCells));
+                    await _clipboardService.SetTextAsync(_resultGridClipboardService.BuildSelectedCellsColumnText(SelectedColumnCells));
                 }
                 else if (action == ResultGridToolbarAction.CopySelectedCellsCurrentColumnRange)
                 {
@@ -360,7 +360,7 @@ public sealed partial class SqlResultsViewModel
                             && PrevCols.TryDequeue(out int prev1)
                             && PrevCols.TryDequeue(out int prev2))
                         {
-                            string rangeText = _dataGridClipboardService.BuildSelectedRangeText(
+                            string rangeText = _resultGridClipboardService.BuildSelectedRangeText(
                                 headers,
                                 SelectedItems.OfType<TableRow>(),
                                 prev1,
@@ -379,7 +379,7 @@ public sealed partial class SqlResultsViewModel
                     IList selectedRows = SelectedItems;
                     if (selectedRows.Count == 1 && selectedRows[0] is TableRow selectedRow)
                     {
-                        await _clipboardService.SetTextAsync(_dataGridClipboardService.BuildRowValuesText(selectedRow));
+                        await _clipboardService.SetTextAsync(_resultGridClipboardService.BuildRowValuesText(selectedRow));
                     }
                 }
             }

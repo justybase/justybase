@@ -8,6 +8,10 @@ public interface ISqlResultsViewBridge
 
     void RemoveGroupByColumnName(string columnName);
 
+    void ClearGrouping();
+
+    void ClearAllFilters();
+
     void RecalculateSummaryValues();
 
     /// <summary>
@@ -17,13 +21,13 @@ public interface ISqlResultsViewBridge
     void InvalidateSummaryLayout();
 
     /// <summary>
-    /// Refreshes DataGrid columns after data is loaded. This is needed because DataGrid_Initialized
-    /// may be called before data is available, resulting in no columns being created.
+    /// Refreshes grid columns after data is loaded. This is needed because the grid may
+    /// be initialized before data is available, resulting in no columns being created.
     /// </summary>
     void RefreshColumns();
 
     /// <summary>
-    /// Detach DataGrid from the collection view so large result mutations do not layout/bind.
+    /// Detach the grid from the row collection so large result mutations do not layout/bind.
     /// </summary>
     void SuspendGridBinding();
 
@@ -34,23 +38,40 @@ public interface ISqlResultsViewBridge
     void PrepareGridBindingSwap();
 
     /// <summary>
-    /// Re-attach DataGrid to the current collection view after bulk load completes.
+    /// Re-attach the grid to the current row collection after a bulk load completes.
     /// </summary>
     void ResumeGridBinding(bool clearSelection = false);
 
-    /// <summary>Captures the vertical scroll offset before a virtual layout change.</summary>
+    /// <summary>Captures the vertical scroll offset before a layout change.</summary>
     double GetGridVerticalOffset();
 
-    /// <summary>Restores the vertical scroll offset after a virtual layout change.</summary>
+    /// <summary>Restores the vertical scroll offset after a layout change.</summary>
     void RestoreGridVerticalOffset(double offset);
 
     /// <summary>
-    /// Switches the grid into/out of flat virtual grouping. While active, the grouping column
-    /// is moved to the left edge and frozen so group labels survive horizontal scrolling.
+    /// Switches the grid into/out of flat virtual grouping. The TreeDataGrid host keeps the
+    /// outermost grouping column frozen itself, so the view only forwards the state.
     /// </summary>
-    /// <param name="groupColumnIndex">Data column of the outermost grouping level; ignored
-    /// when <paramref name="enabled"/> is false.</param>
-    /// <param name="labelSample">Widest group label in the layout (<c>NAME = VALUE (count)</c>),
-    /// measured to widen the frozen label column so no label is cut off.</param>
     void SetVirtualGroupingMode(bool enabled, int groupColumnIndex = -1, string labelSample = "");
+
+    /// <summary>Moves the find cursor to the next match.</summary>
+    int FindNext(string query);
+
+    /// <summary>Moves the find cursor to the previous match.</summary>
+    int FindPrevious(string query);
+
+    /// <summary>Re-runs the find query after rows changed.</summary>
+    int RefreshFind(string query);
+
+    /// <summary>Copies the selected rectangle with column headers.</summary>
+    void CopySelectionWithHeaders();
+
+    /// <summary>Brings a column header into view by name.</summary>
+    void ScrollToColumn(string columnName);
+
+    /// <summary>Focuses the find text box.</summary>
+    void FocusFind();
+
+    /// <summary>Applies the text filter (search box) to the host.</summary>
+    void ApplySearch(string text, bool contains);
 }

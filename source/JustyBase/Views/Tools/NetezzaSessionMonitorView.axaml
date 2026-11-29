@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:JustyBase.ViewModels.Tools"
              xmlns:svc="using:JustyBase.Services"
@@ -12,17 +12,31 @@
 			<CheckBox Content="Auto-refresh (5s)" IsChecked="{Binding AutoRefresh}" VerticalAlignment="Center"/>
 			<TextBlock Text="{Binding StatusMessage}" VerticalAlignment="Center" TextWrapping="Wrap"/>
 		</StackPanel>
-		<DataGrid ItemsSource="{Binding Sessions}" SelectedItem="{Binding SelectedSession}"
-				  AutoGenerateColumns="False" IsReadOnly="True" GridLinesVisibility="Horizontal">
-			<DataGrid.Columns>
-				<DataGridTextColumn Header="ID" Binding="{Binding SessionId}" Width="70"/>
-				<DataGridTextColumn Header="User" Binding="{Binding UserName}" Width="100"/>
-				<DataGridTextColumn Header="DB" Binding="{Binding Database}" Width="100"/>
-				<DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="90"/>
-				<DataGridTextColumn Header="Command" Binding="{Binding Command}" Width="100"/>
-				<DataGridTextColumn Header="IP" Binding="{Binding IpAddress}" Width="110"/>
-				<DataGridTextColumn Header="SQL" Binding="{Binding SqlPreview}" Width="*"/>
-			</DataGrid.Columns>
-		</DataGrid>
+		<Grid RowDefinitions="Auto,*">
+			<Grid ColumnDefinitions="70,100,100,90,100,110,*" Margin="4 2">
+				<TextBlock Text="ID" FontSize="11" FontWeight="SemiBold" Opacity="0.7" Margin="4 0"/>
+				<TextBlock Grid.Column="1" Text="User" FontSize="11" FontWeight="SemiBold" Opacity="0.7" Margin="4 0"/>
+				<TextBlock Grid.Column="2" Text="DB" FontSize="11" FontWeight="SemiBold" Opacity="0.7" Margin="4 0"/>
+				<TextBlock Grid.Column="3" Text="Status" FontSize="11" FontWeight="SemiBold" Opacity="0.7" Margin="4 0"/>
+				<TextBlock Grid.Column="4" Text="Command" FontSize="11" FontWeight="SemiBold" Opacity="0.7" Margin="4 0"/>
+				<TextBlock Grid.Column="5" Text="IP" FontSize="11" FontWeight="SemiBold" Opacity="0.7" Margin="4 0"/>
+				<TextBlock Grid.Column="6" Text="SQL" FontSize="11" FontWeight="SemiBold" Opacity="0.7" Margin="4 0"/>
+			</Grid>
+			<ListBox Grid.Row="1" ItemsSource="{Binding Sessions}" SelectedItem="{Binding SelectedSession}">
+				<ListBox.ItemTemplate>
+					<DataTemplate>
+						<Grid ColumnDefinitions="70,100,100,90,100,110,*">
+							<TextBlock Text="{Binding SessionId}" Margin="4 0" VerticalAlignment="Center"/>
+							<TextBlock Grid.Column="1" Text="{Binding UserName}" Margin="4 0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+							<TextBlock Grid.Column="2" Text="{Binding Database}" Margin="4 0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+							<TextBlock Grid.Column="3" Text="{Binding Status}" Margin="4 0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+							<TextBlock Grid.Column="4" Text="{Binding Command}" Margin="4 0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+							<TextBlock Grid.Column="5" Text="{Binding IpAddress}" Margin="4 0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+							<TextBlock Grid.Column="6" Text="{Binding SqlPreview}" Margin="4 0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+						</Grid>
+					</DataTemplate>
+				</ListBox.ItemTemplate>
+			</ListBox>
+		</Grid>
 	</DockPanel>
 </UserControl>

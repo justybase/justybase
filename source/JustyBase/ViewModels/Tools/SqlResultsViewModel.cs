@@ -2,9 +2,6 @@
 using System.Collections.ObjectModel;
 using System.Data.Common;
 using System.Text;
-using Avalonia.Collections;
-using Avalonia.Controls.DataGridFiltering;
-using Avalonia.Controls.DataGridSearching;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -17,7 +14,7 @@ using JustyBase.Models;
 using JustyBase.PluginCommon.Contracts;
 using JustyBase.PluginCommons;
 using JustyBase.Services;
-using JustyBase.Services.DataGrid;
+using JustyBase.Services.ResultGrid;
 using JustyBase.Services.Results;
 using JustyBase.ViewModels.Documents;
 
@@ -135,7 +132,7 @@ public sealed partial class SqlResultsViewModel : Tool, ICleanableViewModel, IDi
     private readonly ISimpleLogger _simpleLogger;
     private readonly IResultGridActionRoutingService _actionRoutingService;
     private readonly IActiveDocumentManager _activeDocumentManager;
-    private readonly IDataGridClipboardService _dataGridClipboardService;
+    private readonly IResultGridClipboardService _resultGridClipboardService;
     private readonly ResultStoreService _resultStore;
     private long _budgetReservedBytes;
 
@@ -145,13 +142,13 @@ public sealed partial class SqlResultsViewModel : Tool, ICleanableViewModel, IDi
         ISimpleLogger simpleLogger,
         IResultGridActionRoutingService actionRoutingService,
         IActiveDocumentManager activeDocumentManager,
-        IDataGridClipboardService dataGridClipboardService,
+        IResultGridClipboardService resultGridClipboardService,
         ResultStoreService? resultStore = null
         )
     {
         Factory = factory;
         _activeDocumentManager = activeDocumentManager;
-        _dataGridClipboardService = dataGridClipboardService;
+        _resultGridClipboardService = resultGridClipboardService;
         _avaloniaSpecificHelpers = avaloniaSpecificHelpers;
         _clipboardService = clipboardService;
         _generalApplicationData = generalApplicationData;
@@ -165,11 +162,8 @@ public sealed partial class SqlResultsViewModel : Tool, ICleanableViewModel, IDi
         RowDetailCollection = [];
 
         CurrentResultsTable = new TableOfSqlResults();
-        //GridCollectionView = new DataGridCollectionView(CurrentResultsTable.FilteredRows, isDataSorted: true, isDataInGroupOrder: true);
-        GridCollectionView = new DataGridCollectionView(CurrentResultsTable.FilteredRows);
 
-        FindModel.ResultsChanged += (_, _) => UpdateFindSummary();
-        FindModel.CurrentChanged += (_, _) => UpdateFindSummary();
+
         GroupedColumns.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowGroupingPanel));
     }
 
@@ -204,30 +198,14 @@ public sealed partial class SqlResultsViewModel : Tool, ICleanableViewModel, IDi
     [RelayCommand]
     private void ClearGrouping()
     {
-        if (GetActiveGroupColumnIndices().Count == 0)
+        if (GroupedColumns.Count == 0)
         {
             return;
         }
 
-        RebuildGroupedView([]);
-        RefreshGroupedColumnsState([]);
+        GroupedColumns.Clear();
+        ViewBridge?.ClearGrouping();
     }
-
-    public DataGridCollectionView GridCollectionView
-    {
-        get => _gridCollectionView;
-        set
-        {
-            _gridCollectionView = value;
-            // Views assigned from outside the grouping pipeline (new result, spill page,
-            // filter reset) no longer match the last plan; group summaries must not read
-            // rows from a stale plan.
-            LastGroupPlan = null;
-            OnPropertyChanged(nameof(GridItems));
-        }
-    }
-
-    private DataGridCollectionView _gridCollectionView = null!;
 
     public string SQL { get; set; } = string.Empty;
 
@@ -261,7 +239,7 @@ public sealed partial class SqlResultsViewModel : Tool, ICleanableViewModel, IDi
     [ObservableProperty]
     public partial IList SelectedItems { get; set; }
 
-    // DataGrid.SelectedIndex uses -1 for no selection. Keeping that as the
+    // The result grid uses -1 for no selection. Keeping that as the
     // initial value prevents the first loaded result row from being selected.
     private int _selInd = -1;
     public int SelInd
@@ -281,7 +259,7 @@ public sealed partial class SqlResultsViewModel : Tool, ICleanableViewModel, IDi
         }
     }
 
-    private void RefreshRowDetails()
+    public void RefreshRowDetails()
     {
         if (SelInd < 0 || SelInd >= CurrentResultsTable.FilteredRows.Count || SelectedItems is null)
         {
@@ -472,33 +450,6 @@ public sealed partial class SqlResultsViewModel : Tool, ICleanableViewModel, IDi
             : $"{paging} · {SpillFilteredRows:N0} match filter";
     }
 
-    public bool ContainsGeneralSearch
-    {
-        get;
-        set
-        {
-            SetProperty(ref field, value);
-            TriggerSearchTimerCommand?.Execute(null);
-        }
-    } = true;
-
-    /// <summary>
-    /// Ctrl+F highlight-and-navigate search. Independent from the row filtering
-    /// performed by <see cref="SearchText"/>.
-    /// </summary>
-    public SearchModel FindModel { get; } = new()
-    {
-        HighlightMode = SearchHighlightMode.TextAndCell,
-        HighlightCurrent = true,
-        WrapNavigation = true,
-        UpdateSelectionOnNavigate = false
-    };
-
-    /// <summary>
-    /// Experimental: drives the built-in distinct-value column filter (ProDataGrid #318).
-    /// </summary>
-    public FilteringModel FilteringModel { get; } = new() { OwnsViewFilter = true };
-
     [ObservableProperty]
     public partial string FindText { get; set; } = "";
 
@@ -527,7 +478,7 @@ public sealed partial class SqlResultsViewModel : Tool, ICleanableViewModel, IDi
         {
             FindText = "";
             _findDebounceCts?.Cancel();
-            FindModel.Clear();
+            ViewBridge?.RefreshFind(string.Empty);
             FindResultSummary = "";
         }
     }
@@ -560,16 +511,14 @@ public sealed partial class SqlResultsViewModel : Tool, ICleanableViewModel, IDi
     private void FindNext()
     {
         EnsureFindVisible();
-        FindModel.MoveNext();
-        UpdateFindSummary();
+        ViewBridge?.FindNext(FindText);
     }
 
     [RelayCommand]
     private void FindPrevious()
     {
         EnsureFindVisible();
-        FindModel.MovePrevious();
-        UpdateFindSummary();
+        ViewBridge?.FindPrevious(FindText);
     }
 
     [RelayCommand]
@@ -606,28 +555,14 @@ public sealed partial class SqlResultsViewModel : Tool, ICleanableViewModel, IDi
         string query = FindText?.Trim() ?? "";
         if (query.Length == 0)
         {
-            FindModel.Clear();
+            FindResultSummary = "";
+            return;
         }
-        else
-        {
-            FindModel.SetOrUpdate(new SearchDescriptor(
-                query: query,
-                matchMode: SearchMatchMode.Contains,
-                termMode: SearchTermCombineMode.Any,
-                scope: SearchScope.AllColumns,
-                comparison: StringComparison.OrdinalIgnoreCase,
-                wholeWord: false,
-                normalizeWhitespace: true,
-                ignoreDiacritics: true));
-        }
-        UpdateFindSummary();
+
+        ViewBridge?.RefreshFind(query);
     }
 
-    private void UpdateFindSummary()
-    {
-        int count = FindModel.Results.Count;
-        FindResultSummary = count > 0 ? $"{FindModel.CurrentIndex + 1} of {count}" : "";
-    }
+    private void UpdateFindSummary() => ViewBridge?.RefreshFind(FindText);
 
     [ObservableProperty]
     public partial bool DataLoadingInProgress { get; set; } = false;
@@ -689,3 +624,5 @@ public sealed partial class SqlResultsViewModel : Tool, ICleanableViewModel, IDi
         }
     }
 }
+
+

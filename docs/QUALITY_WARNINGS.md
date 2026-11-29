@@ -1,4 +1,4 @@
-# Build warnings policy
+﻿# Build warnings policy
 
 The repository enables the recommended .NET analyzer set. The warning audit is run
 with:
@@ -29,7 +29,7 @@ glob fix, even though the rules were documented here.
 The desktop application has completed its migration to full nullable flow
 analysis (`Nullable=enable`); shared libraries use full nullable analysis too.
 
-The report excludes warnings emitted by the external `ProDataGrid` package. It
+The report excludes warnings emitted by external NuGet packages. It
 also reports MSBuild/infrastructure warnings separately from local code
 warnings, so file-lock and build-environment problems cannot obscure analyzer
 findings. It does not change that project and it does not change GitHub Actions.

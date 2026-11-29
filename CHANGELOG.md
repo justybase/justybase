@@ -1,4 +1,4 @@
-# Changelog
+﻿# Changelog
 
 All notable changes to JustyBase are documented in this file.
 
@@ -8,11 +8,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Result grid columns can be pinned to the left with the new header pin button. Pinned columns render in a frozen block that shares one vertical scroll with the rest of the grid, so wide results keep their identifying columns visible without a second copy of the data.
+- Column headers can be dragged by the grip on their left edge: dropping on the grouping panel adds a grouping level, dropping on another header of the same block reorders the columns. A floating label follows the pointer while dragging.
+- Multiple aggregates for one column now stack on separate lines in the summary strip; every line stays right-aligned with its column.
+- The schema tree shows table/view/column comments, and schema search groups matches by object type.
 - Opt-in Windows DWM flip-model swapchain for Avalonia 12.2 (`Win32PlatformOptions.UseCompositionSwapChain`), enabled with `JUSTYBASE_COMPOSITION_SWAPCHAIN=1` and off by default until the smoke test in `docs/GRAPHICS_COMPOSITION_SWAPCHAIN.md` passes. `JustyBase.Screenshot` and the headless tests are not affected.
 
 ### Changed
 
-- Avalonia properties in `SqlResultsView` and `ColumnPinBehavior` now use the Avalonia 12.2 `[GeneratedStyledProperty]` source generator instead of hand-written `AvaloniaProperty.Register`/`GetValue` boilerplate. Generated `*Property` fields keep the existing names, so XAML bindings and static class handlers are unchanged.
+- Replaced ProDataGrid with TreeDataGrid 12.2.0 across the application. The result grid is now `Controls/ResultGrid/ResultGridControl` (sorting, grouping, column filters, aggregates, find, pinned columns, row details), and the remaining tool lists use plain Avalonia `ListBox`/`TreeView`/`TreeDataGrid` hosts. ProDataGrid package references, adapter services, XAML behaviors and their tests were removed; `ResultGridGroupingFactory` keeps only the AOT-safe grouping helpers.
+- Expanding or collapsing a group in the result grid now only re-reads the rows in the viewport. The grid keeps one group index per grouping and exposes it through `VirtualResultRows`, so a click no longer re-filters, re-sorts or materializes the whole result: 200 000 rows expand with fewer than two thousand realized row objects.
+- Group headers are anchored at the grid's left edge instead of the grouped column, and nested levels are indented. Grouping now freezes the outermost grouped column (moving it to the left) so its header cannot scroll out of view; the frozen width grows to fit the label and `DateTime` keys show only the date.
+- Grouping chips in the GROUP BY panel can be dragged onto another chip to change the grouping order; the new order also moves the automatic freeze to the new outermost column.
+- The floating label used while dragging a column header now lives in a pointer-anchored popup above the GROUP BY panel, exactly under the cursor instead of lagging behind it.
+- The "contains on/off" search toggle is gone: general search and spill filtering always use Contains. The "go to column" box now suggests available headers and scrolling to the typed column works on Enter.
+- Selected-cell statistics show `Sum`/`Min`/`Max` for numeric selections and `Count`/`Distinct` for text or mixed ones.
+- Result grid rows are 23 px and column headers 24 px; the schema tree and schema search use the same 12 px font and 22 px rows, and the Filter/Summary flyout tabs have breathing room between them.
+- The Filter/Summary tabs of the column header flyout are a compact 22 px strip with a flat active underline instead of tall filled buttons.
+- Clicking a column header sorts the column again (the TreeDataGrid migration had left the click path connected to a button the header no longer renders). Dragging the header grip still reorders or groups without triggering a sort.
+- Avalonia properties across the result grid and AI chat views now use the Avalonia 12.2 `[GeneratedStyledProperty]`/`[GeneratedAttachedProperty]` source generators instead of hand-written `AvaloniaProperty.Register`/`GetValue` boilerplate (`SqlResultsView`, `ChatMarkdownView`, `AiChatMessageBubble`). Generated `*Property` fields keep the existing names, so XAML bindings, static class handlers and existing `SetValue`/`GetValue` call sites are unchanged; `ChatMarkdownView.MarkdownText` keeps its null-to-empty normalization through a generated coercion callback.
+- Result-grid services moved from `Services/DataGrid` to `Services/ResultGrid`, and `IDataGridClipboardService`/`DataGridClipboardService` became `IResultGridClipboardService`/`ResultGridClipboardService`. `ResultGridMigrationGuardTests` now scans the repository and fails when any `ProDataGrid`/`Avalonia.Controls.DataGrid` package reference, control or type reappears in production sources.
 
 ## [1.4.5] - 2026-11-15
 

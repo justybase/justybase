@@ -1,0 +1,465 @@
+﻿<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="JustyBase.Themes.ResultGridStyles">
+  <Styles.Resources>
+  <ControlTheme x:Key="FilterFlyoutPresenter" TargetType="FlyoutPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="MaxWidth" Value="480" />
+    <Setter Property="MaxHeight" Value="640" />
+  </ControlTheme>
+  </Styles.Resources>
+
+  <Style Selector="ToggleButton.group-expander">
+    <Setter Property="Width" Value="18" />
+    <Setter Property="Height" Value="18" />
+    <Setter Property="MinWidth" Value="18" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="0,0,4,0" />
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ToggleButton.group-expander:checked /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="ToggleButton.group-expander:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundBaseLowBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.resultCell.numeric">
+    <Setter Property="Foreground" Value="{DynamicResource ResultNumericBrush}" />
+  </Style>
+  <Style Selector="TextBlock.resultCell.temporal">
+    <Setter Property="Foreground" Value="{DynamicResource ResultTemporalBrush}" />
+  </Style>
+  <Style Selector="TextBlock.resultCell.text">
+    <Setter Property="Foreground" Value="{DynamicResource ResultTextBrush}" />
+  </Style>
+  <Style Selector="TextBlock.resultCell.null">
+    <Setter Property="Foreground" Value="{DynamicResource ResultNullBrush}" />
+    <Setter Property="FontStyle" Value="Italic" />
+  </Style>
+  <Style Selector="TextBlock.resultCell.boolTrue">
+    <Setter Property="Foreground" Value="{DynamicResource ResultBoolTrueBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.resultCell.boolFalse">
+    <Setter Property="Foreground" Value="{DynamicResource ResultBoolFalseBrush}" />
+  </Style>
+  <Style Selector="TextBlock.resultCell.aggregate">
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridMutedBrush}" />
+  </Style>
+
+  <Style Selector="TreeDataGrid">
+    <Setter Property="Background" Value="{DynamicResource ResultGridBackgroundBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridTextBrush}" />
+    <Setter Property="FontFamily" Value="avares://JustyBase/Assets/Fonts/JetBrainsMono-Regular.ttf#JetBrains Mono" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+  <Style Selector=":is(TreeDataGridCell)">
+    <Setter Property="BorderBrush" Value="{DynamicResource ResultGridLineBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,1,1" />
+  </Style>
+  <Style Selector="TreeDataGridRow">
+    <Setter Property="Height" Value="23" />
+  </Style>
+  <Style Selector="TreeDataGridColumnHeader">
+    <Setter Property="Background" Value="{DynamicResource ResultGridHeaderBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridTextBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ResultGridLineBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,1,1" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+
+  <Style Selector="TextBlock.headerDrag">
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridMutedBrush}" />
+    <Setter Property="Opacity" Value="0.45" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TreeDataGridColumnHeader:pointerover TextBlock.headerDrag">
+    <Setter Property="Opacity" Value="0.8" />
+  </Style>
+  <Style Selector="Border.dragGhost">
+    <Setter Property="Background" Value="{DynamicResource ResultGridHeaderBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ResultGridAccentBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="8,3" />
+    <Setter Property="Opacity" Value="0.94" />
+  </Style>
+  <Style Selector="TextBlock.dragGhostText">
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="LetterSpacing" Value="0.2" />
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridTextBrush}" />
+  </Style>
+  <Style Selector="TextBlock.headerLabel">
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="LetterSpacing" Value="0.2" />
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridTextBrush}" />
+  </Style>
+  <Style Selector="TextBlock.headerSort">
+    <Setter Property="FontSize" Value="8" />
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridAccentBrush}" />
+  </Style>
+  <Style Selector="Button.headerAction">
+    <Setter Property="Width" Value="18" />
+    <Setter Property="Height" Value="18" />
+    <Setter Property="MinWidth" Value="18" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="2,0,0,0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridMutedBrush}" />
+    <Setter Property="Opacity" Value="0.62" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.headerAction:pointerover">
+    <Setter Property="Background" Value="{DynamicResource ResultGridSelectionBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridTextBrush}" />
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="Button.headerAction.active">
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridAccentBrush}" />
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <Style Selector="Border.typeBadge">
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="Padding" Value="3,0" />
+    <Setter Property="Margin" Value="3,0,1,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.typeBadge.typeText">
+    <Setter Property="Background" Value="{DynamicResource ResultTypeTextBackgroundBrush}" />
+  </Style>
+  <Style Selector="Border.typeBadge.typeNumeric">
+    <Setter Property="Background" Value="{DynamicResource ResultTypeNumericBackgroundBrush}" />
+  </Style>
+  <Style Selector="Border.typeBadge.typeTemporal">
+    <Setter Property="Background" Value="{DynamicResource ResultTypeTemporalBackgroundBrush}" />
+  </Style>
+  <Style Selector="Border.typeBadge.typeBool">
+    <Setter Property="Background" Value="{DynamicResource ResultTypeBoolBackgroundBrush}" />
+  </Style>
+  <Style Selector="TextBlock.typeBadgeText">
+    <Setter Property="FontSize" Value="8" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="LetterSpacing" Value="0.5" />
+  </Style>
+  <Style Selector="TextBlock.typeBadgeText.typeText">
+    <Setter Property="Foreground" Value="{DynamicResource ResultTypeTextForegroundBrush}" />
+  </Style>
+  <Style Selector="TextBlock.typeBadgeText.typeNumeric">
+    <Setter Property="Foreground" Value="{DynamicResource ResultTypeNumericForegroundBrush}" />
+  </Style>
+  <Style Selector="TextBlock.typeBadgeText.typeTemporal">
+    <Setter Property="Foreground" Value="{DynamicResource ResultTypeTemporalForegroundBrush}" />
+  </Style>
+  <Style Selector="TextBlock.typeBadgeText.typeBool">
+    <Setter Property="Foreground" Value="{DynamicResource ResultTypeBoolForegroundBrush}" />
+  </Style>
+
+  <Style Selector="Border.nullBadge">
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="Padding" Value="4,0" />
+    <Setter Property="Margin" Value="6,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="Background" Value="{DynamicResource ResultNullBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ResultNullBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="TextBlock.nullBadgeText">
+    <Setter Property="Text" Value="NULL" />
+    <Setter Property="FontSize" Value="9" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="FontStyle" Value="Italic" />
+    <Setter Property="LetterSpacing" Value="0.5" />
+    <Setter Property="Foreground" Value="{DynamicResource ResultNullBrush}" />
+  </Style>
+
+  <Style Selector="Border.filterPanel">
+    <Setter Property="Background" Value="{DynamicResource ResultGridBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ResultGridLineBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="BoxShadow" Value="0 12 36 0 #66000000" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="Border.filterHeader">
+    <Setter Property="Background" Value="{DynamicResource ResultGridHeaderBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ResultGridLineBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+  </Style>
+  <Style Selector="TextBlock.filterEyebrow">
+    <Setter Property="FontSize" Value="9" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="LetterSpacing" Value="0.8" />
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridMutedBrush}" />
+  </Style>
+  <Style Selector="TextBlock.filterTitle">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridTextBrush}" />
+  </Style>
+  <Style Selector="Button.filterClose">
+    <Setter Property="Width" Value="22" />
+    <Setter Property="Height" Value="22" />
+    <Setter Property="MinWidth" Value="22" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridMutedBrush}" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.filterClose:pointerover">
+    <Setter Property="Background" Value="{DynamicResource ResultGridSelectionBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridTextBrush}" />
+  </Style>
+  <Style Selector="Border.filterTabsHost">
+    <Setter Property="BorderBrush" Value="{DynamicResource ResultGridLineBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="6,0" />
+  </Style>
+  <Style Selector="Button.filterTab">
+    <Setter Property="Height" Value="22" />
+    <Setter Property="MinHeight" Value="22" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0,0,0,2" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridMutedBrush}" />
+  </Style>
+  <Style Selector="Button.filterTab /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+  <Style Selector="Button.filterTab:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.filterTab:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.filterTab:pointerover">
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridTextBrush}" />
+  </Style>
+  <Style Selector="Button.filterTab.active">
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridTextBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ResultGridAccentBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,2" />
+  </Style>
+  <Style Selector="TextBlock.filterSectionLabel">
+    <Setter Property="FontSize" Value="9" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="0.5" />
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridMutedBrush}" />
+  </Style>
+  <Style Selector="ComboBox.filterCombo">
+    <Setter Property="Height" Value="26" />
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="Background" Value="{DynamicResource ResultGridBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ResultGridLineBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Padding" Value="6,0" />
+  </Style>
+  <Style Selector="TextBox.filterInput">
+    <Setter Property="Height" Value="26" />
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="Padding" Value="6,0" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Background" Value="{DynamicResource ResultGridBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ResultGridLineBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="3" />
+  </Style>
+  <Style Selector="Button.filterActionButton">
+    <Setter Property="Height" Value="24" />
+    <Setter Property="Padding" Value="7,2" />
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="Background" Value="{DynamicResource ResultGridBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ResultGridLineBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridMutedBrush}" />
+  </Style>
+  <Style Selector="Button.filterActionButton:pointerover">
+    <Setter Property="BorderBrush" Value="{DynamicResource ResultGridAccentBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridTextBrush}" />
+    <Setter Property="Background" Value="{DynamicResource ResultGridSelectionBrush}" />
+  </Style>
+  <Style Selector="Border.filterValues">
+    <Setter Property="Background" Value="{DynamicResource ResultGridBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ResultGridLineBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Padding" Value="3" />
+  </Style>
+  <Style Selector="ListBox.filterValueList">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="ListBox.filterValueList ListBoxItem">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="CheckBox.filterValue">
+    <Setter Property="MinHeight" Value="22" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridTextBrush}" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Grid ColumnDefinitions="14,*" Background="Transparent" Margin="2,1">
+          <Border x:Name="PART_CheckBox"
+                  Width="12"
+                  Height="12"
+                  VerticalAlignment="Center"
+                  Background="{DynamicResource ResultGridBackgroundBrush}"
+                  BorderBrush="{DynamicResource ResultGridLineBrush}"
+                  BorderThickness="1"
+                  CornerRadius="2">
+            <Path x:Name="PART_CheckGlyph"
+                  Data="M 2,5 L 4.5,7.5 L 9,2"
+                  Stroke="{DynamicResource ResultGridBackgroundBrush}"
+                  StrokeThickness="1.6"
+                  Stretch="Uniform"
+                  Margin="2"
+                  IsVisible="False" />
+          </Border>
+          <ContentPresenter Grid.Column="1"
+                            Margin="6,0,0,0"
+                            VerticalAlignment="Center"
+                            HorizontalAlignment="Stretch"
+                            Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}" />
+        </Grid>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="CheckBox.filterValue:pointerover /template/ Border#PART_CheckBox">
+    <Setter Property="BorderBrush" Value="{DynamicResource ResultGridAccentBrush}" />
+  </Style>
+  <Style Selector="CheckBox.filterValue:checked /template/ Border#PART_CheckBox">
+    <Setter Property="Background" Value="{DynamicResource ResultGridAccentBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ResultGridAccentBrush}" />
+  </Style>
+  <Style Selector="CheckBox.filterValue:checked /template/ Path#PART_CheckGlyph">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+  <Style Selector="CheckBox.filterValue:disabled">
+    <Setter Property="Opacity" Value="0.38" />
+  </Style>
+  <Style Selector="TextBlock.filterCount">
+    <Setter Property="FontSize" Value="9" />
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridMutedBrush}" />
+  </Style>
+  <Style Selector="TextBlock.filterSummary">
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridMutedBrush}" />
+  </Style>
+  <Style Selector="Border.filterFooter">
+    <Setter Property="Background" Value="{DynamicResource ResultGridHeaderBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ResultGridLineBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+  </Style>
+  <Style Selector="Button.filterFooterButton">
+    <Setter Property="Height" Value="26" />
+    <Setter Property="Padding" Value="10,2" />
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ResultGridLineBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridMutedBrush}" />
+  </Style>
+  <Style Selector="Button.filterFooterButton:pointerover">
+    <Setter Property="BorderBrush" Value="{DynamicResource ResultGridAccentBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridTextBrush}" />
+    <Setter Property="Background" Value="{DynamicResource ResultGridSelectionBrush}" />
+  </Style>
+  <Style Selector="Button.filterApply">
+    <Setter Property="Height" Value="26" />
+    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Background" Value="{DynamicResource ResultGridAccentBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ResultGridAccentBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+  <Style Selector="Button.filterApply:pointerover">
+    <Setter Property="Opacity" Value="0.88" />
+  </Style>
+  <Style Selector="Button.filterClear">
+    <Setter Property="Height" Value="26" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridMutedBrush}" />
+  </Style>
+  <Style Selector="Button.filterClear:pointerover">
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridDangerBrush}" />
+  </Style>
+  <Style Selector="Border.summaryList">
+    <Setter Property="Background" Value="{DynamicResource ResultGridBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ResultGridLineBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Padding" Value="2" />
+  </Style>
+  <Style Selector="CheckBox.summaryChoice">
+    <Setter Property="MinHeight" Value="26" />
+  </Style>
+  <Style Selector="TextBlock.aggregateSymbol">
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridAccentBrush}" />
+  </Style>
+
+  <Style Selector="Border.summaryStrip">
+    <Setter Property="Background" Value="{DynamicResource ResultGridHeaderBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ResultGridLineBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+  </Style>
+  <Style Selector="Border.summaryCell">
+    <Setter Property="BorderBrush" Value="{DynamicResource ResultGridLineBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,1,0" />
+    <Setter Property="Padding" Value="6,0" />
+  </Style>
+  <Style Selector="TextBlock.summaryCellText">
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridMutedBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.summaryCellText.active">
+    <Setter Property="Foreground" Value="{DynamicResource ResultGridTextBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+</Styles>

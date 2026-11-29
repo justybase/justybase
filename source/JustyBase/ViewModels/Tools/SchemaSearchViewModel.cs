@@ -1,5 +1,4 @@
-using Avalonia.Collections;
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Dock.Model.Core;
 using Dock.Model.Mvvm.Controls;
@@ -17,7 +16,7 @@ namespace JustyBase.ViewModels.Tools;
 public sealed partial class SchemaSearchViewModel : Tool, IDisposable
 {
     /// <summary>
-    /// DataGrid grouping is disabled for scroll performance (same idea as SQL Results:
+    /// Grouping is disabled for scroll performance (same idea as SQL Results:
     /// uniform rows + logical scroll). Items are still sorted by Type then Name.
     /// </summary>
     private static void SortSchemaItemsByTypeAndName(List<SchemaSearchItem> items)
@@ -41,17 +40,43 @@ public sealed partial class SchemaSearchViewModel : Tool, IDisposable
         return bulk;
     }
 
-    /// <summary>ProDataGrid fast-path: bind the collection directly (no DataGridCollectionView grouping).</summary>
+    /// <summary>Publishes a new result set to the bound list.</summary>
     private void PublishGridItems(ObservableCollection<SchemaSearchItem> items)
     {
         SelectedSearchItem = null;
         SchemaSearchItemCollections = items;
-        SchemaSearchItems = null;
-        GridItemsSource = items;
 
         OnPropertyChanged(nameof(SchemaSearchItemCollections));
-        OnPropertyChanged(nameof(SchemaSearchItems));
-        OnPropertyChanged(nameof(GridItemsSource));
+        RebuildGroups();
+    }
+
+    /// <summary>
+    /// Rebuilds the type buckets used by the grouped schema tree. The item list is already
+    /// sorted by type then name, so one pass is enough and the buckets stay cheap.
+    /// </summary>
+    private void RebuildGroups()
+    {
+        SchemaSearchGroups.Clear();
+
+        string? currentType = null;
+        var currentItems = new List<SchemaSearchItem>();
+        foreach (SchemaSearchItem item in SchemaSearchItemCollections)
+        {
+            if (currentType is not null &&
+                !string.Equals(currentType, item.Type, StringComparison.OrdinalIgnoreCase))
+            {
+                SchemaSearchGroups.Add(new SchemaSearchGroup(currentType, currentItems.ToArray()));
+                currentItems.Clear();
+            }
+
+            currentType = item.Type;
+            currentItems.Add(item);
+        }
+
+        if (currentType is not null && currentItems.Count > 0)
+        {
+            SchemaSearchGroups.Add(new SchemaSearchGroup(currentType, currentItems.ToArray()));
+        }
     }
 
     private readonly IMessageForUserTools _messageForUserTools;
@@ -72,7 +97,6 @@ public sealed partial class SchemaSearchViewModel : Tool, IDisposable
 
         SchemaSearchItemCollections = new ObservableCollection<SchemaSearchItem>();
         _allItems = new ObservableCollection<SchemaSearchItem>();
-        GridItemsSource = SchemaSearchItemCollections;
         RefreshDbCmd = new AsyncRelayCommand(RefreshDb);
         GridEnabled = true;
 
@@ -125,9 +149,11 @@ public sealed partial class SchemaSearchViewModel : Tool, IDisposable
     }
 
 
-    public DataGridCollectionView? SchemaSearchItems { get; set; }
-    public object GridItemsSource { get; private set; }
+    public object GridItemsSource => SchemaSearchItemCollections;
     public ObservableCollection<SchemaSearchItem> SchemaSearchItemCollections { get; set; }
+
+    /// <summary>Result rows grouped by object type for the tree view.</summary>
+    public ObservableCollection<SchemaSearchGroup> SchemaSearchGroups { get; } = [];
     public AsyncRelayCommand RefreshDbCmd { get; set; }
 
     [ObservableProperty]
@@ -287,7 +313,10 @@ public sealed partial class SchemaSearchViewModel : Tool, IDisposable
 
     public void TryGoupResults(int groupLimit = GROUP_LIMIT)
     {
-        // Grouping disabled — scroll uses uniform-height ProDataGrid fast path.
+        // Rows are grouped by object type in the tree; the limit only guarded the old
+        // flat-grid grouping experiment and stays for source compatibility.
+        _ = groupLimit;
+        RebuildGroups();
     }
 
     public string SearchText
@@ -340,14 +369,14 @@ public sealed partial class SchemaSearchViewModel : Tool, IDisposable
 
     private CancellationTokenSource? _filterCancellationTokenSource;
     private CancellationTokenSource? _revealCancellationTokenSource;
-    
+
     private async Task ApplyFilter()
     {
         // Cancel previous filter operation
         _filterCancellationTokenSource?.Cancel();
         _filterCancellationTokenSource = new CancellationTokenSource();
         var token = _filterCancellationTokenSource.Token;
-        
+
         GridEnabled = false;
 
         try
@@ -408,7 +437,7 @@ public sealed partial class SchemaSearchViewModel : Tool, IDisposable
                 {
                     if (token.IsCancellationRequested)
                         return null;
-                    
+
                     if (IsFilterOk(item, matches))
                     {
                         if (matches is not null && matches.TryGetValue(SourceMatchKey.Create(item), out var hit))
@@ -428,7 +457,7 @@ public sealed partial class SchemaSearchViewModel : Tool, IDisposable
                 }
                 return result;
             }, token);
-            
+
             // Check if operation was cancelled
             if (filteredItems == null || token.IsCancellationRequested)
                 return;
@@ -436,10 +465,10 @@ public sealed partial class SchemaSearchViewModel : Tool, IDisposable
             SortSchemaItemsByTypeAndName(filteredItems);
             var newCollection = ToDisplayCollection(filteredItems);
             PublishGridItems(newCollection);
-            
+
             // Small delay to allow UI to render
             await Task.Delay(30);
-            
+
             TryGoupResults();
         }
         catch (OperationCanceledException)
@@ -499,38 +528,43 @@ public sealed partial class SchemaSearchViewModel : Tool, IDisposable
 
     private bool IsFilterOk(SchemaSearchItem item, IReadOnlyDictionary<SourceMatchKey, SourceTextHit>? sourceMatches)
     {
-        if (SearchText is null && item.Type != "Column")
-        {
-            return true;
-        }
-        if (SearchText is null || SearchText.Length <= 2 && item.Type == "Column")
+        // The type/name/schema boxes are filters in their own right: without this check
+        // they only took effect while a free-text search was active, which made the list
+        // look far too loose.
+        if (!ColumnFilters(item))
         {
             return false;
         }
 
-        if (!string.IsNullOrEmpty(SearchText))
+        if (string.IsNullOrEmpty(SearchText))
         {
-            if (WholeWord || RegexMode)
-            {
-                if (RxWholeWorld is not null)
-                {
-                    return
-                        ColumnFilters(item) && (
-                        item.Name is not null && RxWholeWorld.IsMatch(item.Name) ||
-                        item.Desc is not null && RxWholeWorld.IsMatch(item.Desc) ||
-                        SourceSearchMatches(item, sourceMatches));
-                }
-            }
-            else
+            return item.Type != "Column";
+        }
+
+        if (SearchText.Length <= 2 && item.Type == "Column")
+        {
+            return false;
+        }
+
+        if (WholeWord || RegexMode)
+        {
+            if (RxWholeWorld is not null)
             {
                 return
-                    ColumnFilters(item) && (
-                    item.Name is not null && item.Name.Contains(SearchText, _currentStringComparation) ||
-                    item.Desc is not null && item.Desc.Contains(SearchText, _currentStringComparation) ||
-                    SourceSearchMatches(item, sourceMatches));
+                    item.Name is not null && RxWholeWorld.IsMatch(item.Name) ||
+                    item.Desc is not null && RxWholeWorld.IsMatch(item.Desc) ||
+                    SourceSearchMatches(item, sourceMatches);
             }
         }
-        return true;
+        else
+        {
+            return
+                item.Name is not null && item.Name.Contains(SearchText, _currentStringComparation) ||
+                item.Desc is not null && item.Desc.Contains(SearchText, _currentStringComparation) ||
+                SourceSearchMatches(item, sourceMatches);
+        }
+
+        return false;
     }
 
     private bool SourceSearchMatches(

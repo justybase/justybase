@@ -1,19 +1,13 @@
-namespace JustyBase.Views.Tools;
+﻿namespace JustyBase.Views.Tools;
 
 /// <summary>
 /// Message bubble that exposes the role as a style class so its palette can
 /// come from the active light/dark resource dictionary.
 /// </summary>
-public sealed class AiChatMessageBubble : Border
+public sealed partial class AiChatMessageBubble : Border
 {
-    public static readonly StyledProperty<string?> RoleProperty =
-        AvaloniaProperty.Register<AiChatMessageBubble, string?>(nameof(Role));
-
-    public string? Role
-    {
-        get => GetValue(RoleProperty);
-        set => SetValue(RoleProperty, value);
-    }
+    [GeneratedStyledProperty]
+    public partial string? Role { get; set; }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {

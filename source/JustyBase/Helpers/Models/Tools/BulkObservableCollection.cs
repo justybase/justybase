@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
@@ -6,9 +6,8 @@ using System.ComponentModel;
 namespace JustyBase.Models;
 
 /// <summary>
-/// Range-capable ObservableCollection aligned with ProDataGrid guidance:
-/// https://github.com/wieslawsoltes/ProDataGrid/blob/master/docfx/articles/observable-range-collection.md
-/// Append uses a single Add notification (not Reset). ResetWith is only for full replacement.
+/// Range-capable ObservableCollection: append raises one notification per item
+/// instead of a Reset. ResetWith is only for full replacement.
 /// </summary>
 public sealed class BulkObservableCollection<T> : ObservableCollection<T>
 {
@@ -140,3 +139,4 @@ public sealed class BulkObservableCollection<T> : ObservableCollection<T>
         return items.ToList();
     }
 }
+

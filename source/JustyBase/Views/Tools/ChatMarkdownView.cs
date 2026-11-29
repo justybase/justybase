@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Text;
 using JustyBase.Ai.Chat;
 using LiveMarkdown.Avalonia;
@@ -9,13 +9,18 @@ namespace JustyBase.Views.Tools;
 /// Hosts LiveMarkdown for one chat message and bridges model updates to the
 /// renderer's append-only streaming API.
 /// </summary>
-public sealed class ChatMarkdownView : UserControl
+public sealed partial class ChatMarkdownView : UserControl
 {
-    public static readonly StyledProperty<string> MarkdownTextProperty =
-        AvaloniaProperty.Register<ChatMarkdownView, string>(nameof(MarkdownText), string.Empty);
+    // The old hand-written setter normalized null to an empty string; a coercion
+    // callback keeps that behaviour for bindings while using the generated accessors.
+    [GeneratedStyledProperty(DefaultValue = "", CoerceMethodName = nameof(CoerceMarkdownText))]
+    public partial string MarkdownText { get; set; }
 
-    public static readonly StyledProperty<bool> IsStreamingProperty =
-        AvaloniaProperty.Register<ChatMarkdownView, bool>(nameof(IsStreaming));
+    [GeneratedStyledProperty]
+    public partial bool IsStreaming { get; set; }
+
+    private static string CoerceMarkdownText(AvaloniaObject sender, string value)
+        => value ?? string.Empty;
 
     private const int UpdateIntervalMilliseconds = 60;
 
@@ -33,18 +38,6 @@ public sealed class ChatMarkdownView : UserControl
         _renderer = new MarkdownRenderer();
         _renderer.LinkClick += OnLinkClick;
         Content = _renderer;
-    }
-
-    public string MarkdownText
-    {
-        get => GetValue(MarkdownTextProperty);
-        set => SetValue(MarkdownTextProperty, value ?? string.Empty);
-    }
-
-    public bool IsStreaming
-    {
-        get => GetValue(IsStreamingProperty);
-        set => SetValue(IsStreamingProperty, value);
     }
 
     internal string RenderedMarkdown => _streamBuffer.RenderedText;

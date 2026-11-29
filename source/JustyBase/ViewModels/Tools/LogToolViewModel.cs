@@ -1,5 +1,4 @@
-﻿using Avalonia.Collections;
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Dock.Model.Core;
 using Dock.Model.Mvvm.Controls;
@@ -13,7 +12,8 @@ namespace JustyBase.ViewModels.Tools;
 
 public sealed partial class LogToolViewModel : Tool
 {
-    public DataGridCollectionView LogCollectionView { get; set; }
+    /// <summary>Messages currently visible in the log list (newest first, filtered by source).</summary>
+    public ObservableCollection<LogMessage> LogCollectionView { get; } = [];
 
     private readonly ObservableCollection<LogMessage> _logItems = [];
 
@@ -27,33 +27,39 @@ public sealed partial class LogToolViewModel : Tool
         this.Factory = factory;
         _clipboardService = clipboardService;
         _messageForUserTools = messageForUserTools;
-        LogCollectionView = new DataGridCollectionView(_logItems)
-        {
-            Filter = FilterRecords
-        };
-        LogCollectionView.SortDescriptions.Add(DataGridSortDescription.FromAccessor(
-            new Avalonia.Controls.DataGridColumnValueAccessor<LogMessage, DateTime>(message => message.Timestamp),
-            System.ComponentModel.ListSortDirection.Descending));
     }
-    private bool FilterRecords(object o)
+
+    private bool FilterRecords(LogMessage? item)
     {
-        var item = o as LogMessage;
         if (string.IsNullOrEmpty(CurrentId))
         {
             return true;
         }
-        if (item is not null && item.Source == CurrentId)
-        {
-            return true;
-        }
-        return false;
+        return item is not null && item.Source == CurrentId;
     }
+
+    private void RebuildLogView()
+    {
+        LogCollectionView.Clear();
+        foreach (LogMessage message in _logItems.OrderByDescending(static item => item.Timestamp))
+        {
+            if (FilterRecords(message))
+            {
+                LogCollectionView.Add(message);
+            }
+        }
+    }
+
     public string CurrentId { get; set; } = "";
 
 
     private void AddNewLog(LogMessage message)
     {
         _logItems.Add(message);
+        if (FilterRecords(message))
+        {
+            LogCollectionView.Insert(0, message);
+        }
     }
 
     public void AddLog(string message, LogMessageType MessageType, string title, DateTime dateTime, string source)
@@ -87,7 +93,7 @@ public sealed partial class LogToolViewModel : Tool
         _messageForUserTools.DispatcherActionInstance(() =>
         {
             CurrentId = id;
-            LogCollectionView.Refresh();//triger filtering
+            RebuildLogView();
         });
     }
 
@@ -95,8 +101,8 @@ public sealed partial class LogToolViewModel : Tool
     [RelayCommand]
     private void ClearLog()
     {
-        (LogCollectionView.SourceCollection as ObservableCollection<LogMessage>)?.Clear();
-        LogCollectionView.Refresh();
+        _logItems.Clear();
+        LogCollectionView.Clear();
     }
     [RelayCommand]
     private async Task Copy()
@@ -119,8 +125,3 @@ public sealed partial class LogToolViewModel : Tool
         }
     }
 }
-
-
-
-
-

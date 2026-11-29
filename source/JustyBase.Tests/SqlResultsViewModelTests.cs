@@ -1,10 +1,10 @@
-using Dock.Model.Core;
+﻿using Dock.Model.Core;
 using JustyBase.Common;
 using JustyBase.Common.Contracts;
 using JustyBase.Models;
 using JustyBase.PluginCommon.Contracts;
 using JustyBase.Services;
-using JustyBase.Services.DataGrid;
+using JustyBase.Services.ResultGrid;
 using JustyBase.ViewModels.Tools;
 using Moq;
 
@@ -25,11 +25,9 @@ public sealed class SqlResultsViewModelTests
         Assert.Empty(vm.GroupedColumns);
         Assert.Empty(vm.RowDetailCollection);
         Assert.NotNull(vm.CurrentResultsTable);
-        Assert.NotNull(vm.GridCollectionView);
         Assert.Equal(500, vm.SpillPageSize);
         Assert.False(vm.IsSpillMode);
         Assert.True(vm.IsResultVisible);
-        Assert.True(vm.ContainsGeneralSearch);
     }
 
     [Fact]
@@ -109,7 +107,6 @@ public sealed class SqlResultsViewModelTests
         Assert.False(vm.IsFindVisible);
         Assert.Equal("", vm.FindText);
         Assert.Equal("", vm.FindResultSummary);
-        Assert.Empty(vm.FindModel.Results);
     }
 
     [Fact]
@@ -126,10 +123,14 @@ public sealed class SqlResultsViewModelTests
     [Fact]
     public void RefreshFind_WhenHidden_DoesNotSearch()
     {
+        var bridge = new Mock<ISqlResultsViewBridge>();
         using var vm = CreateViewModel();
+        vm.ViewBridge = bridge.Object;
+
         vm.RefreshFind();
 
-        Assert.Empty(vm.FindModel.Results);
+        bridge.Verify(x => x.RefreshFind(It.IsAny<string>()), Times.Never);
+        Assert.Equal("", vm.FindResultSummary);
     }
 
     private static SqlResultsViewModel CreateViewModel()
@@ -145,6 +146,6 @@ public sealed class SqlResultsViewModelTests
             ISimpleLogger.EmptyLogger,
             Mock.Of<IResultGridActionRoutingService>(),
             Mock.Of<IActiveDocumentManager>(),
-            new DataGridClipboardService());
+            new ResultGridClipboardService());
     }
 }

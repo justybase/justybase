@@ -1,4 +1,4 @@
-using JustyBase.Common.Models;
+﻿using JustyBase.Common.Models;
 using JustyBase.ViewModels.Documents;
 using System.Text;
 
@@ -9,7 +9,7 @@ public partial class HistoryView : UserControl
     public HistoryView()
     {
         InitializeComponent();
-        hisotryGrid.KeyDown += HisotryGrid_KeyDown;
+        historyList.KeyDown += HisotryGrid_KeyDown;
         textEditor.SyntaxHighlighting = AvaloniaEdit.Highlighting.HighlightingManager.Instance.GetDefinition("SQL");
     }
     private HistoryViewModel? ViewModel => this.DataContext as HistoryViewModel;
@@ -30,7 +30,7 @@ public partial class HistoryView : UserControl
     {
         if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.C)
         {
-            var SelectedItems = hisotryGrid.SelectedItems;
+            var SelectedItems = historyList.SelectedItems ?? Array.Empty<object>();
             StringBuilder sb = new();
             sb.Append("★\tDate\tStatus\tDuration\tConnection\tDatabase\tSQL");
             if (SelectedItems.Count > 0)
@@ -64,3 +64,4 @@ public partial class HistoryView : UserControl
         }
     }
 }
+

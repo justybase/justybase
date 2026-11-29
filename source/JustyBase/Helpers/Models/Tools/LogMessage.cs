@@ -1,5 +1,4 @@
-using Avalonia.Collections;
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using JustyBase.Common.Contracts;
 using JustyBase.Common.Models;
 using System.Collections.ObjectModel;
@@ -20,11 +19,9 @@ public partial class LogMessage : ObservableObject
     public partial string Message { get; set; } = string.Empty;
     public ObservableCollection<StringPair> InnerMessages { get; set; } = [];
 
-    public DataGridCollectionView InnerMessagesCollectionView { get; set; }
     private readonly IMessageForUserTools _messageForUserTools;
     public LogMessage(IMessageForUserTools messageForUserTools)
     {
-        InnerMessagesCollectionView = new DataGridCollectionView(InnerMessages);
         _messageForUserTools = messageForUserTools;
     }
 

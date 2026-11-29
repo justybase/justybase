@@ -1,5 +1,6 @@
-﻿using JustyBase.Models;
-using JustyBase.Services.DataGrid;
+﻿using JustyBase.Controls.ResultGrid;
+using JustyBase.Models;
+using JustyBase.Services.ResultGrid;
 
 namespace JustyBase.Tests;
 
@@ -109,15 +110,20 @@ public sealed class ResultGridVirtualGroupingTests
         var header = new VirtualGroupHeaderRow(
             "PAID", "PAID", 20_000, 0, 1, "s:PAID", false, ColumnName: "STATUS");
 
-        string label = (string)ResultGridColumnFactory.GetCellValue(header, 1)!;
+        string label = header.Label;
         Assert.Contains("STATUS = PAID", label, StringComparison.Ordinal);
-        Assert.Contains("20", label, StringComparison.Ordinal);
-        Assert.StartsWith("▸", label, StringComparison.Ordinal);
-        Assert.Equal(string.Empty, ResultGridColumnFactory.GetCellValue(header, 0));
-        Assert.Equal(string.Empty, ResultGridColumnFactory.GetCellValue(header, 2));
+        Assert.Contains("20,000", label, StringComparison.Ordinal);
 
-        var expanded = header with { IsExpanded = true };
-        Assert.StartsWith("▾", (string)ResultGridColumnFactory.GetCellValue(expanded, 1)!, StringComparison.Ordinal);
+        var rendered = ResultGridRow.Header(header, 0);
+        Assert.Equal(label, rendered.GroupLabel);
+        Assert.True(rendered.IsGroup);
+        Assert.Equal("▸", rendered.Glyph);
+        Assert.Empty(rendered.AggregateText(0));
+        Assert.Empty(rendered.AggregateText(2));
+
+        var expanded = ResultGridRow.Header(header with { IsExpanded = true }, 0);
+        Assert.Equal(label, expanded.GroupLabel);
+        Assert.Equal("▾", expanded.Glyph);
     }
 
     [Fact]
@@ -126,9 +132,7 @@ public sealed class ResultGridVirtualGroupingTests
         var header = new VirtualGroupHeaderRow(
             "PAID", "PAID", 25_000, 0, 0, "s:PAID", false, ColumnName: "STATUS");
 
-        string label = (string)ResultGridColumnFactory.GetCellValue(header, 0)!;
-
-        Assert.Equal($"▸ STATUS = PAID ({25_000.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)})", label);
+        Assert.Equal("STATUS = PAID (25,000)", header.Label);
     }
 
     [Fact]
@@ -156,11 +160,11 @@ public sealed class ResultGridVirtualGroupingTests
         Assert.NotNull(header.Aggregates);
         Assert.True(header.Aggregates!.TryGetValue(1, out string? sum));
         Assert.StartsWith("Σ", sum, StringComparison.Ordinal);
-        string amountCell = (string)ResultGridColumnFactory.GetCellValue(header, 1)!;
-        Assert.Equal(sum, amountCell);
+
+        var rendered = ResultGridRow.Header(header, 0);
+        Assert.Equal(sum, rendered.AggregateText(1));
         // The grouping column keeps the label; an aggregated column shows the aggregate.
-        string label = (string)ResultGridColumnFactory.GetCellValue(header, 0)!;
-        Assert.Contains("STATUS = PAID", label, StringComparison.Ordinal);
+        Assert.Contains("STATUS = PAID", rendered.GroupLabel, StringComparison.Ordinal);
     }
 
     [Fact]

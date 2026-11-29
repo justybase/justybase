@@ -1,4 +1,4 @@
-<UserControl x:Class="JustyBase.Views.Tools.SchemaSearchView"
+﻿<UserControl x:Class="JustyBase.Views.Tools.SchemaSearchView"
              xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -88,95 +88,82 @@ Data="M24 16.4999C19.8579 16.4999 16.5 19.8578 16.5 23.9999C16.5 28.1421 19.8579
 
 		<!-- Uniform-height rows + logical scroll. Details use their own layout row so
 		     they reduce the grid area instead of being drawn over a selected row. -->
-		<DataGrid  Name="SchemaSearchDataGrid" Grid.Row="3"
-			Theme="{StaticResource DataGridFlatTheme}"
-			VisualLayoutMode="Flat"
-			ItemsSource="{Binding GridItemsSource}"
-			SelectedItem="{Binding SelectedSearchItem, Mode=TwoWay}"
-			AutoGenerateColumns="False"
-		    IsReadOnly="True"
-			IsEnabled="{Binding GridEnabled}"
-		    CanUserResizeColumns="True"
-			AutomationProperties.Name="SchemaSearchGrid"
-			AutomationProperties.AutomationId="SchemaSearchGrid"
-		    CanUserSortColumns="False"
-			UseLogicalScrollable="True"
-		    RowHeight="22"
-			GridLinesVisibility="Horizontal"
-			HeadersVisibility="Column">
-			<DataGrid.RowHeightEstimator>
-				<CachingRowHeightEstimator />
-			</DataGrid.RowHeightEstimator>
-			<DataGrid.Columns>
-				<DataGridTemplateColumn Width="36" CanUserResize="False"
-										x:DataType="model:SchemaSearchItem">
-					<DataGridTemplateColumn.HeaderTemplate>
-						<DataTemplate>
-							<StackPanel>
-								<TextBlock Text=" " TextWrapping="Wrap"/>
-								<TextBox PlaceholderText="type.."  Height="20" MinHeight="20" MinWidth="32"
-										 IsVisible="{Binding #showFilter.IsChecked}"
-										 MaxWidth="80"
-										 HorizontalAlignment="Left"
-										 Padding="1 0 0 0" Margin="0"
-										 AutomationProperties.Name="SchemaSearchFilterType"
-										 AutomationProperties.AutomationId="SchemaSearchFilterType"
-										 Text= "{Binding $parent[UserControl].((vm:SchemaSearchViewModel)DataContext).TypeFilterString}"
-										 />
+		<Grid Grid.Row="3" RowDefinitions="Auto,Auto,*" IsEnabled="{Binding GridEnabled}">
+			<Grid ColumnDefinitions="36,*,120" Margin="0 2 12 0">
+				<TextBlock Text="Type" FontWeight="SemiBold" FontSize="11" Margin="4 0"
+						   VerticalAlignment="Center"/>
+				<TextBlock Grid.Column="1" Text="Name" FontWeight="SemiBold" FontSize="11" Margin="4 0"
+						   VerticalAlignment="Center"/>
+				<TextBlock Grid.Column="2" Text="Schema" FontWeight="SemiBold" FontSize="11" Margin="4 0"
+						   VerticalAlignment="Center"/>
+			</Grid>
+			<Grid Grid.Row="1" ColumnDefinitions="36,*,120" Margin="0 0 12 2"
+				  IsVisible="{Binding #showFilter.IsChecked}">
+				<TextBox PlaceholderText="type.." Height="20" MinHeight="20" MinWidth="32"
+						 HorizontalAlignment="Stretch" Padding="1 0 0 0" Margin="0 2"
+						 AutomationProperties.Name="SchemaSearchFilterType"
+						 AutomationProperties.AutomationId="SchemaSearchFilterType"
+						 Text="{Binding TypeFilterString}" />
+				<TextBox Grid.Column="1" PlaceholderText="search.." Height="20" MinHeight="20" MinWidth="70"
+						 HorizontalAlignment="Stretch" Padding="1 0 0 0" Margin="0 2"
+						 AutomationProperties.Name="SchemaSearchFilterName"
+						 AutomationProperties.AutomationId="SchemaSearchFilterName"
+						 Text="{Binding NameFilterString}" />
+				<TextBox Grid.Column="2" PlaceholderText="search.." Height="20" MinHeight="20" MinWidth="70"
+						 HorizontalAlignment="Stretch" Padding="1 0 0 0" Margin="0 2"
+						 AutomationProperties.Name="SchemaSearchFilterSchema"
+						 AutomationProperties.AutomationId="SchemaSearchFilterSchema"
+						 Text="{Binding SchemaFilterString}" />
+			</Grid>
+			<TreeView Name="SchemaSearchTree" Grid.Row="2"
+					  ItemsSource="{Binding SchemaSearchGroups}"
+					  AutoScrollToSelectedItem="False"
+					  FontSize="12"
+					  AutomationProperties.Name="SchemaSearchGrid"
+					  AutomationProperties.AutomationId="SchemaSearchGrid">
+				<TreeView.Styles>
+					<Style Selector="TreeViewItem">
+						<Setter Property="MinHeight" Value="22"/>
+						<Setter Property="Padding" Value="4,0"/>
+						<Setter Property="IsExpanded" Value="True"/>
+					</Style>
+				</TreeView.Styles>
+				<TreeView.DataTemplates>
+					<TreeDataTemplate DataType="model:SchemaSearchGroup"
+									  ItemsSource="{Binding Items}"
+									  x:DataType="model:SchemaSearchGroup">
+						<Border Padding="2,1">
+							<StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+								<Image Width="16" Height="16"
+									   VerticalAlignment="Center"
+									   HorizontalAlignment="Center"
+									   Stretch="Uniform"
+									   Source="{Binding Type, Converter={StaticResource databaseIconConverter}}"
+									   ToolTip.Tip="{Binding Type}" />
+								<TextBlock Text="{Binding Header}"
+										   FontSize="11"
+										   FontWeight="SemiBold"
+										   VerticalAlignment="Center" />
 							</StackPanel>
-						</DataTemplate>
-					</DataGridTemplateColumn.HeaderTemplate>
-					<DataGridTemplateColumn.CellTemplate>
-						<DataTemplate x:DataType="model:SchemaSearchItem">
+						</Border>
+					</TreeDataTemplate>
+					<TreeDataTemplate DataType="model:SchemaSearchItem" x:DataType="model:SchemaSearchItem">
+						<Grid ColumnDefinitions="36,*,120" MinHeight="22">
 							<Image Width="16" Height="16"
 								   VerticalAlignment="Center"
 								   HorizontalAlignment="Center"
 								   Stretch="Uniform"
 								   Source="{Binding Type, Converter={StaticResource databaseIconConverter}}"
 								   ToolTip.Tip="{Binding Type}" />
-						</DataTemplate>
-					</DataGridTemplateColumn.CellTemplate>
-				</DataGridTemplateColumn>
-				<DataGridTextColumn Header="Name" Width="*" MinWidth="160" Binding="{Binding Name}"
-									x:DataType="model:SchemaSearchItem">
-					<DataGridTextColumn.HeaderTemplate>
-						<DataTemplate>
-							<StackPanel>
-								<TextBlock Text="Name" TextWrapping="Wrap"/>
-								<TextBox PlaceholderText="search.."  Height="20" MinHeight="20" MinWidth="70"
-										 IsVisible="{Binding #showFilter.IsChecked}"
-										 MaxWidth="120"
-										 HorizontalAlignment="Left"
-										 Padding="1 0 0 0" Margin="0"
-										 AutomationProperties.Name="SchemaSearchFilterName"
-										 AutomationProperties.AutomationId="SchemaSearchFilterName"
-										 Text= "{Binding $parent[UserControl].((vm:SchemaSearchViewModel)DataContext).NameFilterString}"
-										 />
-							</StackPanel>
-						</DataTemplate>
-					</DataGridTextColumn.HeaderTemplate>
-				</DataGridTextColumn>
-				<DataGridTextColumn Header="Schema" Width="120" MinWidth="80" Binding="{Binding Schema}"
-									x:DataType="model:SchemaSearchItem">
-					<DataGridTextColumn.HeaderTemplate>
-						<DataTemplate>
-							<StackPanel>
-								<TextBlock Text="Schema" TextWrapping="Wrap"/>
-								<TextBox PlaceholderText="search.."  Height="20" MinHeight="20" MinWidth="70"
-										 IsVisible="{Binding #showFilter.IsChecked}"
-										 MaxWidth="120"
-										 HorizontalAlignment="Left"
-										 Padding="1 0 0 0" Margin="0"
-										 AutomationProperties.Name="SchemaSearchFilterSchema"
-										 AutomationProperties.AutomationId="SchemaSearchFilterSchema"
-										 Text= "{Binding $parent[UserControl].((vm:SchemaSearchViewModel)DataContext).SchemaFilterString}"
-										 />
-							</StackPanel>
-						</DataTemplate>
-					</DataGridTextColumn.HeaderTemplate>
-				</DataGridTextColumn>
-			</DataGrid.Columns>
-		</DataGrid>
+							<TextBlock Grid.Column="1" Text="{Binding Name}" Margin="4 0"
+									   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+							<TextBlock Grid.Column="2" Text="{Binding Schema}" Margin="4 0"
+									   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+						</Grid>
+					</TreeDataTemplate>
+				</TreeView.DataTemplates>
+			</TreeView>
+		</Grid>
 
 		<!-- Details are outside the grid and span the full narrow tool width. -->
 		<Border Grid.Row="4"

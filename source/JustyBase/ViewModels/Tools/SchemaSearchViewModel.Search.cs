@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using JustyBase.Common.Contracts;
 using JustyBase.Common.Models;
 using JustyBase.PluginCommon.Contracts;
@@ -98,25 +98,37 @@ public sealed partial class SchemaSearchViewModel
     [NotifyPropertyChangedFor(nameof(SearchText))]
     public partial string TypeFilterString { get; set; }
 
+    partial void OnTypeFilterStringChanged(string value) => AfterOptionsChange();
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SearchText))]
     public partial string NameFilterString { get; set; }
+
+    partial void OnNameFilterStringChanged(string value) => AfterOptionsChange();
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SearchText))]
     public partial string DbFilterString { get; set; }
 
+    partial void OnDbFilterStringChanged(string value) => AfterOptionsChange();
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SearchText))]
     public partial string DescFilterString { get; set; }
+
+    partial void OnDescFilterStringChanged(string value) => AfterOptionsChange();
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SearchText))]
     public partial string SchemaFilterString { get; set; }
 
+    partial void OnSchemaFilterStringChanged(string value) => AfterOptionsChange();
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SearchText))]
     public partial string OwnerFilterString { get; set; }
+
+    partial void OnOwnerFilterStringChanged(string value) => AfterOptionsChange();
 
     private async Task SearchLoop(IEnumerable<string> databases)
     {

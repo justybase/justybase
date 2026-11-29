@@ -1,7 +1,7 @@
 namespace JustyBase.Models;
 
 /// <summary>
-/// Types of summary aggregations available for DataGrid columns.
+/// Types of summary aggregations available for result-grid columns.
 /// </summary>
 public enum ColumnSummaryType
 {

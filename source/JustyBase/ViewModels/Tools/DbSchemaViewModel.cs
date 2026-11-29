@@ -1,5 +1,4 @@
-using Avalonia.Controls.DataGridHierarchical;
-using Avalonia.Data;
+﻿using Avalonia.Data;
 using Avalonia.Data.Core;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -21,11 +20,9 @@ using Microsoft.Extensions.DependencyInjection;
 using System.Collections.ObjectModel;
 
 namespace JustyBase.ViewModels.Tools;
+
 public sealed partial class DbSchemaViewModel : Tool, IDisposable
 {
-    public HierarchicalModel<DbSchemaModel> SchemaModel { get; }
-    public ObservableCollection<DataGridColumnDefinition> ColumnDefinitions { get; }
-
     [ObservableProperty]
     public partial DbSchemaModel? SelectedSchemaItem { get; set; }
 
@@ -103,7 +100,7 @@ public sealed partial class DbSchemaViewModel : Tool, IDisposable
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            SchemaModel?.Refresh();
+            // The TreeView observes Children directly.
 
             if (current is not null)
             {
@@ -239,39 +236,10 @@ public sealed partial class DbSchemaViewModel : Tool, IDisposable
         GenerateContextMenu();
 
         IntitSchema();
-
-        var options = new HierarchicalOptions<DbSchemaModel>
-        {
-            ChildrenSelector = item => item.Children,
-            IsExpandedSelector = item => item.IsExpanded,
-            IsExpandedSetter = (item, value) => item.IsExpanded = value,
-            IsLeafSelector = item => !item.IsExpandedable
-        };
-
-        SchemaModel = new HierarchicalModel<DbSchemaModel>(options);
-        SchemaModel.SetRoots(_connectionCollection);
-
-        var nameColumn = new DataGridHierarchicalColumnDefinition
-        {
-            Header = "Name",
-            Binding = CreateNodeBinding<DbSchemaModel>("Item", item => item),
-            CellTemplateKey = "DbSchemaNameTemplate",
-            Width = new DataGridLength(1, DataGridLengthUnitType.Star)
-        };
-
-        var infoColumn = new DataGridTextColumnDefinition
-        {
-            Header = "Info",
-            Binding = CreateNodeBinding<string>("Info", item => item.Info),
-            Width = new DataGridLength(150, DataGridLengthUnitType.Pixel)
-        };
-
-        ColumnDefinitions = new ObservableCollection<DataGridColumnDefinition>
-        {
-            nameColumn,
-            infoColumn
-        };
     }
+
+    /// <summary>Connection roots for the schema tree.</summary>
+    public ObservableCollection<DbSchemaModel> SchemaRoots => _connectionCollection;
 
     private async Task ContextMenuActionAsync(string optionName)
     {
@@ -618,9 +586,8 @@ public sealed partial class DbSchemaViewModel : Tool, IDisposable
     }
 
     /// <summary>
-    /// ProDataGrid's hierarchical model does not pick up children that arrive
-    /// asynchronously, so a load has to be followed by an explicit refresh.
-    /// Handlers are attached lazily to already-loaded children only.
+    /// Children load asynchronously; the tree observes the collection, so loaded
+    /// nodes only need their child handlers attached once.
     /// </summary>
     private void AttachChildrenLoadedHandler(DbSchemaModel node)
     {
@@ -638,7 +605,7 @@ public sealed partial class DbSchemaViewModel : Tool, IDisposable
             }
         }
 
-        SchemaModel?.Refresh();
+        // The TreeView observes Children directly.
     }
 
     //reset after added/deleted new
@@ -668,7 +635,7 @@ public sealed partial class DbSchemaViewModel : Tool, IDisposable
             }
         }
         OnPropertyChanged(nameof(_connectionCollection));
-        OnPropertyChanged(nameof(SchemaModel));
+        OnPropertyChanged(nameof(SchemaRoots));
     }
 
     private static StackPanel DbItemTemplate(DbSchemaModel node, INameScope ns)
@@ -712,57 +679,6 @@ public sealed partial class DbSchemaViewModel : Tool, IDisposable
 
         return target;
     }
-    private static DataGridBindingDefinition CreateNodeBinding<TValue>(string name, Func<DbSchemaModel, TValue> getter)
-    {
-        return CreateBinding<HierarchicalNode, TValue>(
-            name,
-            node => getter((DbSchemaModel)node.Item));
-    }
-
-    private static DataGridBindingDefinition CreateBinding<TItem, TValue>(
-        string name,
-        Func<TItem, TValue> getter,
-        Action<TItem, TValue>? setter = null)
-    {
-        var propertyInfo = new ClrPropertyInfo(
-            name,
-            target => TryGetValue(target, getter),
-            setter == null
-                ? null
-                : (target, value) => TrySetValue(target, value, setter),
-            typeof(TValue));
-
-        return DataGridBindingDefinition.Create<TItem, TValue>(propertyInfo, getter, setter);
-    }
-
-    private static TValue TryGetValue<TItem, TValue>(object target, Func<TItem, TValue> getter)
-    {
-        if (target is not TItem item)
-        {
-            return default!;
-        }
-        return getter(item);
-    }
-
-    private static void TrySetValue<TItem, TValue>(object target, object? value, Action<TItem, TValue> setter)
-    {
-        if (target is not TItem item)
-        {
-            return;
-        }
-        if (value is null)
-        {
-            setter(item, default!);
-            return;
-        }
-        if (value is TValue typedValue)
-        {
-            setter(item, typedValue);
-            return;
-        }
-        setter(item, (TValue)value);
-    }
-
     public void Dispose()
     {
         _revealGate.Dispose();
@@ -772,3 +688,5 @@ public sealed partial class DbSchemaViewModel : Tool, IDisposable
 
 
 }
+
+

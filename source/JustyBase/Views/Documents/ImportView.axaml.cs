@@ -1,8 +1,8 @@
-using Avalonia.Data;
-using JustyBase.Helpers;
-using JustyBase.ViewModels.Documents;
+﻿using JustyBase.ViewModels.Documents;
+using TreeDataGridCore;
 
 namespace JustyBase.Views.Documents;
+
 public partial class ImportView : UserControl
 {
     public ImportView()
@@ -20,26 +20,23 @@ public partial class ImportView : UserControl
 
     private void ActionFromViewBase(string[] headers)
     {
-        if (this.DataContext is ImportViewModel vm)
+        if (this.DataContext is not ImportViewModel vm)
         {
-            previewDataGrid.Columns.Clear();
-            previewDataGrid.ItemsSource = vm.PreviewRows;
-            for (var i = 0; i < headers.Length; ++i)
-            {
-                int index = i;
-                var bb = CompiledBindingFactory.OneWayIndexer<string[]>(
-                    index,
-                    row => row == null || index < 0 || index >= row.Length ? null : row[index]);
-                DataGridBoundColumn col = new DataGridTextColumn()
-                {
-                    Header = headers[index],
-                    MaxWidth = 200,
-                    Binding = bb,
-                    Width = DataGridLength.Auto,
-                    IsReadOnly = true,
-                };
-                previewDataGrid.Columns.Add(col);
-            }
+            return;
         }
+
+        var source = new TreeDataGridCore.FlatTreeDataGridSource<string[]>(vm.PreviewRows);
+        for (int index = 0; index < headers.Length; index++)
+        {
+            int columnIndex = index;
+            var column = TreeDataGridCore.Models.ValueColumn<string[], string>.FromDelegate(
+                headers[index],
+                row => row is null || columnIndex >= row.Length ? string.Empty : row[columnIndex] ?? string.Empty,
+                $"import{columnIndex}",
+                width: new TreeDataGridCore.GridLength(160));
+            source.Columns.Add(column);
+        }
+
+        previewGrid.Model = source;
     }
 }

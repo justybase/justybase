@@ -25,6 +25,7 @@ public sealed partial class DbSchemaModel : ObservableObject, IDatabaseSchemaIte
     public string CurrentSchema { get; set; } = string.Empty;
     public string Owner { get; set; } = string.Empty;
     public string Comment { get; set; } = string.Empty;
+    public bool HasComment => !string.IsNullOrWhiteSpace(Comment);
     public string ParentObjectName { get; set; } = string.Empty;
     public string ToolTipText => $"Comment: {Comment ?? "no desc"}";
     public ObservableCollection<DbSchemaModel> LoadChildren(ObservableCollection<DbSchemaModel>? newNodeCollection = null)
@@ -211,10 +212,10 @@ public sealed partial class DbSchemaModel : ObservableObject, IDatabaseSchemaIte
                 LoadColumnChildren(newNodeCollection, Parent?.Name, TypeInDatabaseEnum.columnInThisTable, includeDesc: true);
                 break;
             case TypeInDatabaseEnum.View:
-                LoadColumnChildren(newNodeCollection, Name, TypeInDatabaseEnum.columnInThisView);
+                LoadColumnChildren(newNodeCollection, Name, TypeInDatabaseEnum.columnInThisView, includeDesc: true);
                 break;
             case TypeInDatabaseEnum.ExternalTable:
-                LoadColumnChildren(newNodeCollection, Name, TypeInDatabaseEnum.columnInThisExternal);
+                LoadColumnChildren(newNodeCollection, Name, TypeInDatabaseEnum.columnInThisExternal, includeDesc: true);
                 break;
             case TypeInDatabaseEnum.columnInThisTable:
             case TypeInDatabaseEnum.columnInThisView:

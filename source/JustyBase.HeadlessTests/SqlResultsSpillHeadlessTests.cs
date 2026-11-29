@@ -6,7 +6,7 @@ using JustyBase.Common.Contracts;
 using JustyBase.PluginCommon.Contracts;
 using JustyBase.PluginDatabaseBase.Database;
 using JustyBase.Services;
-using JustyBase.Services.DataGrid;
+using JustyBase.Services.ResultGrid;
 using JustyBase.Services.Results;
 using JustyBase.ViewModels.Tools;
 using Microsoft.Data.Sqlite;
@@ -47,7 +47,7 @@ public sealed class SqlResultsSpillHeadlessTests : HeadlessSessionTestBase
             ISimpleLogger.EmptyLogger,
             Mock.Of<IResultGridActionRoutingService>(),
             Mock.Of<IActiveDocumentManager>(),
-            new DataGridClipboardService(),
+            new ResultGridClipboardService(),
             storeService);
 
         using var table = new DataTable();

@@ -1,4 +1,4 @@
-using JustyBase.Common.Models;
+﻿using JustyBase.Common.Models;
 using JustyBase.ViewModels.Tools;
 
 namespace JustyBase.Views.Tools;
@@ -10,9 +10,8 @@ public partial class SchemaSearchView : UserControl, ISchemaSearchViewBridge
     public SchemaSearchView()
     {
         InitializeComponent();
-        SchemaSearchDataGrid.LoadingRowGroup += Dg_LoadingRowGroup;
-        SchemaSearchDataGrid.SelectionChanged += Dg_SelectionChanged;
-        SchemaSearchDataGrid.DoubleTapped += Dg_DoubleTapped;
+        SchemaSearchTree.SelectionChanged += Dg_SelectionChanged;
+        SchemaSearchTree.DoubleTapped += Dg_DoubleTapped;
         this.Initialized += SchemaSearchView_Initialized;
         DataContextChanged += SchemaSearchView_DataContextChanged;
         DetachedFromVisualTree += SchemaSearchView_DetachedFromVisualTree;
@@ -21,30 +20,37 @@ public partial class SchemaSearchView : UserControl, ISchemaSearchViewBridge
     private SchemaSearchViewModel? ViewModel => this.DataContext as SchemaSearchViewModel;
     private async void Dg_DoubleTapped(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        if (SchemaSearchDataGrid.SelectedItem is SchemaSearchItem searchItem)
+        if (ViewModel?.SelectedSearchItem is SchemaSearchItem searchItem)
         {
-            if (this.ViewModel is { } viewModel)
-            {
-                await viewModel.DoubleTappedAction(searchItem);
-            }
+            await ViewModel.DoubleTappedAction(searchItem);
         }
     }
 
     private void Dg_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (SchemaSearchDataGrid.SelectedItem is not SchemaSearchItem selectedItem)
+        if (ViewModel is not { } viewModel)
         {
             return;
         }
+
+        // Group headers are selectable in a TreeView, so only propagate real result rows
+        // to the details pane.
+        if (SchemaSearchTree.SelectedItem is not SchemaSearchItem selectedItem)
+        {
+            viewModel.SelectedSearchItem = null;
+            return;
+        }
+
+        viewModel.SelectedSearchItem = selectedItem;
 
         // The details row becomes visible as a result of the selection binding. Defer
         // the scroll until that row has been laid out, otherwise the last clicked row
         // can end up underneath the details panel on the first click.
         Dispatcher.UIThread.Post(() =>
         {
-            if (ReferenceEquals(SchemaSearchDataGrid.SelectedItem, selectedItem))
+            if (ReferenceEquals(SchemaSearchTree.SelectedItem, selectedItem))
             {
-                SchemaSearchDataGrid.ScrollIntoView(selectedItem, null);
+                SchemaSearchTree.ScrollIntoView(selectedItem);
             }
         }, DispatcherPriority.Loaded);
     }
@@ -112,22 +118,13 @@ public partial class SchemaSearchView : UserControl, ISchemaSearchViewBridge
         _boundViewModel = null;
     }
 
-    private void Dg_LoadingRowGroup(object? sender, DataGridRowGroupHeaderEventArgs e)
-    {
-        if (e.RowGroupHeader is DataGridRowGroupHeader groupHeader)
-        {
-            groupHeader.IsItemCountVisible = true;
-            groupHeader.ItemCountFormat = "({0:N0} Items)";
-        }
-    }
-
     public void CollapseAllGroups()
     {
-        SchemaSearchDataGrid.CollapseAllGroups();
+        // Grouping is not used by the flat list.
     }
-    
+
     public void ExpandAllGroups()
     {
-        SchemaSearchDataGrid.ExpandAllGroups();
+        // Grouping is not used by the flat list.
     }
 }

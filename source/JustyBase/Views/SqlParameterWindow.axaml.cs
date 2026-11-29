@@ -1,3 +1,4 @@
+﻿using Avalonia.VisualTree;
 using JustyBase.ViewModels;
 
 namespace JustyBase.Views;
@@ -21,10 +22,22 @@ public partial class SqlParameterWindow : Window
 
     private void SqlParameterWindow_Activated(object? sender, EventArgs e)
     {
-        dg.Focus();
-        dg.SelectedIndex = 0;
-        dg.CurrentColumn = dg.Columns[1];
-        dg.BeginEdit();
+        parametersList.Focus();
+        parametersList.SelectedIndex = 0;
+        Avalonia.Threading.Dispatcher.UIThread.Post(
+            () =>
+            {
+                var textBox = parametersList.ContainerFromIndex(0)
+                    ?.GetVisualDescendants()
+                    .OfType<TextBox>()
+                    .FirstOrDefault();
+                if (textBox is not null)
+                {
+                    textBox.Focus();
+                    textBox.SelectAll();
+                }
+            },
+            Avalonia.Threading.DispatcherPriority.Loaded);
     }
 
     private void TextBox_Initialized(object? sender, System.EventArgs e)

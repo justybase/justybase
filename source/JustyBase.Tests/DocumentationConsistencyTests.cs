@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Text.RegularExpressions;
 
 namespace JustyBase.Tests;
@@ -11,7 +11,7 @@ namespace JustyBase.Tests;
 public sealed class DocumentationConsistencyTests
 {
     [Fact]
-    public void Readme_ProDataGridVersion_MatchesProjectReference()
+    public void Readme_TreeDataGridVersion_MatchesProjectReference()
     {
         var sourceRoot = TestSourceRoot.Find();
         var repoRoot = Directory.GetParent(sourceRoot)?.FullName;
@@ -25,14 +25,14 @@ public sealed class DocumentationConsistencyTests
         var projectText = File.ReadAllText(projectFile);
         var match = Regex.Match(
             projectText,
-            "<PackageReference Include=\"ProDataGrid\" Version=\"(?<version>[^\"]+)\"",
+            "<PackageReference Include=\"TreeDataGrid.Core\" Version=\"(?<version>[^\"]+)\"",
             RegexOptions.CultureInvariant);
-        Assert.True(match.Success, "ProDataGrid PackageReference not found.");
+        Assert.True(match.Success, "TreeDataGrid.Core PackageReference not found.");
 
         var version = match.Groups["version"].Value;
         var readme = File.ReadAllText(readmeFile);
 
-        Assert.Contains($"ProDataGrid {version}", readme, StringComparison.Ordinal);
+        Assert.Contains($"TreeDataGrid {version}", readme, StringComparison.Ordinal);
         Assert.Contains($"NuGet {version}", readme, StringComparison.Ordinal);
     }
 }

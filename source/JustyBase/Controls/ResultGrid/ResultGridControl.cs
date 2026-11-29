@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Models.TreeDataGrid;
 using Avalonia.Controls.Presentation;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Primitives.PopupPositioning;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -61,6 +62,7 @@ public sealed partial class ResultGridControl : UserControl, IDisposable
     private ScrollViewer? _dataScroll;
     private ScrollViewer? _dataSummaryScroll;
     private Border? _frozenSummaryHost;
+    private Border? _dataSummaryHost;
     private StackPanel? _frozenSummaryPanel;
     private Panel? _root;
     private Panel? _overlay;
@@ -76,7 +78,8 @@ public sealed partial class ResultGridControl : UserControl, IDisposable
     private bool _descending;
     private string _lastAction = string.Empty;
     private int _lastBuildMs;
-    private double _summaryHeight = SummaryMinHeight;
+    private double _summaryHeight;
+    private double _appliedFrozenWidth = -1;
     private bool _disposed;
     private bool _suspendRefresh;
 
@@ -166,7 +169,10 @@ public sealed partial class ResultGridControl : UserControl, IDisposable
         _layout = new AvaloniaGrid
         {
             ColumnDefinitions = new ColumnDefinitions("0,*"),
-            RowDefinitions = new RowDefinitions($"*,{_summaryHeight.ToString(CultureInfo.InvariantCulture)}"),
+            // Keep row 1 present at all times (zero height until an aggregate is selected):
+            // switching between one and two RowDefinitions leaves Grid.Row=1 arranged in
+            // row 0, which makes the summary strip cover the whole grid.
+            RowDefinitions = new RowDefinitions("*,0"),
         };
 
         _frozenGrid = CreateInnerGrid();
@@ -195,28 +201,33 @@ public sealed partial class ResultGridControl : UserControl, IDisposable
             Content = new StackPanel { Orientation = Orientation.Horizontal },
         };
         _dataSummaryScroll.Classes.Add("summaryScroll");
-        var dataSummaryHost = new Border
+        _dataSummaryHost = new Border
         {
             Classes = { "summaryStrip" },
             Child = _dataSummaryScroll,
+            IsVisible = false,
         };
-        AvaloniaGrid.SetColumn(dataSummaryHost, 1);
-        AvaloniaGrid.SetRow(dataSummaryHost, 1);
-        _layout.Children.Add(dataSummaryHost);
+        AvaloniaGrid.SetColumn(_dataSummaryHost, 1);
+        AvaloniaGrid.SetRow(_dataSummaryHost, 1);
+        _layout.Children.Add(_dataSummaryHost);
 
         _overlay = new Panel
         {
             IsHitTestVisible = false,
-            ClipToBounds = true,
         };
         _dragGhostText = new TextBlock { Classes = { "dragGhostText" } };
-        // A popup owns a separate top-level layer, so the dragged header label stays above
-        // the GROUP BY panel instead of sliding underneath it. Pointer placement also keeps
-        // the label glued to the cursor without a coordinate-space offset.
+        // A popup lives in a separate top-level layer, so the dragged header label stays
+        // visible above the GROUP BY panel (both UserControls clip their own bounds).
+        // AnchorAndGravity plus a moving PlacementRect makes it track the cursor; Avalonia's
+        // PlacementMode.Pointer freezes at the opening position and cannot be used here.
         _dragPopup = new Popup
         {
-            PlacementTarget = this,
-            Placement = PlacementMode.Pointer,
+            Placement = PlacementMode.AnchorAndGravity,
+            PlacementAnchor = PopupAnchor.TopLeft,
+            PlacementGravity = PopupGravity.BottomRight,
+            PlacementConstraintAdjustment = PopupPositionerConstraintAdjustment.None,
+            HorizontalOffset = 6,
+            VerticalOffset = 6,
             IsLightDismissEnabled = false,
             IsHitTestVisible = false,
             Child = new Border
@@ -339,13 +350,13 @@ public sealed partial class ResultGridControl : UserControl, IDisposable
             expander,
             $"{(row.IsExpanded ? "Collapse" : "Expand")} group {row.GroupLabel}");
         expander.Click += (_, _) => ToggleGroupPath(row.GroupPath);
-        text.PointerReleased += (_, e) =>
+        // A single click only selects the cell; double-clicking the group name expands or
+        // collapses it, the same as the expander triangle. PointerReleased cannot be used
+        // here: a double click raises it twice and would toggle the group back and forth.
+        text.DoubleTapped += (_, e) =>
         {
-            if (e.InitialPressMouseButton == MouseButton.Left)
-            {
-                ToggleGroupPath(row.GroupPath);
-                e.Handled = true;
-            }
+            ToggleGroupPath(row.GroupPath);
+            e.Handled = true;
         };
 
         var panel = new DockPanel
@@ -992,8 +1003,28 @@ public sealed partial class ResultGridControl : UserControl, IDisposable
         return valueColumn;
     }
 
-    private double FrozenWidth() =>
-        _pinnedColumns.Sum(column => ColumnWidth(column));
+    private double FrozenWidth()
+    {
+        if (_pinnedColumns.Count == 0)
+        {
+            return 0;
+        }
+
+        // A resize changes TreeDataGrid's realized column width, not ColumnWidth() (the
+        // configured value). Always size the frozen split from the realized widths, otherwise
+        // resizing a pinned column leaves an empty gap (or overlaps the scrollable grid).
+        if (_frozenGrid?.Columns is IReadOnlyList<Avalonia.Controls.Models.TreeDataGrid.IColumn> columns &&
+            columns.Count == _pinnedColumns.Count)
+        {
+            double realized = columns.Sum(static column => column.ActualWidth);
+            if (realized > 0.5)
+            {
+                return realized;
+            }
+        }
+
+        return _pinnedColumns.Sum(ColumnWidth);
+    }
 
     private void UpdateSplitLayout()
     {
@@ -1003,6 +1034,7 @@ public sealed partial class ResultGridControl : UserControl, IDisposable
         }
 
         double width = FrozenWidth();
+        _appliedFrozenWidth = width;
         string frozenWidth = width.ToString(CultureInfo.InvariantCulture);
         _layout.ColumnDefinitions = new ColumnDefinitions($"{frozenWidth},*");
         if (_frozenGrid is not null)
@@ -1012,7 +1044,7 @@ public sealed partial class ResultGridControl : UserControl, IDisposable
 
         if (_frozenSummaryHost is not null)
         {
-            _frozenSummaryHost.IsVisible = _pinnedColumns.Count > 0;
+            _frozenSummaryHost.IsVisible = _aggregates.Count > 0 && _pinnedColumns.Count > 0;
         }
     }
 
@@ -1032,9 +1064,34 @@ public sealed partial class ResultGridControl : UserControl, IDisposable
             return;
         }
 
-        int lineCount = _aggregates.Count == 0
-            ? 1
-            : Math.Max(1, _aggregates.Values.Max(static values => values.Count));
+        bool hasAggregates = _aggregates.Count > 0;
+        if (_frozenSummaryHost is not null)
+        {
+            _frozenSummaryHost.IsVisible = hasAggregates && _pinnedColumns.Count > 0;
+        }
+
+        if (_dataSummaryHost is not null)
+        {
+            _dataSummaryHost.IsVisible = hasAggregates;
+        }
+
+        if (!hasAggregates)
+        {
+            // No selected aggregates: collapse row 1 to zero instead of removing it.
+            if (_summaryHeight > 0)
+            {
+                _summaryHeight = 0;
+                _layout!.RowDefinitions = new RowDefinitions("*,0");
+            }
+
+            _frozenSummaryCells.Clear();
+            _dataSummaryCells.Clear();
+            _frozenSummaryPanel?.Children.Clear();
+            _dataSummaryScroll.Content = new StackPanel { Orientation = Orientation.Horizontal };
+            return;
+        }
+
+        int lineCount = Math.Max(1, _aggregates.Values.Max(static values => values.Count));
         double height = Math.Max(SummaryMinHeight, lineCount * SummaryLineHeight + 4);
         if (Math.Abs(height - _summaryHeight) > 0.5)
         {
@@ -1117,6 +1174,14 @@ public sealed partial class ResultGridControl : UserControl, IDisposable
     {
         SyncSummaryWidths();
         SyncSummaryOffset();
+
+        // Re-layout the frozen split only when a realized pinned column width actually
+        // changed; the guard keeps this from looping on its own ColumnDefinitions update.
+        double width = FrozenWidth();
+        if (Math.Abs(width - _appliedFrozenWidth) > 0.5)
+        {
+            UpdateSplitLayout();
+        }
     }
 
     private Border CreateSummaryCell(IReadOnlyList<string> lines, double width)
@@ -1176,7 +1241,10 @@ public sealed partial class ResultGridControl : UserControl, IDisposable
 
     internal string DragGhostText => _dragGhostText?.Text ?? string.Empty;
 
-    internal bool DragGhostUsesPointerPlacement => _dragPopup?.Placement == PlacementMode.Pointer;
+    internal Rect DragGhostRect => _dragPopup?.PlacementRect ?? default;
+
+    internal bool DragGhostUsesAnchoredPlacement =>
+        _dragPopup?.Placement == PlacementMode.AnchorAndGravity;
 
     public IReadOnlyList<string> SummaryLines(int columnIndex)
     {

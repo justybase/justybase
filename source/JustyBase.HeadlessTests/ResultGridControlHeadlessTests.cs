@@ -258,17 +258,26 @@ public sealed class ResultGridControlHeadlessTests : HeadlessSessionTestBase
         Point start = grip.TranslatePoint(
             new Point(grip.Bounds.Width / 2, grip.Bounds.Height / 2),
             window)!.Value;
-        Point end = start + new Point(24, 40);
+        Point first = start + new Point(24, 40);
+        Point second = first + new Point(60, -18);
 
         window.MouseDown(start, MouseButton.Left, RawInputModifiers.None);
-        window.MouseMove(end, RawInputModifiers.LeftMouseButton);
+        window.MouseMove(first, RawInputModifiers.LeftMouseButton);
         Dispatcher.UIThread.RunJobs();
 
         Assert.True(grid.IsDragGhostVisible);
         Assert.Equal("NAME", grid.DragGhostText);
-        Assert.True(grid.DragGhostUsesPointerPlacement);
+        Assert.True(grid.DragGhostUsesAnchoredPlacement);
+        Rect firstRect = grid.DragGhostRect;
 
-        window.MouseUp(end, MouseButton.Left, RawInputModifiers.LeftMouseButton);
+        // A second move must slide the label with the cursor; PlacementMode.Pointer would
+        // freeze it at the first position in Avalonia 12.
+        window.MouseMove(second, RawInputModifiers.LeftMouseButton);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(second.X - first.X, grid.DragGhostRect.X - firstRect.X, 1);
+        Assert.Equal(second.Y - first.Y, grid.DragGhostRect.Y - firstRect.Y, 1);
+
+        window.MouseUp(second, MouseButton.Left, RawInputModifiers.LeftMouseButton);
         Dispatcher.UIThread.RunJobs();
         Assert.False(grid.IsDragGhostVisible);
 

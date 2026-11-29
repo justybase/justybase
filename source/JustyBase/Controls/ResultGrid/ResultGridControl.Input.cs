@@ -448,15 +448,32 @@ public sealed partial class ResultGridControl
         _headerDragTop = null;
     }
 
-    private void ShowDragGhost(int column)
+    private void ShowDragGhost(int column, PointerEventArgs e)
     {
-        if (_dragPopup is null || _dragGhostText is null)
+        if (_dragPopup is null || _dragGhostText is null ||
+            TopLevel.GetTopLevel(this) is not { } topLevel)
         {
             return;
         }
 
         _dragGhostText.Text = GetColumnHeader(column);
+        // Anchor the popup to the window (not this clipped UserControl) so the label can be
+        // positioned anywhere in it, including over the GROUP BY panel.
+        _dragPopup.PlacementTarget = topLevel;
+        _dragPopup.PlacementRect = new Rect(e.GetPosition(topLevel), new Size(1, 1));
         _dragPopup.IsOpen = true;
+    }
+
+    private void MoveDragGhost(PointerEventArgs e)
+    {
+        if (_dragPopup is null || TopLevel.GetTopLevel(this) is not { } topLevel)
+        {
+            return;
+        }
+
+        // A PlacementRect change re-runs popup positioning, so the label follows the cursor
+        // on every move. PlacementMode.Pointer would freeze it at its opening position.
+        _dragPopup.PlacementRect = new Rect(e.GetPosition(topLevel), new Size(1, 1));
     }
 
     private void HideDragGhost()
@@ -485,7 +502,11 @@ public sealed partial class ResultGridControl
         _headerDragActive = true;
         if (starting)
         {
-            ShowDragGhost(_headerDragColumn);
+            ShowDragGhost(_headerDragColumn, e);
+        }
+        else
+        {
+            MoveDragGhost(e);
         }
 
         e.Handled = true;

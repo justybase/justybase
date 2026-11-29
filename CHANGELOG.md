@@ -20,7 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Expanding or collapsing a group in the result grid now only re-reads the rows in the viewport. The grid keeps one group index per grouping and exposes it through `VirtualResultRows`, so a click no longer re-filters, re-sorts or materializes the whole result: 200 000 rows expand with fewer than two thousand realized row objects.
 - Group headers are anchored at the grid's left edge instead of the grouped column, and nested levels are indented. Grouping now freezes the outermost grouped column (moving it to the left) so its header cannot scroll out of view; the frozen width grows to fit the label and `DateTime` keys show only the date.
 - Grouping chips in the GROUP BY panel can be dragged onto another chip to change the grouping order; the new order also moves the automatic freeze to the new outermost column.
-- The floating label used while dragging a column header now lives in a pointer-anchored popup above the GROUP BY panel, exactly under the cursor instead of lagging behind it.
+- The floating label used while dragging a column header now lives in a top-level popup anchored to the window, so it stays visible above the GROUP BY panel and follows the cursor on every move (Avalonia 12 freezes `PlacementMode.Pointer` at its opening position).
 - The "contains on/off" search toggle is gone: general search and spill filtering always use Contains. The "go to column" box now suggests available headers and scrolling to the typed column works on Enter.
 - Selected-cell statistics show `Sum`/`Min`/`Max` for numeric selections and `Count`/`Distinct` for text or mixed ones.
 - Result grid rows are 23 px and column headers 24 px; the schema tree and schema search use the same 12 px font and 22 px rows, and the Filter/Summary flyout tabs have breathing room between them.
@@ -28,6 +28,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Clicking a column header sorts the column again (the TreeDataGrid migration had left the click path connected to a button the header no longer renders). Dragging the header grip still reorders or groups without triggering a sort.
 - Avalonia properties across the result grid and AI chat views now use the Avalonia 12.2 `[GeneratedStyledProperty]`/`[GeneratedAttachedProperty]` source generators instead of hand-written `AvaloniaProperty.Register`/`GetValue` boilerplate (`SqlResultsView`, `ChatMarkdownView`, `AiChatMessageBubble`). Generated `*Property` fields keep the existing names, so XAML bindings, static class handlers and existing `SetValue`/`GetValue` call sites are unchanged; `ChatMarkdownView.MarkdownText` keeps its null-to-empty normalization through a generated coercion callback.
 - Result-grid services moved from `Services/DataGrid` to `Services/ResultGrid`, and `IDataGridClipboardService`/`DataGridClipboardService` became `IResultGridClipboardService`/`ResultGridClipboardService`. `ResultGridMigrationGuardTests` now scans the repository and fails when any `ProDataGrid`/`Avalonia.Controls.DataGrid` package reference, control or type reappears in production sources.
+
+### Fixed
+
+- The summary strip no longer reserves an empty 27 px row when nothing is aggregated; it appears only when an aggregate is selected and grows with stacked aggregate lines.
+- Resizing a pinned/frozen column no longer leaves a gap or overlaps the scrollable grid: the frozen split is now sized from the realized column width instead of the configured one.
+- Schema search groups now start collapsed, so a broad search no longer floods the tool with thousands of expanded rows.
+- Selecting an aggregate no longer hides the whole table behind the sum. The layout now keeps two rows at all times (the summary row starts at height 0); replacing the row collection with a different count left `Grid.Row=1` arranged over the grid.
+- Double-clicking a group name now expands/collapses that group. The previous single-click handler fired twice on a double click and appeared to do nothing; the expander arrow still works on a single click.
 
 ## [1.4.5] - 2026-11-15
 

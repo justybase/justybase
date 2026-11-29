@@ -186,6 +186,52 @@ public sealed class ResultGridNewBehaviorHeadlessTests : HeadlessSessionTestBase
         Assert.DoesNotContain("Sum", mixed.ToDisplayString(), StringComparison.Ordinal);
     });
 
+    [Fact]
+    public Task GroupLabel_DoubleTapExpandsAndCollapses() => RunOnUi(() =>
+    {
+        var table = new TableOfSqlResults();
+        table.Headers.AddRange(["NAME", "AMOUNT"]);
+        table.TypeCodes = [TypeCode.String, TypeCode.Decimal];
+        for (int i = 0; i < 20; i++)
+        {
+            table.Rows.Add(new TableRow { Fields = [$"Name{i % 2}", (decimal)i] });
+        }
+
+        table.FilteredRows.AddRange(table.Rows);
+
+        var grid = new ResultGridControl();
+        var window = new Window { Width = 800, Height = 400, Content = grid };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        grid.SetTable(table);
+        grid.SetGroupColumns([0]);
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
+        // New groups start collapsed: only the two group headers are materialized.
+        int collapsedRows = grid.RenderedRowCount;
+        Assert.Equal(2, collapsedRows);
+
+        DoubleTapGroupLabel(grid);
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(grid.RenderedRowCount > collapsedRows, "double tap did not expand the group");
+
+        DoubleTapGroupLabel(grid);
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(collapsedRows, grid.RenderedRowCount);
+
+        window.Close();
+    });
+
+    private static void DoubleTapGroupLabel(ResultGridControl grid)
+    {
+        TextBlock label = grid.GetVisualDescendants().OfType<TextBlock>()
+            .First(block => block.Text?.StartsWith("NAME = ", StringComparison.Ordinal) == true);
+        label.RaiseEvent(new TappedEventArgs(InputElement.DoubleTappedEvent, null!));
+    }
+
     private static Point Center(Border chip, Window window) =>
         chip.TranslatePoint(
             new Point(chip.Bounds.Width / 2, chip.Bounds.Height / 2),

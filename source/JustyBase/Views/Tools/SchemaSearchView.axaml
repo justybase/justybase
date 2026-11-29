@@ -125,7 +125,7 @@ Data="M24 16.4999C19.8579 16.4999 16.5 19.8578 16.5 23.9999C16.5 28.1421 19.8579
 					<Style Selector="TreeViewItem">
 						<Setter Property="MinHeight" Value="22"/>
 						<Setter Property="Padding" Value="4,0"/>
-						<Setter Property="IsExpanded" Value="True"/>
+						<Setter Property="IsExpanded" Value="False"/>
 					</Style>
 				</TreeView.Styles>
 				<TreeView.DataTemplates>

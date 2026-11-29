@@ -44,6 +44,9 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
     private Dictionary<string, (Control Host, string Message)> _flyoutOnControls = [];
     private Border? _draggedGroupChip;
     private TopLevel? _chipDragTop;
+    private int _sidebarDragColumn = -1;
+    private Point _sidebarDragStart;
+    private Control? _sidebarDropRow;
 
     public SqlResultsView(ISqlResultsViewServices services)
     {
@@ -917,8 +920,11 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
 
         string query = _boundViewModel.ColumnSidebarFilter.Trim();
         var items = new List<ColumnSidebarItem>();
-        foreach (ResultGridColumn column in ResultGrid.Columns)
+        // Use ColumnOrder, not the original header index: the panel mirrors what the grid
+        // shows, so a reorder performed either here or on the headers is reflected here.
+        foreach (int columnIndex in ResultGrid.ColumnOrder)
         {
+            ResultGridColumn column = ResultGrid.Columns[columnIndex];
             if (query.Length > 0 &&
                 !column.Header.Contains(query, StringComparison.OrdinalIgnoreCase))
             {
@@ -967,6 +973,103 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
     public void SetAllColumnsVisible(bool visible)
     {
         ResultGrid.SetAllColumnsVisible(visible);
+        RefreshColumnItems();
+    }
+
+    // ------------------------------------------------------------------
+    // Sidebar drag-to-reorder (the grip on the left of each column row)
+    // ------------------------------------------------------------------
+
+    private void OnSidebarGripPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not Control grip ||
+            !e.GetCurrentPoint(grip).Properties.IsLeftButtonPressed ||
+            grip.Tag is not int column)
+        {
+            return;
+        }
+
+        _sidebarDragColumn = column;
+        _sidebarDragStart = e.GetPosition(this);
+        e.Pointer.Capture(grip);
+        e.Handled = true;
+    }
+
+    private void OnSidebarGripMoved(object? sender, PointerEventArgs e)
+    {
+        if (_sidebarDragColumn < 0 || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        Vector delta = e.GetPosition(this) - _sidebarDragStart;
+        if (Math.Abs(delta.X) < 4 && Math.Abs(delta.Y) < 4)
+        {
+            return;
+        }
+
+        Control? target = FindSidebarRowAt(e);
+        if (!ReferenceEquals(target, _sidebarDropRow))
+        {
+            ClearSidebarDropTarget();
+            _sidebarDropRow = target;
+            if (target is not null)
+            {
+                target.Classes.Add("sidebarDropTarget");
+            }
+        }
+
+        e.Handled = true;
+    }
+
+    private void OnSidebarGripReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        int source = _sidebarDragColumn;
+        Control? target = _sidebarDropRow;
+        ClearSidebarDropTarget();
+        _sidebarDragColumn = -1;
+
+        if (source >= 0 && target is not null && target.Tag is int destination)
+        {
+            ReorderColumn(source, destination);
+            e.Handled = true;
+        }
+    }
+
+    private Control? FindSidebarRowAt(PointerEventArgs e)
+    {
+        foreach (Control row in ColumnSidebarBorder.GetVisualDescendants()
+                     .OfType<Control>()
+                     .Where(control => control.Classes.Contains("columnSidebarRow")))
+        {
+            Point position = e.GetPosition(row);
+            if (new Rect(row.Bounds.Size).Contains(position))
+            {
+                return row;
+            }
+        }
+
+        return null;
+    }
+
+    private void ClearSidebarDropTarget()
+    {
+        if (_sidebarDropRow is not null)
+        {
+            _sidebarDropRow.Classes.Remove("sidebarDropTarget");
+            _sidebarDropRow = null;
+        }
+    }
+
+    /// <summary>Moves a column in the grid and keeps the sidebar in sync.</summary>
+    public void ReorderColumn(int fromColumn, int toColumn)
+    {
+        if (fromColumn == toColumn)
+        {
+            return;
+        }
+
+        ResultGrid.MoveColumnTo(fromColumn, toColumn);
         RefreshColumnItems();
     }
 

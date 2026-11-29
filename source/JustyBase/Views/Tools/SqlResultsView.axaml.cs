@@ -686,6 +686,46 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
                 case "Copy selection with headers":
                     item.Click += (_, _) => CopySelectionWithHeadersToClipboard();
                     break;
+                case "Copy cell value":
+                    item.Click += (_, _) => CopyContextCellValue();
+                    break;
+                case "Copy column name":
+                    item.Click += (_, _) => CopyContextColumnName();
+                    break;
+                case "TSV values":
+                    item.Click += (_, _) => CopyContextRowAs(ResultGridRowCopyFormat.Tsv);
+                    break;
+                case "Markdown table":
+                    item.Click += (_, _) => CopyContextRowAs(ResultGridRowCopyFormat.Markdown);
+                    break;
+                case "JSON object":
+                    item.Click += (_, _) => CopyContextRowAs(ResultGridRowCopyFormat.Json);
+                    break;
+                case "SQL INSERT":
+                    item.Click += (_, _) => CopyContextRowAs(ResultGridRowCopyFormat.SqlInsert);
+                    break;
+                case "Sort ascending":
+                    item.Click += (_, _) => SortContextColumn(descending: false);
+                    break;
+                case "Sort descending":
+                    item.Click += (_, _) => SortContextColumn(descending: true);
+                    break;
+                case "Filter by this value":
+                    item.Click += (_, _) => FilterByContextValue();
+                    break;
+                case "Clear filter for this column":
+                    item.Click += (_, _) =>
+                    {
+                        int column = ResultGrid.ContextColumnIndex;
+                        if (column >= 0)
+                        {
+                            ResultGrid.ClearColumnFilterFor(column);
+                        }
+                    };
+                    break;
+                case "Hide this column":
+                    item.Click += (_, _) => HideContextColumn();
+                    break;
                 case "Clear all column filters":
                     item.Click += (_, _) => ResultGrid.ClearAllFilters();
                     break;
@@ -723,6 +763,75 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
         if (text.Length > 0)
         {
             Copy1Command?.Execute(text);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Cell/column actions from the result grid context menu
+    // ------------------------------------------------------------------
+
+    private void CopyText(string text)
+    {
+        if (text.Length > 0)
+        {
+            Copy1Command?.Execute(text);
+        }
+    }
+
+    private void CopyContextCellValue()
+    {
+        int row = ResultGrid.ContextRowIndex;
+        int column = ResultGrid.ContextColumnIndex;
+        if (row >= 0 && column >= 0)
+        {
+            CopyText(ResultGrid.BuildCellText(row, column));
+        }
+    }
+
+    private void CopyContextColumnName()
+    {
+        int column = ResultGrid.ContextColumnIndex;
+        if (column >= 0 && column < ResultGrid.Columns.Count)
+        {
+            CopyText(ResultGrid.Columns[column].Header);
+        }
+    }
+
+    private void CopyContextRowAs(ResultGridRowCopyFormat format)
+    {
+        int row = ResultGrid.ContextRowIndex;
+        if (row >= 0)
+        {
+            CopyText(ResultGrid.BuildRowText(row, format));
+        }
+    }
+
+    private void SortContextColumn(bool descending)
+    {
+        int column = ResultGrid.ContextColumnIndex;
+        if (column >= 0)
+        {
+            ResultGrid.SortBy(column, descending);
+        }
+    }
+
+    private void FilterByContextValue()
+    {
+        int row = ResultGrid.ContextRowIndex;
+        int column = ResultGrid.ContextColumnIndex;
+        if (row >= 0 && column >= 0)
+        {
+            ResultGrid.FilterByValue(column, ResultGrid.BuildCellText(row, column));
+        }
+    }
+
+    private void HideContextColumn()
+    {
+        int column = ResultGrid.ContextColumnIndex;
+        if (column >= 0)
+        {
+            ResultGrid.SetColumnVisible(column, false);
+            RefreshColumnItems();
         }
     }
 

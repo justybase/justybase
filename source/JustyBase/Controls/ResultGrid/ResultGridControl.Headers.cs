@@ -662,11 +662,30 @@ public sealed partial class ResultGridControl
             return;
         }
 
-        _lastAction = $"cleared filter {_columns[columnIndex].Header}";
         RebuildModels(preserveScroll: true);
+        _lastAction = $"cleared filter {_columns[columnIndex].Header}";
         FilterChanged?.Invoke(this, EventArgs.Empty);
         StatusChanged?.Invoke(this, _lastAction);
     }
+
+    /// <summary>One-click filter used by the result grid's "Filter by this value" menu item.</summary>
+    public void FilterByValue(int columnIndex, string value)
+    {
+        if (columnIndex < 0 || columnIndex >= _columns.Count)
+        {
+            return;
+        }
+
+        _columnFilters[columnIndex] = [value];
+        RebuildModels(preserveScroll: true);
+        // RebuildModels resets LastAction to the row count, so set ours afterwards.
+        _lastAction = $"filter {_columns[columnIndex].Header}: {value}";
+        FilterChanged?.Invoke(this, EventArgs.Empty);
+        StatusChanged?.Invoke(this, _lastAction);
+    }
+
+    /// <summary>Clears the filter of a single column (the menu counterpart of "Clear all").</summary>
+    public void ClearColumnFilterFor(int columnIndex) => ClearColumnFilter(columnIndex);
 
     private void SetAggregate(int columnIndex, ColumnSummaryType aggregate, bool enabled)
     {

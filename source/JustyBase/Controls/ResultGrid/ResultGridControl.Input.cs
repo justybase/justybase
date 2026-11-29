@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System.Globalization;
+using System.Text;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -169,6 +170,146 @@ public sealed partial class ResultGridControl
         }
 
         return string.Join('\t', _columns.Select(column => GetCellRawText(row, column.Index)));
+    }
+
+    /// <summary>Cell the context menu was opened on (-1 when it was opened on a header).</summary>
+    public int ContextRowIndex => _contextCell?.Row ?? -1;
+
+    /// <summary>Column the context menu was opened on (-1 when it was opened on a header).</summary>
+    public int ContextColumnIndex => _contextCell?.Column ?? -1;
+
+    /// <summary>Display text of one cell, used by "Copy cell value" / "Filter by this value".</summary>
+    public string BuildCellText(int row, int column) => GetCellRawText(row, column);
+
+    /// <summary>
+    /// Builds the right-clicked row in one of the formats offered by the context menu.
+    /// Hidden columns are skipped so the copy matches what the grid shows.
+    /// </summary>
+    public string BuildRowText(int row, ResultGridRowCopyFormat format)
+    {
+        if (row < 0 || row >= _rows.Count || _rows[row].Row is null)
+        {
+            return string.Empty;
+        }
+
+        TableRow tableRow = _rows[row].Row!;
+        List<int> columns = [.. _columnOrder.Where(column => !_hiddenColumns.Contains(column))];
+        if (columns.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        string[] headers = [.. columns.Select(column => _columns[column].Header)];
+        string[] values = [.. columns.Select(column => GetCellRawText(row, column))];
+
+        switch (format)
+        {
+            case ResultGridRowCopyFormat.Tsv:
+                return string.Join('\t', values);
+
+            case ResultGridRowCopyFormat.Markdown:
+                {
+                    var text = new StringBuilder();
+                    text.Append("| ").Append(string.Join(" | ", headers.Select(EscapeMarkdown))).Append(" |\n");
+                    text.Append("| ").Append(string.Join(" | ", headers.Select(static _ => "---"))).Append(" |\n");
+                    text.Append("| ").Append(string.Join(" | ", values.Select(EscapeMarkdown))).Append(" |");
+                    return text.ToString();
+                }
+
+            case ResultGridRowCopyFormat.Json:
+                {
+                    var text = new StringBuilder();
+                    text.Append("{\n");
+                    for (int index = 0; index < columns.Count; index++)
+                    {
+                        text.Append("  ").Append(JsonString(headers[index])).Append(": ")
+                            .Append(JsonValue(tableRow.Fields[columns[index]]));
+                        text.Append(index < columns.Count - 1 ? "," : string.Empty).Append('\n');
+                    }
+
+                    text.Append('}');
+                    return text.ToString();
+                }
+
+            case ResultGridRowCopyFormat.SqlInsert:
+                {
+                    string names = string.Join(", ", headers.Select(header => $"\"{header.Replace("\"", "\"\"")}\""));
+                    string literals = string.Join(", ", columns.Select(column => SqlLiteral(tableRow.Fields[column])));
+                    return $"INSERT INTO <table> ({names}) VALUES ({literals});";
+                }
+
+            default:
+                return string.Empty;
+        }
+    }
+
+    private static string EscapeMarkdown(string value) =>
+        value.Replace("|", "\\|").Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ');
+
+    // Hand-written JSON escaping keeps these actions source-generated/AOT-safe without
+    // pulling reflection-based JsonSerializer metadata for arbitrary field types.
+    private static string JsonString(string value)
+    {
+        var text = new StringBuilder(value.Length + 2).Append('"');
+        foreach (char character in value)
+        {
+            switch (character)
+            {
+                case '"': text.Append("\\\""); break;
+                case '\\': text.Append("\\\\"); break;
+                case '\n': text.Append("\\n"); break;
+                case '\r': text.Append("\\r"); break;
+                case '\t': text.Append("\\t"); break;
+                case '\b': text.Append("\\b"); break;
+                case '\f': text.Append("\\f"); break;
+                default:
+                    if (character < ' ')
+                    {
+                        text.Append("\\u").Append(((int)character).ToString("x4", CultureInfo.InvariantCulture));
+                    }
+                    else
+                    {
+                        text.Append(character);
+                    }
+
+                    break;
+            }
+        }
+
+        return text.Append('"').ToString();
+    }
+
+    private static string JsonValue(object? value) => value switch
+    {
+        null => "null",
+        bool boolean => boolean ? "true" : "false",
+        string text => JsonString(text),
+        DateTime dateTime => JsonString(dateTime.ToString("O", CultureInfo.InvariantCulture)),
+        DateTimeOffset offset => JsonString(offset.ToString("O", CultureInfo.InvariantCulture)),
+        byte[] bytes => "[" + string.Join(",", bytes.Select(static b => b.ToString(CultureInfo.InvariantCulture))) + "]",
+        byte or sbyte or short or ushort or int or uint or long or ulong or float or double or decimal =>
+            Convert.ToString(value, CultureInfo.InvariantCulture) ?? "null",
+        _ => JsonString(value.ToString() ?? string.Empty),
+    };
+
+    private static string SqlLiteral(object? value)
+    {
+        if (ResultGridColumn.IsNull(value))
+        {
+            return "NULL";
+        }
+
+        return value switch
+        {
+            null => "NULL",
+            bool boolean => boolean ? "TRUE" : "FALSE",
+            byte[] bytes => "X'" + Convert.ToHexString(bytes) + "'",
+            DateTime dateTime => "'" + dateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
+                .Replace("'", "''") + "'",
+            byte or sbyte or short or ushort or int or uint or long or ulong or float or double or decimal =>
+                Convert.ToString(value, CultureInfo.InvariantCulture) ?? "NULL",
+            _ => "'" + (value.ToString() ?? string.Empty).Replace("'", "''") + "'",
+        };
     }
 
     private string GetColumnHeader(int column) =>

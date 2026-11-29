@@ -359,6 +359,23 @@
                     <MenuItem Header="Selection">
                         <MenuItem Name="CopySelectionWithHeadersOptions" Header="Copy selection with headers"/>
                     </MenuItem>
+                    <Separator/>
+                    <!-- Cell/column/row actions modelled on the VS Code result grid. -->
+                    <MenuItem Name="CopyCellValueMenuItem" Header="Copy cell value"/>
+                    <MenuItem Name="CopyColumnNameMenuItem" Header="Copy column name"/>
+                    <MenuItem Header="Copy row as">
+                        <MenuItem Name="CopyRowTsvMenuItem" Header="TSV values"/>
+                        <MenuItem Name="CopyRowMarkdownMenuItem" Header="Markdown table"/>
+                        <MenuItem Name="CopyRowJsonMenuItem" Header="JSON object"/>
+                        <MenuItem Name="CopyRowSqlMenuItem" Header="SQL INSERT"/>
+                    </MenuItem>
+                    <Separator/>
+                    <MenuItem Name="SortAscendingMenuItem" Header="Sort ascending"/>
+                    <MenuItem Name="SortDescendingMenuItem" Header="Sort descending"/>
+                    <MenuItem Name="FilterByValueMenuItem" Header="Filter by this value"/>
+                    <MenuItem Name="ClearColumnFilterMenuItem" Header="Clear filter for this column"/>
+                    <MenuItem Name="HideColumnMenuItem" Header="Hide this column"/>
+                    <Separator/>
                     <MenuItem Header="Open as excel file"
                               Command="{Binding ActionFromButtonCommand}"
                               CommandParameter="OpenAsExcelFileClipboard|menu"/>

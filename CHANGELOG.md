@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Result grid columns can be pinned to the left with the new header pin button. Pinned columns render in a frozen block that shares one vertical scroll with the rest of the grid, so wide results keep their identifying columns visible without a second copy of the data.
 - Column headers can be dragged by the grip on their left edge: dropping on the grouping panel adds a grouping level, dropping on another header of the same block reorders the columns. A floating label follows the pointer while dragging.
 - Multiple aggregates for one column now stack on separate lines in the summary strip; every line stays right-aligned with its column.
+- The result grid context menu gained the self-contained actions from the VS Code result grid: copy the cell value or column name, copy the right-clicked row as TSV/Markdown/JSON/SQL INSERT, sort ascending/descending, filter by the cell value, clear that column's filter and hide the column (the left panel stays in sync). These act on the cell that was right-clicked.
 - The schema tree shows table/view/column comments, and schema search groups matches by object type.
 - Opt-in Windows DWM flip-model swapchain for Avalonia 12.2 (`Win32PlatformOptions.UseCompositionSwapChain`), enabled with `JUSTYBASE_COMPOSITION_SWAPCHAIN=1` and off by default until the smoke test in `docs/GRAPHICS_COMPOSITION_SWAPCHAIN.md` passes. `JustyBase.Screenshot` and the headless tests are not affected.
 

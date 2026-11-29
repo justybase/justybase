@@ -7,6 +7,7 @@
 // =============================================================================
 
 using System.Collections;
+using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using Avalonia;
@@ -159,6 +160,10 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
         {
             UpdateGroupingPanelVisibility();
         }
+        else if (e.PropertyName == nameof(SqlResultsViewModel.ColumnSidebarFilter))
+        {
+            RefreshColumnItems();
+        }
     }
 
     private void SyncTable()
@@ -179,6 +184,7 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
             _boundTable.FilteredRows.CollectionChanged += OnRowsChanged;
             ResultGrid.SetTable(table);
             SyncGroupColumnsFromViewModel();
+            RefreshColumnItems();
             if (_boundViewModel.IsFindVisible)
             {
                 ApplyFindQuery(_boundViewModel.FindText);
@@ -889,33 +895,79 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
 
     public void ScrollToColumn(string columnName) => ResultGrid.ScrollToColumn(columnName);
 
-    private void OnColumnAutoCompleteKeyDown(object? sender, KeyEventArgs e)
+    // ------------------------------------------------------------------
+    // Left column panel (replaces the old "go to column" autocomplete)
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    /// Rebuilds the sidebar rows from the grid's current column model, applying the
+    /// "Find column" filter. Hidden columns stay in the list with an unchecked box.
+    /// </summary>
+    private void RefreshColumnItems()
     {
-        if (e.Key != Key.Enter || sender is not AutoCompleteBox box)
+        if (_boundViewModel is null)
         {
             return;
         }
 
-        GoToColumn(box.Text);
-        e.Handled = true;
+        foreach (ColumnSidebarItem old in _boundViewModel.ColumnSidebarItems)
+        {
+            old.PropertyChanged -= OnColumnSidebarItemPropertyChanged;
+        }
+
+        string query = _boundViewModel.ColumnSidebarFilter.Trim();
+        var items = new List<ColumnSidebarItem>();
+        foreach (ResultGridColumn column in ResultGrid.Columns)
+        {
+            if (query.Length > 0 &&
+                !column.Header.Contains(query, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var item = new ColumnSidebarItem(
+                column.Index,
+                column.Header,
+                column.Badge,
+                column.TypeClass,
+                ResultGrid.IsColumnVisible(column.Index));
+            item.PropertyChanged += OnColumnSidebarItemPropertyChanged;
+            items.Add(item);
+        }
+
+        _boundViewModel.ColumnSidebarItems = new ObservableCollection<ColumnSidebarItem>(items);
     }
 
-    private void GoToColumn(string? text)
+    private void OnColumnSidebarItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (_boundViewModel?.CurrentResultsTable is not { } table || string.IsNullOrWhiteSpace(text))
+        if (e.PropertyName == nameof(ColumnSidebarItem.IsVisible) &&
+            sender is ColumnSidebarItem item)
+        {
+            ResultGrid.SetColumnVisible(item.Index, item.IsVisible);
+        }
+    }
+
+    private void OnColumnSidebarItemClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: int index } || index < 0 || index >= ResultGrid.Columns.Count)
         {
             return;
         }
 
-        string query = text.Trim();
-        string? match =
-            table.Headers.FirstOrDefault(header => string.Equals(header, query, StringComparison.OrdinalIgnoreCase)) ??
-            table.Headers.FirstOrDefault(header => header.StartsWith(query, StringComparison.OrdinalIgnoreCase)) ??
-            table.Headers.FirstOrDefault(header => header.Contains(query, StringComparison.OrdinalIgnoreCase));
-        if (match is not null)
+        // A hidden column cannot be scrolled to, so reveal it first.
+        if (!ResultGrid.IsColumnVisible(index))
         {
-            ScrollToColumn(match);
+            ResultGrid.SetColumnVisible(index, true);
+            RefreshColumnItems();
         }
+
+        ResultGrid.ScrollToColumn(ResultGrid.Columns[index].Header);
+    }
+
+    public void SetAllColumnsVisible(bool visible)
+    {
+        ResultGrid.SetAllColumnsVisible(visible);
+        RefreshColumnItems();
     }
 
     public void FocusFind()

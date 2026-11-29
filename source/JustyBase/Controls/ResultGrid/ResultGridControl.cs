@@ -51,6 +51,7 @@ public sealed partial class ResultGridControl : UserControl, IDisposable
     private readonly List<Border> _dataSummaryCells = [];
     private readonly List<int> _pinnedColumns = [];
     private readonly HashSet<int> _autoPinnedByGrouping = [];
+    private readonly HashSet<int> _hiddenColumns = [];
     private List<int> _dataColumns = [];
 
     private AvaloniaGrid? _layout;
@@ -526,6 +527,7 @@ public sealed partial class ResultGridControl : UserControl, IDisposable
         _groupColumns.Clear();
         _pinnedColumns.Clear();
         _autoPinnedByGrouping.Clear();
+        _hiddenColumns.Clear();
         _dataColumns.Clear();
         _grouping = null;
         _sortColumn = -1;
@@ -696,6 +698,38 @@ public sealed partial class ResultGridControl : UserControl, IDisposable
     }
 
     public bool IsPinned(int columnIndex) => _pinnedColumns.Contains(columnIndex);
+
+    public bool IsColumnVisible(int columnIndex) =>
+        columnIndex >= 0 && columnIndex < _columns.Count && !_hiddenColumns.Contains(columnIndex);
+
+    /// <summary>Shows or hides a column without changing its order, pin or grouping.</summary>
+    public void SetColumnVisible(int columnIndex, bool visible)
+    {
+        if (columnIndex < 0 || columnIndex >= _columns.Count)
+        {
+            return;
+        }
+
+        bool changed = visible ? _hiddenColumns.Remove(columnIndex) : _hiddenColumns.Add(columnIndex);
+        if (changed)
+        {
+            RebuildModels(preserveScroll: true);
+        }
+    }
+
+    public void SetAllColumnsVisible(bool visible)
+    {
+        _hiddenColumns.Clear();
+        if (!visible)
+        {
+            for (int i = 0; i < _columns.Count; i++)
+            {
+                _hiddenColumns.Add(i);
+            }
+        }
+
+        RebuildModels(preserveScroll: true);
+    }
 
     public IReadOnlyList<int> PinnedColumns => _pinnedColumns;
 
@@ -956,19 +990,22 @@ public sealed partial class ResultGridControl : UserControl, IDisposable
         _frozenSource?.Dispose();
         _dataSource?.Dispose();
 
-        _dataColumns = [.. _columnOrder.Where(column => !_pinnedColumns.Contains(column))];
+        _dataColumns = [.. _columnOrder.Where(column =>
+            !_pinnedColumns.Contains(column) && !_hiddenColumns.Contains(column))];
 
-        _frozenSource = _pinnedColumns.Count > 0
+        List<int> visiblePinned = [.. _pinnedColumns.Where(column => !_hiddenColumns.Contains(column))];
+
+        _frozenSource = visiblePinned.Count > 0
             ? new TreeDataGridCore.FlatTreeDataGridSource<ResultGridRow>(_rows)
             : null;
         if (_frozenSource is not null)
         {
-            foreach (int column in _pinnedColumns)
+            foreach (int column in visiblePinned)
             {
                 _frozenSource.Columns.Add(CreateValueColumn(column));
             }
 
-            _frozenGrid.PresentationOptions = CreatePresentationOptions(_pinnedColumns);
+            _frozenGrid.PresentationOptions = CreatePresentationOptions(visiblePinned);
             _frozenGrid.Model = _frozenSource;
             _frozenGrid.ContextMenu = GridContextMenu;
         }
@@ -1009,9 +1046,13 @@ public sealed partial class ResultGridControl : UserControl, IDisposable
         return valueColumn;
     }
 
+    private List<int> VisiblePinnedColumns() =>
+        [.. _pinnedColumns.Where(column => !_hiddenColumns.Contains(column))];
+
     private double FrozenWidth()
     {
-        if (_pinnedColumns.Count == 0)
+        List<int> visiblePinned = VisiblePinnedColumns();
+        if (visiblePinned.Count == 0)
         {
             return 0;
         }
@@ -1020,7 +1061,7 @@ public sealed partial class ResultGridControl : UserControl, IDisposable
         // configured value). Always size the frozen split from the realized widths, otherwise
         // resizing a pinned column leaves an empty gap (or overlaps the scrollable grid).
         if (_frozenGrid?.Columns is IReadOnlyList<Avalonia.Controls.Models.TreeDataGrid.IColumn> columns &&
-            columns.Count == _pinnedColumns.Count)
+            columns.Count == visiblePinned.Count)
         {
             double realized = columns.Sum(static column => column.ActualWidth);
             if (realized > 0.5)
@@ -1029,7 +1070,7 @@ public sealed partial class ResultGridControl : UserControl, IDisposable
             }
         }
 
-        return _pinnedColumns.Sum(ColumnWidth);
+        return visiblePinned.Sum(ColumnWidth);
     }
 
     private void UpdateSplitLayout()
@@ -1043,14 +1084,15 @@ public sealed partial class ResultGridControl : UserControl, IDisposable
         _appliedFrozenWidth = width;
         string frozenWidth = width.ToString(CultureInfo.InvariantCulture);
         _layout.ColumnDefinitions = new ColumnDefinitions($"{frozenWidth},*");
+        bool hasPinned = VisiblePinnedColumns().Count > 0;
         if (_frozenGrid is not null)
         {
-            _frozenGrid.IsVisible = _pinnedColumns.Count > 0;
+            _frozenGrid.IsVisible = hasPinned;
         }
 
         if (_frozenSummaryHost is not null)
         {
-            _frozenSummaryHost.IsVisible = _aggregates.Count > 0 && _pinnedColumns.Count > 0;
+            _frozenSummaryHost.IsVisible = _aggregates.Count > 0 && hasPinned;
         }
     }
 
@@ -1110,7 +1152,7 @@ public sealed partial class ResultGridControl : UserControl, IDisposable
         if (_frozenSummaryPanel is not null)
         {
             _frozenSummaryPanel.Children.Clear();
-            foreach (int column in _pinnedColumns)
+            foreach (int column in VisiblePinnedColumns())
             {
                 Border cell = CreateSummaryCell(SummaryLines(column), ColumnWidth(column));
                 _frozenSummaryCells.Add(cell);

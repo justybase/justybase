@@ -69,6 +69,9 @@ public interface ISqlResultsViewBridge
     /// <summary>Brings a column header into view by name.</summary>
     void ScrollToColumn(string columnName);
 
+    /// <summary>Shows or hides every column from the left column panel.</summary>
+    void SetAllColumnsVisible(bool visible);
+
     /// <summary>Focuses the find text box.</summary>
     void FocusFind();
 

@@ -28,6 +28,14 @@ public sealed partial class SqlResultsViewModel : Tool, ICleanableViewModel, IDi
     public ISqlResultsViewBridge? ViewBridge { get; set; }
 
     [RelayCommand]
+    private void ToggleColumnSidebar() => IsColumnSidebarVisible = !IsColumnSidebarVisible;
+
+    /// <summary>Parametrized as a string so the XAML bool parameter survives conversion.</summary>
+    [RelayCommand]
+    private void SetAllColumnsVisible(string visible) =>
+        ViewBridge?.SetAllColumnsVisible(bool.TryParse(visible, out bool result) && result);
+
+    [RelayCommand]
     private void GridDoubleClick(GridDoubleClickArg gridDoubleClickArg)
     {
         _activeDocumentManager.InsertTextToActiveDocument(gridDoubleClickArg.Data, gridDoubleClickArg.RawMode);
@@ -64,6 +72,22 @@ public sealed partial class SqlResultsViewModel : Tool, ICleanableViewModel, IDi
 
     [ObservableProperty]
     public partial bool IsColumnDragging { get; set; } = false;
+
+    /// <summary>Left column sidebar, the replacement for the old "go to column" box.</summary>
+    [ObservableProperty]
+    public partial bool IsColumnSidebarVisible { get; set; }
+
+    /// <summary>Zero width collapses the sidebar without removing it from the visual tree.</summary>
+    public string ColumnSidebarWidth => IsColumnSidebarVisible ? "210" : "0";
+
+    partial void OnIsColumnSidebarVisibleChanged(bool value) =>
+        OnPropertyChanged(nameof(ColumnSidebarWidth));
+
+    [ObservableProperty]
+    public partial string ColumnSidebarFilter { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial ObservableCollection<ColumnSidebarItem> ColumnSidebarItems { get; set; } = [];
 
     public bool ShowGroupingPanel => !HasError && (GroupedColumns.Count > 0 || IsColumnDragging);
 

@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using JustyBase.Controls.ResultGrid;
@@ -185,14 +186,19 @@ public sealed class ResultGridNewBehaviorHeadlessTests : HeadlessSessionTestBase
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
 
-        var box = view.FindControl<AutoCompleteBox>("columnAutoComplet")!;
-        Assert.NotNull(box.ItemsSource);
-        box.Text = "COL12";
-        box.RaiseEvent(new KeyEventArgs
-        {
-            RoutedEvent = InputElement.KeyDownEvent,
-            Key = Key.Enter,
-        });
+        // The left column panel replaced the "go to column" autocomplete box.
+        vm.IsColumnSidebarVisible = true;
+        vm.ColumnSidebarFilter = "COL12";
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("COL12", Assert.Single(vm.ColumnSidebarItems).Name);
+
+        Button columnButton = view.GetVisualDescendants().OfType<Button>()
+            .First(button => Equals(button.Content, "COL12"));
+        columnButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
 
         ResultGridControl grid = view.FindControl<ResultGridControl>("ResultGrid")!;
@@ -207,7 +213,9 @@ public sealed class ResultGridNewBehaviorHeadlessTests : HeadlessSessionTestBase
         Rect bounds = header.TranslatePoint(default, grid) is { } origin
             ? new Rect(origin, header.Bounds.Size)
             : default;
-        Assert.True(bounds.X >= 0 && bounds.Right <= grid.Bounds.Width + 1, $"header bounds: {bounds}");
+        // The header must at least be realized and intersect the (now narrower, because
+        // the column sidebar is open) grid viewport.
+        Assert.True(bounds.X < grid.Bounds.Width && bounds.Right > 0, $"header bounds: {bounds}, grid: {grid.Bounds}");
 
         window.Close();
     });

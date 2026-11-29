@@ -21,10 +21,7 @@ public sealed partial class SqlResultsView
         if (args.NewValue is TableOfSqlResults newTable && newTable.Headers.Count > 0)
         {
             view.ResultGrid.SetTable(newTable);
-            if (view.FindControl<AutoCompleteBox>("columnAutoComplet") is { } box)
-            {
-                box.ItemsSource = newTable.Headers;
-            }
+            view.RefreshColumnItems();
         }
     }
 

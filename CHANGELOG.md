@@ -36,6 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Schema search groups now start collapsed, so a broad search no longer floods the tool with thousands of expanded rows.
 - Selecting an aggregate no longer hides the whole table behind the sum. The layout now keeps two rows at all times (the summary row starts at height 0); replacing the row collection with a different count left `Grid.Row=1` arranged over the grid.
 - Double-clicking a group name now expands/collapses that group. The previous single-click handler fired twice on a double click and appeared to do nothing; the expander arrow still works on a single click.
+- The GROUP BY bar no longer occupies a permanent strip: like the VS Code result grid it appears only while a column header is being dragged (as a drop target) or when grouping is active, and hides again otherwise.
 
 ## [1.4.5] - 2026-11-15
 

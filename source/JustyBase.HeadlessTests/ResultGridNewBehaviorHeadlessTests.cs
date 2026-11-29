@@ -17,6 +17,49 @@ namespace JustyBase.HeadlessTests;
 public sealed class ResultGridNewBehaviorHeadlessTests : HeadlessSessionTestBase
 {
     [Fact]
+    public Task GroupingPanel_HiddenUntilGroupingOrHeaderDrag() => RunOnUi(() =>
+    {
+        SqlResultsView view = SqlResultsFindFlowHeadlessTests.CreateView(out var vm);
+        using var lease = vm;
+        var window = new Window { Width = 900, Height = 500, Content = view };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        vm.GridVisible = true;
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
+        var panel = view.FindControl<Border>("GroupingPanelBorder")!;
+        var grid = view.FindControl<ResultGridControl>("ResultGrid")!;
+        Assert.False(panel.IsVisible, "GROUP BY bar should not occupy space when unused");
+
+        // Starting a header drag reveals the drop target; releasing hides it again.
+        TreeDataGridColumnHeader header = grid.GetVisualDescendants()
+            .OfType<TreeDataGridColumnHeader>()
+            .First(item => item.ColumnIndex == 0);
+        TextBlock grip = header.GetVisualDescendants().OfType<TextBlock>()
+            .First(block => block.Classes.Contains("headerDrag"));
+        Point start = grip.TranslatePoint(new Point(4, 7), window)!.Value;
+        Point drag = start + new Point(40, 40);
+        window.MouseDown(start, MouseButton.Left, RawInputModifiers.None);
+        window.MouseMove(drag, RawInputModifiers.LeftMouseButton);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(panel.IsVisible, "GROUP BY bar should appear while dragging a header");
+        window.MouseUp(drag, MouseButton.Left, RawInputModifiers.LeftMouseButton);
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(panel.IsVisible, "GROUP BY bar should hide when the drag ends without grouping");
+
+        // An active grouping keeps it visible.
+        vm.GroupedColumns.Add("A");
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(panel.IsVisible);
+
+        vm.GroupedColumns.Clear();
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(panel.IsVisible);
+        window.Close();
+    });
+
+    [Fact]
     public Task Grouping_FreezesGroupedColumnAndKeepsLabelVisible() => RunOnUi(() =>
     {
         var table = new TableOfSqlResults();

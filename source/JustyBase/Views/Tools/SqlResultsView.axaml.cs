@@ -37,6 +37,7 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
     private SqlResultsViewModel? _boundViewModel;
     private TableOfSqlResults? _boundTable;
     private bool _syncingGroups;
+    private bool _headerDragging;
     private int _previousSelectedRows = -1;
     private Flyout? _copiedNoticeFlyout;
     private Dictionary<string, (Control Host, string Message)> _flyoutOnControls = [];
@@ -61,6 +62,8 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
         ResultGrid.StatusChanged += OnGridStatusChanged;
         ResultGrid.FilterChanged += OnGridFilterChanged;
         ResultGrid.GroupingChanged += OnGridGroupingChanged;
+        ResultGrid.HeaderDragStarted += OnGridHeaderDragStarted;
+        ResultGrid.HeaderDragEnded += OnGridHeaderDragEnded;
         ResultGrid.ColumnHeaderDropped += OnGridColumnHeaderDropped;
         ResultGrid.GridContextMenu = ResultGrid.ContextMenu;
         WireContextMenu();
@@ -116,6 +119,7 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
         ResultGrid.GridContextMenu = ResultGrid.ContextMenu;
         SyncTable();
         SyncGroupColumnsFromViewModel();
+        UpdateGroupingPanelVisibility();
     }
 
     private void UnbindViewModel()
@@ -133,6 +137,7 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
         }
 
         _boundViewModel = null;
+        UpdateGroupingPanelVisibility();
         if (_boundTable is not null)
         {
             _boundTable.FilteredRows.CollectionChanged -= OnRowsChanged;
@@ -149,6 +154,10 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
         else if (e.PropertyName == nameof(SqlResultsViewModel.GridVisible) && _boundViewModel?.GridVisible == true)
         {
             ResultGrid.Focus();
+        }
+        else if (e.PropertyName == nameof(SqlResultsViewModel.HasError))
+        {
+            UpdateGroupingPanelVisibility();
         }
     }
 
@@ -268,6 +277,32 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
         {
             SyncGroupColumnsFromViewModel();
         }
+
+        UpdateGroupingPanelVisibility();
+    }
+
+    /// <summary>
+    /// The GROUP BY bar is only useful when grouping is active, but it is also the drop
+    /// target for drag-to-group. Like the VS Code result grid, reveal it while a header is
+    /// dragged and hide it again otherwise so it does not waste a permanent strip.
+    /// </summary>
+    private void UpdateGroupingPanelVisibility()
+    {
+        GroupingPanelBorder.IsVisible =
+            _boundViewModel is { HasError: false } vm &&
+            (vm.GroupedColumns.Count > 0 || _headerDragging);
+    }
+
+    private void OnGridHeaderDragStarted(object? sender, EventArgs e)
+    {
+        _headerDragging = true;
+        UpdateGroupingPanelVisibility();
+    }
+
+    private void OnGridHeaderDragEnded(object? sender, EventArgs e)
+    {
+        _headerDragging = false;
+        UpdateGroupingPanelVisibility();
     }
 
     private void SyncGroupColumnsFromViewModel()
@@ -328,10 +363,24 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
     private void OnGridColumnHeaderDropped(object? sender, ResultGridColumnDroppedEventArgs e)
     {
         Point? local = ResultGrid.TranslatePoint(e.Position, GroupingPanelBorder);
-        if (local is not { } point ||
-            point.X < 0 || point.Y < 0 ||
-            point.X > GroupingPanelBorder.Bounds.Width ||
-            point.Y > GroupingPanelBorder.Bounds.Height)
+        bool onPanel;
+        if (GroupingPanelBorder.IsVisible &&
+            local is { } point &&
+            GroupingPanelBorder.Bounds.Width > 0 &&
+            GroupingPanelBorder.Bounds.Height > 0)
+        {
+            onPanel = point.X >= 0 && point.Y >= 0 &&
+                      point.X <= GroupingPanelBorder.Bounds.Width &&
+                      point.Y <= GroupingPanelBorder.Bounds.Height;
+        }
+        else
+        {
+            // This very drag may have revealed the panel, so it has no measured bounds yet;
+            // a drop above the grid is unambiguously on the grouping panel.
+            onPanel = e.Position.Y < 0;
+        }
+
+        if (!onPanel)
         {
             return;
         }

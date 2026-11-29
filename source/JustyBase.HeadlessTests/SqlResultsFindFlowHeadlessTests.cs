@@ -158,12 +158,19 @@ public sealed class SqlResultsFindFlowHeadlessTests : HeadlessSessionTestBase
         Point start = grip.TranslatePoint(
             new Point(grip.Bounds.Width / 2, grip.Bounds.Height / 2),
             window)!.Value;
+        window.MouseDown(start, MouseButton.Left, RawInputModifiers.None);
+
+        // The GROUP BY bar is hidden until a drag begins; start the drag first, then aim at it.
+        window.MouseMove(start + new Point(12, -16), RawInputModifiers.LeftMouseButton);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Assert.True(panel.IsVisible, "grouping panel should be revealed during a header drag");
+
         Point end = panel.TranslatePoint(
             new Point(panel.Bounds.Width / 2, panel.Bounds.Height / 2),
             window)!.Value;
-
-        window.MouseDown(start, MouseButton.Left, RawInputModifiers.None);
         window.MouseMove(end, RawInputModifiers.LeftMouseButton);
+        Dispatcher.UIThread.RunJobs();
         window.MouseUp(end, MouseButton.Left, RawInputModifiers.LeftMouseButton);
         Dispatcher.UIThread.RunJobs();
 
@@ -174,6 +181,11 @@ public sealed class SqlResultsFindFlowHeadlessTests : HeadlessSessionTestBase
             $"columns={grid.Columns.Count}; droppedColumn={dropped.ColumnIndex}; " +
             $"start={start}; end={end}; panel={panel.Bounds}; drop={dropped.Position}");
         Assert.Contains("A", vm.GroupedColumns);
+        Assert.True(panel.IsVisible, "grouping panel stays visible while grouping is active");
+
+        vm.GroupedColumns.Clear();
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(panel.IsVisible, "grouping panel hides again when grouping is removed");
         window.Close();
     });
 

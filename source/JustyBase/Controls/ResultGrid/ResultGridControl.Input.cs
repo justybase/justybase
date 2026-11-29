@@ -503,6 +503,7 @@ public sealed partial class ResultGridControl
         if (starting)
         {
             ShowDragGhost(_headerDragColumn, e);
+            HeaderDragStarted?.Invoke(this, EventArgs.Empty);
         }
         else
         {
@@ -558,6 +559,9 @@ public sealed partial class ResultGridControl
                 MoveColumnTo(column, targetColumn);
             }
         }
+
+        // Raised last so the host can still measure the drop target while handling the drop.
+        HeaderDragEnded?.Invoke(this, EventArgs.Empty);
     }
 
     private bool IsWithinHeader(TreeDataGridColumnHeader? header, Point position) =>

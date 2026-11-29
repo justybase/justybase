@@ -99,6 +99,12 @@ public sealed partial class ResultGridControl : UserControl, IDisposable
 
     public event EventHandler? GroupingChanged;
 
+    /// <summary>Raised when a header grip drag starts, so hosts can reveal a drop target.</summary>
+    public event EventHandler? HeaderDragStarted;
+
+    /// <summary>Raised when a header grip drag finishes.</summary>
+    public event EventHandler? HeaderDragEnded;
+
     /// <summary>Raised when a header drag ends; the position is relative to this control.</summary>
     public event EventHandler<ResultGridColumnDroppedEventArgs>? ColumnHeaderDropped;
 

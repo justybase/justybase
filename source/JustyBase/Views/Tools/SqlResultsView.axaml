@@ -182,7 +182,7 @@
         <!-- Grouping panel: the drop target for column headers. -->
         <Border Grid.Row="2" Grid.Column="0"
                 Name="GroupingPanelBorder"
-                IsVisible="{Binding !HasError}"
+                IsVisible="False"
                 Background="{DynamicResource SystemChromeLowColor}"
                 Padding="4 6" MinHeight="26">
             <DockPanel LastChildFill="True" VerticalAlignment="Center">

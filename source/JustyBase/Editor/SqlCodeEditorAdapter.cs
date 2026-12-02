@@ -32,7 +32,8 @@ public sealed class SqlCodeEditorAdapter : IEditorAdapter
     public void Paste() => _editor.Paste();
     public void Undo() => _editor.Undo();
     public void Redo() => _editor.Redo();
-    public void Focus() => _editor.Focus();
+    // TextEditor overrides Focusable to false; only its TextArea accepts keyboard focus.
+    public void Focus() => _editor.TextArea?.Focus();
     public void SelectAll() => _editor.SelectAll();
     public void Select(int startOffset, int length) => _editor.Select(startOffset, length);
     public void Insert(int offset, string text) => _editor.Document?.Insert(offset, text);

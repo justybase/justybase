@@ -38,6 +38,12 @@ public sealed partial class SqlResultsViewModel : Tool, ICleanableViewModel, IDi
     [RelayCommand]
     private void GridDoubleClick(GridDoubleClickArg gridDoubleClickArg)
     {
+        if (gridDoubleClickArg.FocusEditor)
+        {
+            _activeDocumentManager.InsertTextAndFocusActiveDocument(gridDoubleClickArg.Data, gridDoubleClickArg.RawMode);
+            return;
+        }
+
         _activeDocumentManager.InsertTextToActiveDocument(gridDoubleClickArg.Data, gridDoubleClickArg.RawMode);
     }
 

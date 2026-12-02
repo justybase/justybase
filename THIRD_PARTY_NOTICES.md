@@ -1,4 +1,4 @@
-﻿# Third-party notices
+# Third-party notices
 
 JustyBase includes the third-party NuGet packages listed below. The inventory is generated
 from the production dependency graphs (application, plugins, drivers, editor and the required
@@ -18,22 +18,22 @@ Packages: 110. Licenses are taken from each package's nuspec metadata.
 | --- | --- | --- | --- |
 | [Apache.Arrow](https://www.nuget.org/packages/Apache.Arrow/23.0.0) | 23.0.0 | Apache-2.0 | https://arrow.apache.org/ |
 | [Apache.Arrow.Scalars](https://www.nuget.org/packages/Apache.Arrow.Scalars/23.0.0) | 23.0.0 | Apache-2.0 | https://arrow.apache.org/ |
-| [Avalonia](https://www.nuget.org/packages/Avalonia/12.2.0) | 12.2.0 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
+| [Avalonia](https://www.nuget.org/packages/Avalonia/12.2.1) | 12.2.1 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
 | [Avalonia.Angle.Windows.Natives](https://www.nuget.org/packages/Avalonia.Angle.Windows.Natives/2.1.27548.20260419) | 2.1.27548.20260419 | See package license file (LICENSE) | https://avaloniaui.net/ |
 | [Avalonia.AvaloniaEdit](https://www.nuget.org/packages/Avalonia.AvaloniaEdit/12.0.0) | 12.0.0 | MIT | https://github.com/AvaloniaUI/AvaloniaEdit/ |
 | [Avalonia.BuildServices](https://www.nuget.org/packages/Avalonia.BuildServices/12.0.0) | 12.0.0 | MIT | https://avaloniaui.net/ |
-| [Avalonia.Controls.ColorPicker](https://www.nuget.org/packages/Avalonia.Controls.ColorPicker/12.2.0) | 12.2.0 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
-| [Avalonia.Desktop](https://www.nuget.org/packages/Avalonia.Desktop/12.2.0) | 12.2.0 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
-| [Avalonia.FreeDesktop](https://www.nuget.org/packages/Avalonia.FreeDesktop/12.2.0) | 12.2.0 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
-| [Avalonia.FreeDesktop.AtSpi](https://www.nuget.org/packages/Avalonia.FreeDesktop.AtSpi/12.2.0) | 12.2.0 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
-| [Avalonia.HarfBuzz](https://www.nuget.org/packages/Avalonia.HarfBuzz/12.2.0) | 12.2.0 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
+| [Avalonia.Controls.ColorPicker](https://www.nuget.org/packages/Avalonia.Controls.ColorPicker/12.2.1) | 12.2.1 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
+| [Avalonia.Desktop](https://www.nuget.org/packages/Avalonia.Desktop/12.2.1) | 12.2.1 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
+| [Avalonia.FreeDesktop](https://www.nuget.org/packages/Avalonia.FreeDesktop/12.2.1) | 12.2.1 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
+| [Avalonia.FreeDesktop.AtSpi](https://www.nuget.org/packages/Avalonia.FreeDesktop.AtSpi/12.2.1) | 12.2.1 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
+| [Avalonia.HarfBuzz](https://www.nuget.org/packages/Avalonia.HarfBuzz/12.2.1) | 12.2.1 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
 | [Avalonia.Labs.Lottie](https://www.nuget.org/packages/Avalonia.Labs.Lottie/12.2.0) | 12.2.0 | MIT | https://avaloniaui.net/ |
-| [Avalonia.Native](https://www.nuget.org/packages/Avalonia.Native/12.2.0) | 12.2.0 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
-| [Avalonia.Remote.Protocol](https://www.nuget.org/packages/Avalonia.Remote.Protocol/12.2.0) | 12.2.0 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
-| [Avalonia.Skia](https://www.nuget.org/packages/Avalonia.Skia/12.2.0) | 12.2.0 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
-| [Avalonia.Themes.Fluent](https://www.nuget.org/packages/Avalonia.Themes.Fluent/12.2.0) | 12.2.0 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
-| [Avalonia.Win32](https://www.nuget.org/packages/Avalonia.Win32/12.2.0) | 12.2.0 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
-| [Avalonia.X11](https://www.nuget.org/packages/Avalonia.X11/12.2.0) | 12.2.0 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
+| [Avalonia.Native](https://www.nuget.org/packages/Avalonia.Native/12.2.1) | 12.2.1 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
+| [Avalonia.Remote.Protocol](https://www.nuget.org/packages/Avalonia.Remote.Protocol/12.2.1) | 12.2.1 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
+| [Avalonia.Skia](https://www.nuget.org/packages/Avalonia.Skia/12.2.1) | 12.2.1 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
+| [Avalonia.Themes.Fluent](https://www.nuget.org/packages/Avalonia.Themes.Fluent/12.2.1) | 12.2.1 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
+| [Avalonia.Win32](https://www.nuget.org/packages/Avalonia.Win32/12.2.1) | 12.2.1 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
+| [Avalonia.X11](https://www.nuget.org/packages/Avalonia.X11/12.2.1) | 12.2.1 | MIT | https://avaloniaui.net/?utm_source=nuget&utm_medium=referral&utm_content=project_homepage_link |
 | [AvaloniaUI.DiagnosticsSupport](https://www.nuget.org/packages/AvaloniaUI.DiagnosticsSupport/2.2.3) | 2.2.3 | Not declared in package metadata | https://avaloniaui.net/ |
 | [BouncyCastle.Cryptography](https://www.nuget.org/packages/BouncyCastle.Cryptography/2.6.2) | 2.6.2 | MIT | https://www.bouncycastle.org/stable/nuget/csharp/website |
 | [CommunityToolkit.HighPerformance](https://www.nuget.org/packages/CommunityToolkit.HighPerformance/8.4.2) | 8.4.2 | MIT | https://github.com/CommunityToolkit/dotnet |

@@ -226,7 +226,16 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
         OnFileChangedExternalDispatcher = info => { _ = _uiServices.ShowFileDiffDialogAsync(info); };
         UiThreadInvoker = action => Dispatcher.UIThread.Post(action);
     }
-    public void InsertTextRequest(object data, bool rawMode)
+    public void InsertTextRequest(object data, bool rawMode) => InsertTextCore(data, rawMode, focusEditor: false);
+
+    /// <summary>
+    /// Inserts text at the caret of the editor and moves keyboard focus back to it, with the caret
+    /// right behind the inserted text. Used when the insert starts in another focusable surface
+    /// (for example a double-clicked result-grid column header) and the user keeps typing SQL.
+    /// </summary>
+    public void InsertTextRequestAndFocus(object data, bool rawMode) => InsertTextCore(data, rawMode, focusEditor: true);
+
+    private void InsertTextCore(object data, bool rawMode, bool focusEditor)
     {
         string textToInsert = rawMode
             ? data?.ToString() ?? string.Empty
@@ -237,6 +246,11 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
         {
             EditorAdapter.SelectedText = string.Empty;
             EditorAdapter.Insert(EditorAdapter.CaretOffset, textToInsert);
+            if (focusEditor)
+            {
+                FocusEditorAfterInsert();
+            }
+
             return;
         }
 
@@ -251,6 +265,39 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
         editor.TextArea?.Focus();
         editor.SelectedText = "";
         editor.Document.Insert(editor.CaretOffset, textToInsert);
+        if (focusEditor)
+        {
+            FocusEditorAfterInsert();
+        }
+    }
+
+    /// <summary>
+    /// Returns the caret to the editor after an insert triggered elsewhere. Posted so the pointer
+    /// gesture that started the insert finishes its own focus handling first (a grid column header
+    /// is a focusable button and would otherwise keep keyboard focus).
+    /// </summary>
+    private void FocusEditorAfterInsert()
+    {
+        void Focus()
+        {
+            if (EditorAdapter is { } adapter)
+            {
+                adapter.Focus();
+            }
+            else
+            {
+                SqlEditor?.TextArea?.Focus();
+            }
+        }
+
+        if (UiThreadInvoker is { } invoke)
+        {
+            invoke(Focus);
+        }
+        else
+        {
+            Focus();
+        }
     }
 
     [ObservableProperty]

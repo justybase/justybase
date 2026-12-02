@@ -321,6 +321,50 @@ public sealed class ResultGridControlHeadlessTests : HeadlessSessionTestBase
     });
 
     [Fact]
+    public Task HeaderDoubleClick_InsertsColumnNameWithoutSorting() => RunOnUi(() =>
+    {
+        var table = CreateTable();
+        var grid = new ResultGridControl();
+        var window = new Window { Width = 900, Height = 500, Content = grid };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        grid.SetTable(table);
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
+        string? inserted = null;
+        grid.ColumnHeaderDoubleTapped += (_, header) => inserted = header;
+
+        TreeDataGridColumnHeader header = grid.GetVisualDescendants()
+            .OfType<TreeDataGridColumnHeader>()
+            .First(item => item.ColumnIndex == 1);
+        TextBlock label = header.GetVisualDescendants()
+            .OfType<TextBlock>()
+            .First(block => block.Classes.Contains("headerLabel"));
+        Point center = label.TranslatePoint(
+            new Point(label.Bounds.Width / 2, label.Bounds.Height / 2),
+            window)!.Value;
+
+        window.MouseDown(center, MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(center, MouseButton.Left, RawInputModifiers.LeftMouseButton);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(1, grid.SortColumnIndex);
+
+        // The second press of the double click reaches the header with ClickCount=2 and must
+        // insert the name instead of flipping the sort direction.
+        window.MouseDown(center, MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(center, MouseButton.Left, RawInputModifiers.LeftMouseButton);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal("STATUS", inserted);
+        Assert.Equal(1, grid.SortColumnIndex);
+        Assert.False(grid.SortDescending);
+
+        window.Close();
+    });
+
+    [Fact]
     public Task HeaderClick_SortsColumn() => RunOnUi(() =>
     {
         var table = CreateTable();

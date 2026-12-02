@@ -63,6 +63,7 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
 
         ResultGrid.SelectionChanged += OnGridSelectionChanged;
         ResultGrid.CellDoubleTapped += OnGridCellDoubleTapped;
+        ResultGrid.ColumnHeaderDoubleTapped += OnGridColumnHeaderDoubleTapped;
         ResultGrid.StatusChanged += OnGridStatusChanged;
         ResultGrid.FilterChanged += OnGridFilterChanged;
         ResultGrid.GroupingChanged += OnGridGroupingChanged;
@@ -561,6 +562,17 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
     private void OnGridCellDoubleTapped(object? sender, ResultGridCellEventArgs e)
     {
         GridDoubleClickCommand?.Execute(new GridDoubleClickArg(e.Row.Fields[e.ColumnIndex] ?? e.Text, false));
+    }
+
+    /// <summary>Double-clicking a column header inserts the column name into the active SQL document.</summary>
+    private void OnGridColumnHeaderDoubleTapped(object? sender, string e)
+    {
+        if (!string.IsNullOrEmpty(e))
+        {
+            // The column name is an identifier, so it is inserted verbatim instead of SQL-quoted.
+            // Focus goes back to the editor: the user double-clicked to complete typing a query.
+            GridDoubleClickCommand?.Execute(new GridDoubleClickArg(e, true, FocusEditor: true));
+        }
     }
 
     private void OnGridStatusChanged(object? sender, string e)

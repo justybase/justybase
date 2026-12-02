@@ -94,6 +94,9 @@ public sealed partial class ResultGridControl : UserControl, IDisposable
 
     public event EventHandler<ResultGridCellEventArgs>? CellDoubleTapped;
 
+    /// <summary>Raised when a column header is double-clicked; carries the header text as declared.</summary>
+    public event EventHandler<string>? ColumnHeaderDoubleTapped;
+
     public event EventHandler<string>? StatusChanged;
 
     public event EventHandler? FilterChanged;

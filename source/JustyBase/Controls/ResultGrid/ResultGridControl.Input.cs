@@ -28,6 +28,7 @@ public sealed partial class ResultGridControl
     private int _headerDragColumn = -1;
     private Point _headerDragStart;
     private bool _headerDragActive;
+    private int _headerClickCount;
     private List<CellAddress> _findMatches = [];
     private int _findIndex = -1;
 
@@ -450,6 +451,9 @@ public sealed partial class ResultGridControl
             _headerDragColumn = ToUnifiedColumn(grid, header.ColumnIndex);
             _headerDragStart = e.GetPosition(this);
             _headerDragActive = false;
+            // The double-click inserts the column name; the release that follows the second
+            // press must not flip the sort again like a separate header click would.
+            _headerClickCount = e.ClickCount;
             AttachHeaderDragTracking();
             return;
         }
@@ -663,6 +667,7 @@ public sealed partial class ResultGridControl
         }
 
         bool wasDragging = _headerDragActive;
+        int clickCount = _headerClickCount;
         int column = _headerDragColumn;
         TreeDataGrid? sourceGrid = _headerDragGrid;
         TreeDataGridColumnHeader? header = _headerDragSource;
@@ -673,14 +678,24 @@ public sealed partial class ResultGridControl
         _headerDragGrid = null;
         _headerDragColumn = -1;
         _headerDragActive = false;
+        _headerClickCount = 0;
 
         if (!wasDragging)
         {
             // A plain press/release sorts the column, exactly like clicking the old grid header.
             // The event stays unhandled so the pointer device completes its normal release path.
+            // The second press of a double-click reports ClickCount=2 and inserts the column
+            // name in the active SQL document instead of toggling the sort back.
             if (IsWithinHeader(header, position))
             {
-                ToggleSort(column);
+                if (clickCount > 1)
+                {
+                    RaiseColumnHeaderDoubleTapped(column);
+                }
+                else
+                {
+                    ToggleSort(column);
+                }
             }
 
             return;
@@ -709,6 +724,14 @@ public sealed partial class ResultGridControl
         header is not null &&
         header.TranslatePoint(default, this) is { } origin &&
         new Rect(origin, header.Bounds.Size).Contains(position);
+
+    private void RaiseColumnHeaderDoubleTapped(int columnIndex)
+    {
+        if (columnIndex >= 0 && columnIndex < _columns.Count)
+        {
+            ColumnHeaderDoubleTapped?.Invoke(this, _columns[columnIndex].Header);
+        }
+    }
 
     private bool TryFindHeaderAt(
         Point position,

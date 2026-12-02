@@ -10,6 +10,10 @@ internal sealed class TestApp : Application
     public override void Initialize()
     {
         Styles.Add(new FluentTheme());
+        Styles.Add(new StyleInclude(new Uri("avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml"))
+        {
+            Source = new Uri("avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml")
+        });
         Styles.Add(new StyleInclude(new Uri("avares://TreeDataGrid.Avalonia/Themes/Fluent.axaml"))
         {
             Source = new Uri("avares://TreeDataGrid.Avalonia/Themes/Fluent.axaml")

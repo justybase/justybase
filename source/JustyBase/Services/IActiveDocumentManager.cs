@@ -14,6 +14,12 @@ public interface IActiveDocumentManager
     bool IsLastDocument();
     void ResultsFromActiveTab(SqlDocumentViewModel viewModel);
     void InsertTextToActiveDocument(object data, bool rawMode);
+
+    /// <summary>
+    /// Inserts text at the caret of the active SQL document and moves keyboard focus back to
+    /// that editor, so the user can keep typing where the text landed.
+    /// </summary>
+    void InsertTextAndFocusActiveDocument(object data, bool rawMode);
     void AddNewDocumentFromFile(IEnumerable<string> files);
     SqlDocumentViewModel? FindOpenSqlDocument(string? documentId, string? filePath);
     void FocusSqlDocument(SqlDocumentViewModel document);

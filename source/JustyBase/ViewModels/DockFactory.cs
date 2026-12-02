@@ -785,6 +785,11 @@ public sealed class DockFactory(IGeneralApplicationData generalApplicationData, 
         ResolveActiveSqlDocumentViewModel()?.InsertTextRequest(data, rawMode);
     }
 
+    public void InsertTextAndFocusActiveDocument(object data, bool rawMode)
+    {
+        ResolveActiveSqlDocumentViewModel()?.InsertTextRequestAndFocus(data, rawMode);
+    }
+
     public void InsertSnippetTextToActiveDocument(string text, string connectionName)
     {
         var activeSqlDocument = ResolveActiveSqlDocumentViewModel();

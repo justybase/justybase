@@ -81,10 +81,10 @@
 		<!-- Result grid renderer: TreeDataGrid core + Avalonia control (the C3 result-grid path). -->
 		<PackageReference Include="TreeDataGrid.Core" Version="12.2.0" />
 		<PackageReference Include="TreeDataGrid.Controls.Avalonia" Version="12.2.0" />
-		<PackageReference Include="Avalonia.Controls.ColorPicker" Version="12.2.0" />
-		<PackageReference Include="Avalonia.Desktop" Version="12.2.0" />
+		<PackageReference Include="Avalonia.Controls.ColorPicker" Version="12.2.1" />
+		<PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
 		<PackageReference Include="Avalonia.Labs.Lottie" Version="12.2.0" Condition="'$(EnableLottie)' == 'true'" />
-		<PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.0" />
+		<PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
 		<PackageReference Include="Dock.Model.Mvvm" Version="12.2.0" />
 		<PackageReference Include="Dock.Model" Version="12.2.0" />

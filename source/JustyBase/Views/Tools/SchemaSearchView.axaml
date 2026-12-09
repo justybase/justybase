@@ -12,10 +12,15 @@
              x:DataType="vm:SchemaSearchViewModel" 
 			 x:Name="searchControlRoot">
 	<UserControl.Resources>
-		<!-- Keep grouped search rows just as shallow as the schema tree. -->
-		<x:Double x:Key="TreeViewItemIndent">8</x:Double>
-		<x:Double x:Key="TreeViewItemExpandCollapseChevronSize">12</x:Double>
-		<Thickness x:Key="TreeViewItemExpandCollapseChevronMargin">2,0,4,0</Thickness>
+		<ResourceDictionary>
+			<ResourceDictionary.MergedDictionaries>
+				<ResourceInclude Source="avares://JustyBase/Themes/CompactTreeViewItemTheme.axaml" />
+			</ResourceDictionary.MergedDictionaries>
+			<!-- Keep grouped search rows just as shallow as the schema tree. The Fluent template
+			     reads this key as a DynamicResource; its chevron margin is StaticResource there,
+			     hence the compact TreeViewItem theme merged above. -->
+			<x:Double x:Key="TreeViewItemIndent">8</x:Double>
+		</ResourceDictionary>
 	</UserControl.Resources>
 	<Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Focusable="True">
 		<StackPanel Orientation="Horizontal" Grid.Row="0">
@@ -95,7 +100,7 @@ Data="M24 16.4999C19.8579 16.4999 16.5 19.8578 16.5 23.9999C16.5 28.1421 19.8579
 		<!-- Uniform-height rows + logical scroll. Details use their own layout row so
 		     they reduce the grid area instead of being drawn over a selected row. -->
 		<Grid Grid.Row="3" RowDefinitions="Auto,Auto,*" IsEnabled="{Binding GridEnabled}">
-			<Grid ColumnDefinitions="36,*,120" Margin="0 2 12 0">
+			<Grid ColumnDefinitions="20,*,120" Margin="0 2 12 0">
 				<TextBlock Text="Type" FontWeight="SemiBold" FontSize="11" Margin="4 0"
 						   VerticalAlignment="Center"/>
 				<TextBlock Grid.Column="1" Text="Name" FontWeight="SemiBold" FontSize="11" Margin="4 0"
@@ -129,8 +134,9 @@ Data="M24 16.4999C19.8579 16.4999 16.5 19.8578 16.5 23.9999C16.5 28.1421 19.8579
 					  AutomationProperties.AutomationId="SchemaSearchGrid">
 				<TreeView.Styles>
 					<Style Selector="TreeViewItem">
+						<Setter Property="Theme" Value="{StaticResource CompactTreeViewItemTheme}"/>
 						<Setter Property="MinHeight" Value="22"/>
-						<Setter Property="Padding" Value="4,0"/>
+						<Setter Property="Padding" Value="2,0,0,0"/>
 						<Setter Property="IsExpanded" Value="False"/>
 					</Style>
 				</TreeView.Styles>
@@ -154,7 +160,7 @@ Data="M24 16.4999C19.8579 16.4999 16.5 19.8578 16.5 23.9999C16.5 28.1421 19.8579
 						</Border>
 					</TreeDataTemplate>
 					<TreeDataTemplate DataType="model:SchemaSearchItem" x:DataType="model:SchemaSearchItem">
-						<Grid ColumnDefinitions="36,*,120" MinHeight="22">
+						<Grid ColumnDefinitions="20,*,120" MinHeight="22">
 							<Image Width="16" Height="16"
 								   VerticalAlignment="Center"
 								   HorizontalAlignment="Center"

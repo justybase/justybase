@@ -7,12 +7,17 @@
         <KeyBinding Gesture="Enter" Command="{Binding GoToSelectedItemCommand}"/>
     </UserControl.KeyBindings>
     <UserControl.Resources>
-        <StreamGeometry x:Key="OutlineRefreshPath">M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z</StreamGeometry>
-        <!-- Shrink the Fluent TreeView chrome inside this panel (compact VS Code rows) -->
-        <x:Double x:Key="TreeViewItemMinHeight">24</x:Double>
-        <x:Double x:Key="TreeViewItemIndent">12</x:Double>
-        <x:Double x:Key="TreeViewItemExpandCollapseChevronSize">12</x:Double>
-        <Thickness x:Key="TreeViewItemExpandCollapseChevronMargin">4,0,4,0</Thickness>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="avares://JustyBase/Themes/CompactTreeViewItemTheme.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <StreamGeometry x:Key="OutlineRefreshPath">M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z</StreamGeometry>
+            <!-- Shrink the Fluent TreeView chrome inside this panel (compact VS Code rows).
+                 Indent is read by the template as a DynamicResource; its chevron margin is
+                 StaticResource there, hence the compact TreeViewItem theme merged above. -->
+            <x:Double x:Key="TreeViewItemMinHeight">24</x:Double>
+            <x:Double x:Key="TreeViewItemIndent">12</x:Double>
+        </ResourceDictionary>
     </UserControl.Resources>
     <UserControl.Styles>
         <!-- Borderless VS Code style icon button -->
@@ -40,6 +45,7 @@
                   Tapped="OutlineTree_Tapped">
             <TreeView.Styles>
                 <Style Selector="TreeViewItem">
+                    <Setter Property="Theme" Value="{StaticResource CompactTreeViewItemTheme}"/>
                     <Setter Property="Padding" Value="1"/>
                     <Setter Property="MinHeight" Value="22"/>
                     <Setter Property="IsExpanded" Value="True"/>

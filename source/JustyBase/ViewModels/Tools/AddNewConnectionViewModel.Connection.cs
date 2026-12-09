@@ -322,6 +322,7 @@ public sealed partial class AddNewConnectionViewModel
         bool deleted = _generalApplicationData.DeleteFromLoginData(ConName);
         if (deleted)
         {
+            DatabaseServiceHelpers.RemoveCachedConnection(ConName);
             _generalApplicationData.SaveConfig();
         }
 

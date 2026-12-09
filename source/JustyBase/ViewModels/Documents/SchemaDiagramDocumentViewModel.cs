@@ -76,8 +76,7 @@ public sealed partial class SchemaDiagramDocumentViewModel : DocumentBaseVM
                 return;
             }
 
-            (IReadOnlyList<(string Name, IReadOnlyList<string> Columns, IReadOnlyList<string> PrimaryKeyColumns)> inputs,
-                IReadOnlyList<DatabaseForeignKey> foreignKeys) = await Task.Run(() =>
+            (IReadOnlyList<SchemaDiagramTable> tables, double width, double height, IReadOnlyList<DatabaseForeignKey> foreignKeys) = await Task.Run(() =>
             {
                 List<(string, IReadOnlyList<string>, IReadOnlyList<string>)> tableInputs = [];
                 foreach (DatabaseObject table in service.GetDbObjects(database, schema, "", TypeInDatabaseEnum.Table))
@@ -90,16 +89,15 @@ public sealed partial class SchemaDiagramDocumentViewModel : DocumentBaseVM
                 }
 
                 List<DatabaseForeignKey> keys = service.GetForeignKeys(database, schema, null).ToList();
-                return (tableInputs, keys);
+                (IReadOnlyList<SchemaDiagramTable> computedTables, double computedWidth, double computedHeight) =
+                    SchemaDiagramLayout.Compute(tableInputs, keys);
+                return (computedTables, computedWidth, computedHeight, (IReadOnlyList<DatabaseForeignKey>)keys);
             });
 
             if (generation != _loadGeneration)
             {
                 return;
             }
-
-            (IReadOnlyList<SchemaDiagramTable> tables, double width, double height) =
-                SchemaDiagramLayout.Compute(inputs, foreignKeys);
 
             await UiThreadMarshal.InvokeAsync(() =>
             {

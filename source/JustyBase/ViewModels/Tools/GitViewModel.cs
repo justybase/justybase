@@ -871,6 +871,28 @@ public sealed partial class GitViewModel : Tool, IDisposable
         await RefreshCommitsAsync().ConfigureAwait(false);
     }
 
+    private void ApplyCommitRows(
+        IReadOnlyList<GitCommitInfo> commits,
+        GitRepoStatus status,
+        string? upstream)
+    {
+        Commits.Clear();
+        IReadOnlyList<GitGraphRow> graph = GitGraphLayout.Compute(commits);
+        for (int i = 0; i < commits.Count; i++)
+        {
+            bool isHead = i == 0;
+            GitCommitItem item = GitCommitItem.From(
+                commits[i],
+                isCurrent: isHead,
+                branchLabel: isHead ? status.BranchName : null,
+                upstreamLabel: isHead ? upstream : null);
+            item.Graph = graph[i];
+            Commits.Add(item);
+        }
+
+        ApplyCommitFilter();
+    }
+
     private async Task RefreshCommitsAsync()
     {
         if (!IsGitAvailable || string.IsNullOrWhiteSpace(SelectedRepoPath))
@@ -888,21 +910,9 @@ public sealed partial class GitViewModel : Tool, IDisposable
             await OnUiAsync(() =>
             {
                 string? previousHash = _selectedCommitHash;
-                Commits.Clear();
-                IReadOnlyList<GitGraphRow> graph = GitGraphLayout.Compute(commits);
-                for (int i = 0; i < commits.Count; i++)
-                {
-                    bool isHead = i == 0;
-                    GitCommitItem item = GitCommitItem.From(
-                        commits[i],
-                        isCurrent: isHead,
-                        branchLabel: isHead ? status.BranchName : null,
-                        upstreamLabel: isHead ? upstream : null);
-                    item.Graph = graph[i];
-                    Commits.Add(item);
-                }
 
-                ApplyCommitFilter();
+                ApplyCommitRows(commits, status, upstream);
+
                 AmendCommand.NotifyCanExecuteChanged();
                 UndoLastCommitCommand.NotifyCanExecuteChanged();
 
@@ -1941,16 +1951,7 @@ public sealed partial class GitViewModel : Tool, IDisposable
 
                 string? previousHash = _selectedCommitHash;
 
-                Commits.Clear();
-                for (int i = 0; i < commits.Count; i++)
-                {
-                    bool isHead = i == 0;
-                    Commits.Add(GitCommitItem.From(
-                        commits[i],
-                        isCurrent: isHead,
-                        branchLabel: isHead ? status.BranchName : null,
-                        upstreamLabel: isHead ? upstream : null));
-                }
+                ApplyCommitRows(commits, status, upstream);
 
                 Branches.Clear();
                 foreach (GitBranchInfo branch in branches)
@@ -1963,8 +1964,6 @@ public sealed partial class GitViewModel : Tool, IDisposable
                 foreach (GitStashInfo stash in stashes)
                     Stashes.Add(GitStashItem.From(stash));
                 OnPropertyChanged(nameof(HasStashes));
-
-                ApplyCommitFilter();
 
                 int total = StagedCount + UnstagedCount;
                 StatusMessage = total == 0

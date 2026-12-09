@@ -196,9 +196,9 @@ public sealed class DatabaseServiceRegistry
             {
                 try
                 {
+                    (string sshHost, int sshPort) = ResolveSshTarget(ip, port, typedDriver);
                     connectionOptions = ApplySshTunnel(
-                        cacheKey, sshOptions, ip ?? string.Empty,
-                        ResolveTargetPort(port, typedDriver), transient: false, connectionOptions);
+                        cacheKey, sshOptions, sshHost, sshPort, transient: false, connectionOptions);
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
@@ -299,11 +299,12 @@ public sealed class DatabaseServiceRegistry
 
         if (loginData.SshOptions is { Enabled: true } sshOptions)
         {
+            (string sshHost, int sshPort) = ResolveSshTarget(loginData.Server, loginData.Port, typedDriver);
             connectionOptions = ApplySshTunnel(
                 NormalizeConnectionName(loginData.ConnectionName ?? string.Empty),
                 sshOptions,
-                loginData.Server ?? string.Empty,
-                ResolveTargetPort(loginData.Port, typedDriver),
+                sshHost,
+                sshPort,
                 transient: true,
                 connectionOptions);
         }
@@ -341,8 +342,26 @@ public sealed class DatabaseServiceRegistry
         };
     }
 
-    private static int ResolveTargetPort(string? port, DatabaseTypeEnum typedDriver)
+    private static (string Host, int Port) ResolveSshTarget(string? host, string? port, DatabaseTypeEnum typedDriver)
     {
+        string targetHost = host ?? string.Empty;
+        int targetPort = ResolveTargetPort(port, typedDriver);
+
+        // MySQL profiles may carry "host:port" in Server; ssh -L needs them split.
+        int colon = targetHost.IndexOf(':');
+        if (colon > 0
+            && colon == targetHost.LastIndexOf(':')
+            && int.TryParse(targetHost[(colon + 1)..], out int embeddedPort)
+            && embeddedPort > 0)
+        {
+            targetHost = targetHost[..colon];
+            targetPort = embeddedPort;
+        }
+
+        return (targetHost, targetPort);
+    }
+
+    private static int ResolveTargetPort(string? port, DatabaseTypeEnum typedDriver)    {
         if (int.TryParse(port, out int parsed) && parsed > 0)
         {
             return parsed;
@@ -405,9 +424,8 @@ public sealed class DatabaseServiceRegistry
 
     private void RemoveCachedService(string connectionName)
     {
-        lock (_lockCachedDbServices)
-        {
-            _cachedDbServices.Remove(connectionName);
-        }
+        // Route through the shared removal so the service and its SSH tunnel are both
+        // released (a failed schema load used to keep a stale forward alive).
+        RemoveCachedConnection(connectionName);
     }
 }

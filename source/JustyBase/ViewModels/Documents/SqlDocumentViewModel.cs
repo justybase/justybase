@@ -280,7 +280,7 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
     /// invariant culture, so no thousand separators or culture-specific decimal commas leak into
     /// the statement; strings and dates are single-quoted with embedded quotes doubled.
     /// </summary>
-    private static string FormatSqlLiteral(object? data)
+    internal static string FormatSqlLiteral(object? data)
     {
         if (data is null || data is DBNull)
         {
@@ -307,6 +307,16 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
             return "X'" + Convert.ToHexString(bytes) + "'";
         }
 
+        if (data is Guid guid)
+        {
+            return "'" + guid.ToString("D", CultureInfo.InvariantCulture) + "'";
+        }
+
+        if (data is TimeSpan timeSpan)
+        {
+            return "'" + timeSpan.ToString("c", CultureInfo.InvariantCulture) + "'";
+        }
+
         if (data is DateTime dateTime)
         {
             return "'" + dateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + "'";
@@ -327,7 +337,8 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
             return "'" + timeOnly.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + "'";
         }
 
-        if (data is IFormattable formattable && data is not Enum)
+        if (data is IFormattable formattable
+            && data is byte or sbyte or short or ushort or int or uint or long or ulong or float or double or decimal)
         {
             string? formatted = formattable.ToString(null, CultureInfo.InvariantCulture);
             if (!string.IsNullOrEmpty(formatted))

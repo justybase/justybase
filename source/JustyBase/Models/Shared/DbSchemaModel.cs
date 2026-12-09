@@ -61,7 +61,15 @@ public sealed partial class DbSchemaModel : ObservableObject, IDatabaseSchemaIte
                 var schemas = schemaService.GetSchemas(Name, "");
                 foreach (var item in schemas)
                 {
-                    newNodeCollection.Add(new DbSchemaModel(TypeInDatabaseEnum.Schema, this.DatabaseTypeEnumValue, _generalApplicationData) { Parent = this, Name = item, Info = "schema", ConnectionName = ConnectionName, Database = Name });
+                    newNodeCollection.Add(new DbSchemaModel(TypeInDatabaseEnum.Schema, this.DatabaseTypeEnumValue, _generalApplicationData)
+                    {
+                        Parent = this,
+                        Name = item,
+                        Info = "schema",
+                        ConnectionName = ConnectionName,
+                        Database = Name,
+                        CurrentSchema = item
+                    });
                 }
 
                 DatabaseCapabilities databaseCapabilities = DatabaseCapabilitiesCatalog.For(databaseTypeEnum);

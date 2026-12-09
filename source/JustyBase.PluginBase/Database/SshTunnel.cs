@@ -172,9 +172,13 @@ public sealed class SshTunnel : IDisposable
                 _process.WaitForExit(2000);
             }
         }
-        catch (InvalidOperationException)
+        catch (Exception ex) when (ex is InvalidOperationException
+            or System.ComponentModel.Win32Exception
+            or AggregateException
+            or NotSupportedException)
         {
-            // Already exited between the check and Kill.
+            // Already exited between the check and Kill, or the OS refused the kill
+            // (access denied). Cleanup stays best-effort: never throw from Dispose.
         }
         finally
         {
@@ -251,6 +255,8 @@ public sealed class SshTunnelManager
 {
     private readonly ConcurrentDictionary<string, SshTunnel> _tunnels =
         new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, object> _startGates =
+        new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, byte> _cancelledStarts =
         new(StringComparer.OrdinalIgnoreCase);
 
@@ -260,7 +266,13 @@ public sealed class SshTunnelManager
     public SshTunnel StartTransient(string connectionName, SshTunnelOptions options, string targetHost, int targetPort) =>
         Start("transient", connectionName, options, targetHost, targetPort);
 
-    public void StopCached(string connectionName) => Stop("cached", connectionName);
+    public void StopCached(string connectionName)
+    {
+        // A cached start may be in flight (first connect); remember the stop so a tunnel
+        // that finishes connecting afterwards is disposed instead of staying owned.
+        _cancelledStarts.TryAdd("cached:" + connectionName, 0);
+        Stop("cached", connectionName);
+    }
 
     public void StopTransient(string connectionName)
     {
@@ -273,33 +285,40 @@ public sealed class SshTunnelManager
     private SshTunnel Start(string scope, string connectionName, SshTunnelOptions options, string targetHost, int targetPort)
     {
         string key = scope + ":" + connectionName;
-        _cancelledStarts.TryRemove(key, out _);
-        if (_tunnels.TryGetValue(key, out SshTunnel? existing))
+
+        // Serialize starts per connection: two simultaneous first connects (schema load
+        // and F5) used to launch two ssh processes and leak the loser.
+        object gate = _startGates.GetOrAdd(key, static _ => new object());
+        lock (gate)
         {
-            if (existing.IsAlive)
+            _cancelledStarts.TryRemove(key, out _);
+            if (_tunnels.TryGetValue(key, out SshTunnel? existing))
             {
-                return existing;
+                if (existing.IsAlive)
+                {
+                    return existing;
+                }
+
+                // The ssh process died (network drop): drop the stale owner so its Process
+                // handle is released before a replacement is tracked.
+                if (_tunnels.TryRemove(key, out SshTunnel? dead))
+                {
+                    dead.Dispose();
+                }
             }
 
-            // The ssh process died (network drop): drop the stale owner so its Process
-            // handle is released before a replacement is tracked.
-            if (_tunnels.TryRemove(key, out SshTunnel? dead))
+            SshTunnel tunnel = SshTunnel.Start(options, targetHost, targetPort);
+            if (_cancelledStarts.TryRemove(key, out _))
             {
-                dead.Dispose();
+                // Cancelled while connecting (probe timeout): the caller already gave up, so
+                // keep nothing alive. Its connect attempt then fails with a normal refusal.
+                tunnel.Dispose();
+                return tunnel;
             }
-        }
 
-        SshTunnel tunnel = SshTunnel.Start(options, targetHost, targetPort);
-        if (_cancelledStarts.TryRemove(key, out _))
-        {
-            // Cancelled while connecting (probe timeout): the caller already gave up, so
-            // keep nothing alive. Its connect attempt then fails with a normal refusal.
-            tunnel.Dispose();
+            _tunnels[key] = tunnel;
             return tunnel;
         }
-
-        _tunnels[key] = tunnel;
-        return tunnel;
     }
 
     private void Stop(string scope, string connectionName)

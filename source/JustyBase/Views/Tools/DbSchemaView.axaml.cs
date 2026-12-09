@@ -23,6 +23,15 @@ public partial class DbSchemaView : UserControl
         btConnectionsSettings.Click += BtConnectionsSettings_Click;
         cmSchema.Opening += SchemaContextMenu_ContextMenuOpening;
         dbSchemaTree.DoubleTapped += DbSchemaView_DoubleTapped;
+        dbSchemaTree.NodeActivated += DbSchemaView_NodeActivated;
+    }
+
+    private void DbSchemaView_NodeActivated(object? sender, EventArgs e)
+    {
+        if (ViewModel?.SelectedSchemaItem is IDatabaseSchemaItem schemaModel)
+        {
+            IDatabaseSchemaItem.InsertDoubleClicked(schemaModel);
+        }
     }
 
     private async void BtConnectionsSettings_Click(object? sender, RoutedEventArgs e)

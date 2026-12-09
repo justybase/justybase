@@ -1,4 +1,4 @@
-using Avalonia.Threading;
+﻿using Avalonia.Threading;
 using JustyBase.Models.Tools;
 using JustyBase.PluginCommon.Enums;
 using JustyBase.PluginDatabaseBase.Database;
@@ -59,17 +59,24 @@ public sealed class DbSchemaResponsivenessTests : HeadlessSessionTestBase
 
         try
         {
+            // Collapsed: reading Children must not start a load (or a connection
+            // attempt). Only the seeded placeholder is present, for the chevron.
             _ = node.Children;
-
-            // A fast load must not flash a "Loading…" row and swallow the first
-            // expand click; the placeholder appears only after the delay.
-            Assert.Empty(node.Children);
+            Assert.Single(node.Children);
+            Assert.Equal("Loading…", node.Children[0].Name);
             Assert.False(node.IsLoading);
+            Assert.False(node.AreChildrenLoaded);
+            Assert.False(loadStarted.Wait(TimeSpan.FromMilliseconds(200)),
+                "GetDatabases was called before the node was expanded");
 
-            Assert.True(loadStarted.Wait(TimeSpan.FromSeconds(10)), "GetDatabases was never called");
+            node.IsExpanded = true;
 
+            Assert.True(loadStarted.Wait(TimeSpan.FromSeconds(10)), "GetDatabases was never called after expand");
+
+            // The "Loading" flag appears only after the placeholder delay, so a fast
+            // load never flashes it; the gated load cannot finish before we observe it.
             var deadline = DateTime.UtcNow.AddSeconds(10);
-            while (DateTime.UtcNow < deadline && node.Children.Count == 0)
+            while (DateTime.UtcNow < deadline && !node.IsLoading)
             {
                 Dispatcher.UIThread.RunJobs();
                 Thread.Sleep(20);
@@ -128,8 +135,10 @@ public sealed class DbSchemaResponsivenessTests : HeadlessSessionTestBase
         var raised = 0;
         node.ChildrenLoaded += (_, _) => raised++;
 
-        _ = node.Children;
-        Assert.Empty(node.Children);
+        // Only expanding the node starts the load; the seeded placeholder is
+        // present from construction but must not count as loaded children.
+        Assert.False(node.AreChildrenLoaded);
+        node.IsExpanded = true;
 
         var deadline = DateTime.UtcNow.AddSeconds(10);
         while (DateTime.UtcNow < deadline

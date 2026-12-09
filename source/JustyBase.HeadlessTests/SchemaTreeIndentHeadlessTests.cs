@@ -108,7 +108,6 @@ public sealed class SchemaTreeIndentHeadlessTests : HeadlessSessionTestBase
         {
             Name = "NPS_UBUNTU_PROXMOX",
             ConnectionName = "NPS_UBUNTU_PROXMOX",
-            IsExpanded = true,
         };
         var child = new DbSchemaModel(TypeInDatabaseEnum.dbase, DatabaseTypeEnum.NetezzaSQL, appData.Object)
         {
@@ -116,10 +115,11 @@ public sealed class SchemaTreeIndentHeadlessTests : HeadlessSessionTestBase
             ConnectionName = "NPS_UBUNTU_PROXMOX",
             Parent = root,
         };
-        // Pre-loaded children: reading Children would kick off a real database load.
+        // Pre-loaded children: expanding must not kick off a real database load.
         MarkChildrenLoaded(root);
         MarkChildrenLoaded(child);
         ((ObservableCollection<DbSchemaModel>)root.LoadedChildren).Add(child);
+        root.IsExpanded = true;
 
         var addConnection = new AddNewConnectionViewModel(
             Mock.Of<IFactory>(),
@@ -181,10 +181,14 @@ public sealed class SchemaTreeIndentHeadlessTests : HeadlessSessionTestBase
         }
     }
 
-    private static void MarkChildrenLoaded(DbSchemaModel model) =>
+    private static void MarkChildrenLoaded(DbSchemaModel model)
+    {
         typeof(DbSchemaModel)
             .GetField("_childrenLoaded", BindingFlags.NonPublic | BindingFlags.Instance)!
             .SetValue(model, true);
+        // Drop the constructor-seeded loading placeholder: this node pretends to be loaded.
+        ((ObservableCollection<DbSchemaModel>)model.LoadedChildren).Clear();
+    }
 
     private static double FindIndent(TreeView tree)
     {

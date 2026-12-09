@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using JustyBase.Common.Contracts;
 using JustyBase.PluginCommon.Enums;
 using JustyBase.PluginDatabaseBase.Database;
@@ -44,7 +44,23 @@ public sealed partial class DbSchemaModel
         ActualTypeInDatabase = typeInDatabase;
         IsExpandedable = GetExpInfo();
         Self = this;
+        if (IsExpandedable)
+        {
+            // Seed a placeholder so the tree shows the expand chevron without loading
+            // (and, for connection roots, without connecting). Real children replace it
+            // when the node is first expanded; see OnIsExpandedChanged.
+            _children.Add(CreateLoadingPlaceholder());
+        }
     }
+
+    private DbSchemaModel CreateLoadingPlaceholder() => new(
+        TypeInDatabaseEnum.otherNoneEntry, DatabaseTypeEnumValue, _generalApplicationData, _resolver)
+    {
+        Name = "Loading…",
+        Parent = this,
+        ConnectionName = ConnectionName,
+        IsExpandedable = false,
+    };
 
     private bool GetExpInfo()
     {
@@ -94,6 +110,11 @@ public sealed partial class DbSchemaModel
         }
 
         _children.Clear();
+        if (IsExpandedable)
+        {
+            _children.Add(CreateLoadingPlaceholder());
+        }
+
         _childrenLoaded = false;
         _loadChildrenTask = null;
         LoadError = null;
@@ -122,7 +143,7 @@ public sealed partial class DbSchemaModel
 
     internal Services.Documents.IDatabaseServiceResolver? Resolver => _resolver;
 
-    /// <summary>True once children were loaded; reading <see cref="Children"/> would start a load.</summary>
+    /// <summary>True once children were loaded. Reading <see cref="Children"/> never starts a load.</summary>
     public bool AreChildrenLoaded => _childrenLoaded;
 
     /// <summary>Children without the side effect of starting a load.</summary>
@@ -131,16 +152,30 @@ public sealed partial class DbSchemaModel
     /// <summary>Raised on the UI thread after a node's children were replaced.</summary>
     public event EventHandler? ChildrenLoaded;
 
-    public ObservableCollection<DbSchemaModel> Children
+    /// <summary>
+    /// Side-effect-free: the tree binds this for every realized item, so starting a load
+    /// here would connect to every database at startup. Expandable nodes carry a seeded
+    /// "Loading…" placeholder (see constructor) so the chevron shows without loading;
+    /// the real load starts when the node is expanded (<see cref="OnIsExpandedChanged(bool)"/>)
+    /// or when a caller explicitly awaits <see cref="LoadChildrenAsync(CancellationToken)"/>.
+    /// </summary>
+    public ObservableCollection<DbSchemaModel> Children => _children;
+
+    partial void OnIsExpandedChanged(bool value)
     {
-        get
+        if (!value || !IsExpandedable || _childrenLoaded || _loadChildrenTask is not null)
         {
-            if (!_childrenLoaded && _loadChildrenTask is null)
-            {
-                _ = LoadChildrenAsync();
-            }
-            return _children;
+            return;
         }
+
+        // The constructor-seeded placeholder captured ConnectionName before the object
+        // initializer ran; refresh it so context actions on the placeholder row resolve.
+        if (_children.Count == 1 && _children[0].ActualTypeInDatabase == TypeInDatabaseEnum.otherNoneEntry)
+        {
+            _children[0].ConnectionName = ConnectionName;
+        }
+
+        _ = LoadChildrenAsync();
     }
 
     public Task LoadChildrenAsync(CancellationToken cancellationToken = default)
@@ -313,9 +348,10 @@ public sealed partial class DbSchemaModel
     }
 
     /// <summary>
-    /// Adds the visible loading row only when the load is still running after
-    /// <see cref="LoadingPlaceholderDelay"/>. Keeping it as the single child
-    /// stops the tree from collapsing while the async work finishes.
+    /// Flags the node as loading only when the load is still running after
+    /// <see cref="LoadingPlaceholderDelay"/>, so fast loads never flash the "Loading"
+    /// label. The seeded placeholder child already keeps the row present (and the
+    /// expand chevron visible); a missing one is added here for safety.
     /// </summary>
     private async Task ShowLoadingPlaceholderAfterDelayAsync(CancellationTokenSource cts, int generation)
     {
@@ -333,28 +369,27 @@ public sealed partial class DbSchemaModel
             if (generation != _loadGeneration
                 || _childrenLoaded
                 || LoadError is not null
-                || !IsExpandedable
-                || _children.Count > 0)
+                || !IsExpandedable)
             {
                 return;
             }
 
             IsLoading = true;
-            _children.Add(new DbSchemaModel(TypeInDatabaseEnum.otherNoneEntry, DatabaseTypeEnumValue, _generalApplicationData, _resolver)
+            if (_children.Count == 0)
             {
-                Name = "Loading…",
-                Parent = this,
-                ConnectionName = ConnectionName,
-                IsExpandedable = false
-            });
+                _children.Add(CreateLoadingPlaceholder());
+            }
         });
     }
 
     private void RemovePlaceholder()
     {
-        if (_children.Count == 1 && _children[0].Name == "Loading…")
+        // Keep the seeded placeholder so a cancelled load does not collapse the node
+        // (it needs its chevron back); a successful load clears the whole collection
+        // before adding the real children.
+        if (_children.Count == 0 && IsExpandedable)
         {
-            _children.Clear();
+            _children.Add(CreateLoadingPlaceholder());
         }
     }
 

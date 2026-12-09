@@ -25,6 +25,9 @@ public sealed class TreeGrid : Control
     private const double IconSize = 16;
     private const double CellPad = 6;
     private const double HeaderPad = 4;
+    private const double MinColumnWidth = 28;
+    private const double ResizeReach = 3;
+    private static readonly Cursor SizeColumn = new(StandardCursorType.SizeWestEast);
 
     private readonly ScrollBar vertical = new() { Orientation = Orientation.Vertical, AllowAutoHide = true };
     private readonly ScrollBar horizontal = new() { Orientation = Orientation.Horizontal, AllowAutoHide = true };
@@ -33,10 +36,15 @@ public sealed class TreeGrid : Control
     private IReadOnlyList<TreeGridColumn> columns = [];
     private List<TreeGridRow> rows = [];
     private double[] widths = [];
+    private double?[] widthOverrides = [];
     private int maxLevel;
     private TreeGridNode? selected;
     private TreeGridNode? hovered;
     private TreeGridNode? tipped;
+    private int sizing = -1;
+    private int edgeHover = -1;
+    private double sizingStartX;
+    private double sizingStartWidth;
     private Vector scroll;
     private bool updatingBars;
     private bool showHeader = true;
@@ -87,6 +95,8 @@ public sealed class TreeGrid : Control
         {
             columns = value ?? [];
             widths = [];
+            widthOverrides = new double?[columns.Count];
+            sizing = -1;
             Refresh();
         }
     }
@@ -220,6 +230,38 @@ public sealed class TreeGrid : Control
     public double ColumnWidth(int position) =>
         position >= 0 && position < widths.Length ? widths[position] : 0;
 
+    /// <summary>Restores a column's declared width after its header boundary was dragged.</summary>
+    public void ResetColumnWidth(int position)
+    {
+        if (position < 0 || position >= widthOverrides.Length)
+        {
+            return;
+        }
+
+        widthOverrides[position] = null;
+        RefreshWidths();
+    }
+
+    private void ResizeColumn(int position, double width)
+    {
+        if (position < 0 || position >= widthOverrides.Length)
+        {
+            return;
+        }
+
+        widthOverrides[position] = Math.Max(MinColumnWidth, width);
+        RefreshWidths();
+    }
+
+    private void RefreshWidths()
+    {
+        ResolveWidths();
+        scroll = ClampScroll(scroll);
+        UpdateScrollBars();
+        InvalidateArrange();
+        InvalidateVisual();
+    }
+
     private double ColumnLeft(int index)
     {
         double left = 0;
@@ -241,10 +283,33 @@ public sealed class TreeGrid : Control
 
         double available = Math.Max(0,
             Bounds.Width - (vertical.IsVisible ? vertical.DesiredSize.Width : 0) - ExpanderWidth - (maxLevel * Indent));
-        int stars = columns.Count(static column => double.IsNaN(column.Width));
-        double fixedSum = columns.Where(static column => !double.IsNaN(column.Width)).Sum(static column => column.Width);
-        double star = stars > 0 ? Math.Max(32, (available - fixedSum) / stars) : 0;
-        widths = columns.Select(column => double.IsNaN(column.Width) ? star : column.Width).ToArray();
+        int stars = 0;
+        double fixedSum = 0;
+        for (int index = 0; index < columns.Count; index++)
+        {
+            double? overridden = index < widthOverrides.Length ? widthOverrides[index] : null;
+            if (overridden is double width)
+            {
+                fixedSum += width;
+            }
+            else if (double.IsNaN(columns[index].Width))
+            {
+                stars++;
+            }
+            else
+            {
+                fixedSum += columns[index].Width;
+            }
+        }
+
+        double star = stars > 0 ? Math.Max(MinColumnWidth, (available - fixedSum) / stars) : 0;
+        widths = new double[columns.Count];
+        for (int index = 0; index < columns.Count; index++)
+        {
+            double? overridden = index < widthOverrides.Length ? widthOverrides[index] : null;
+            widths[index] = overridden
+                ?? (double.IsNaN(columns[index].Width) ? star : columns[index].Width);
+        }
     }
 
     protected override Size MeasureOverride(Size availableSize)
@@ -325,6 +390,15 @@ public sealed class TreeGrid : Control
                     };
                     context.DrawText(text, new Point(cell.X + HeaderPad,
                         Math.Round((HeaderHeight - text.Height) / 2)));
+                }
+
+                double edge = cell.Right;
+                if (edge > ExpanderWidth && edge < Bounds.Width)
+                {
+                    bool active = sizing == position || edgeHover == position;
+                    double thickness = active ? 2 : 1;
+                    context.FillRectangle(active ? colours.Selection : colours.Line,
+                        new Rect(edge - (thickness / 2), 0, thickness, HeaderHeight - 1));
                 }
             }
         }
@@ -562,11 +636,52 @@ public sealed class TreeGrid : Control
         return index >= 0 && index < rows.Count ? index : -1;
     }
 
+    /// <summary>The header boundary under a point, the column it sizes; -1 for none.</summary>
+    private int EdgeAt(Point at)
+    {
+        if (!showHeader || columns.Count == 0 || widths.Length != columns.Count ||
+            at.Y < 0 || at.Y >= HeaderHeight)
+        {
+            return -1;
+        }
+
+        for (int position = 0; position < columns.Count; position++)
+        {
+            double right = ExpanderWidth + ColumnLeft(position) + widths[position] - scroll.X;
+            if (right >= ExpanderWidth && right <= Bounds.Width && Math.Abs(right - at.X) <= ResizeReach)
+            {
+                return position;
+            }
+        }
+
+        return -1;
+    }
+
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
         Focus();
         Point at = e.GetPosition(this);
+        int edge = EdgeAt(at);
+        if (edge >= 0 && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            if (e.ClickCount == 2)
+            {
+                ResetColumnWidth(edge);
+            }
+            else
+            {
+                sizing = edge;
+                sizingStartX = at.X;
+                sizingStartWidth = widths[edge];
+                Cursor = SizeColumn;
+                e.Pointer.Capture(this);
+            }
+
+            e.Handled = true;
+            return;
+        }
+
         int index = RowAt(at);
         if (index < 0)
         {
@@ -607,7 +722,22 @@ public sealed class TreeGrid : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        int index = RowAt(e.GetPosition(this));
+        Point at = e.GetPosition(this);
+        if (sizing >= 0)
+        {
+            ResizeColumn(sizing, sizingStartWidth + (at.X - sizingStartX));
+            return;
+        }
+
+        int edge = EdgeAt(at);
+        if (edge != edgeHover)
+        {
+            edgeHover = edge;
+            Cursor = edge >= 0 ? SizeColumn : null;
+            InvalidateVisual();
+        }
+
+        int index = RowAt(at);
         TreeGridNode? node = index >= 0 ? rows[index].Node : null;
         if (!ReferenceEquals(node, hovered))
         {
@@ -622,9 +752,30 @@ public sealed class TreeGrid : Control
         }
     }
 
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        if (sizing < 0)
+        {
+            return;
+        }
+
+        sizing = -1;
+        e.Pointer.Capture(null);
+        Cursor = EdgeAt(e.GetPosition(this)) >= 0 ? SizeColumn : null;
+        InvalidateVisual();
+    }
+
     protected override void OnPointerExited(PointerEventArgs e)
     {
         base.OnPointerExited(e);
+        if (edgeHover >= 0)
+        {
+            edgeHover = -1;
+            Cursor = null;
+            InvalidateVisual();
+        }
+
         if (hovered is not null)
         {
             hovered = null;

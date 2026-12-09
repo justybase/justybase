@@ -11,6 +11,7 @@
              mc:Ignorable="d"
              d:DesignWidth="300" d:DesignHeight="400"
              x:DataType="vm:SchemaSearchViewModel" 
+			 x:CompileBindings="True"
 			 x:Name="searchControlRoot">
 	<UserControl.Resources>
 		<ResourceDictionary>
@@ -285,6 +286,14 @@ Data="M24 16.4999C19.8579 16.4999 16.5 19.8578 16.5 23.9999C16.5 28.1421 19.8579
 						AutomationProperties.AutomationId="SchemaSearchCloseDetails">
 					<PathIcon Data="{StaticResource CloseX}" Height="14" Width="14"/>
 				</Button>
+				<Button DockPanel.Dock="Bottom"
+						Content="Go to object"
+						Margin="0,3,0,0"
+						Padding="8,2"
+						FontSize="11"
+						HorizontalAlignment="Left"
+						Command="{Binding RevealSelectedCommand}"
+						ToolTip.Tip="Select this object in the Schema tree"/>
 				<ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
 					<StackPanel Orientation="Vertical" Spacing="3"
 								DataContext="{Binding SelectedSearchItem}"
@@ -317,13 +326,6 @@ Data="M24 16.4999C19.8579 16.4999 16.5 19.8578 16.5 23.9999C16.5 28.1421 19.8579
 								   IsVisible="{Binding SourceMatch, Converter={x:Static ObjectConverters.IsNotNull}}"
 								   FontSize="11"
 								   TextWrapping="Wrap"/>
-						<Button Content="Go to object"
-								Margin="0,3,0,0"
-								Padding="8,2"
-								FontSize="11"
-								HorizontalAlignment="Left"
-								Command="{Binding $parent[UserControl].((vm:SchemaSearchViewModel)DataContext).RevealSelectedCommand}"
-								ToolTip.Tip="Select this object in the Schema tree"/>
 					</StackPanel>
 				</ScrollViewer>
 			</DockPanel>

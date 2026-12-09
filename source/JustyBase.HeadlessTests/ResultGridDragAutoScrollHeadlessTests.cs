@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using JustyBase.Controls.ResultGrid;
 using JustyBase.Models;
+using System.Reflection;
 
 namespace JustyBase.HeadlessTests;
 
@@ -83,6 +84,47 @@ public sealed class ResultGridDragAutoScrollHeadlessTests : HeadlessSessionTestB
             $"selection should extend past the initially visible columns ({initiallyVisibleMaxColumn}), maxColumn={maxSelectedColumn}");
 
         window.Close();
+    });
+
+    [Fact]
+    public Task DragAutoScroll_WhenTheGridCollapses_DoesNotThrow() => RunOnUiAsync(async () =>
+    {
+        var grid = new ResultGridControl();
+        var window = new Window { Width = 600, Height = 400, Content = grid };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        grid.SetTable(CreateTable(rows: 50, columns: 3));
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        Point start = CellCenter(grid, window, rowIndex: 0, columnIndex: 0);
+        Point bottomEdge = grid.TranslatePoint(
+            new Point(grid.Bounds.Width / 2, grid.Bounds.Height - 2), window)!.Value;
+
+        window.MouseDown(start, MouseButton.Left, RawInputModifiers.None);
+        window.MouseMove(bottomEdge, RawInputModifiers.LeftMouseButton);
+
+        // The results pane can collapse (dock resize, hidden tool, cleared window) while the
+        // drag-scroll timer keeps running; the viewport clamp then had min (header height)
+        // greater than max (grid height) and threw from a dispatcher tick as an unobserved
+        // task exception ("'24' cannot be greater than 0").
+        grid.Height = 1;
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
+        MethodInfo tick = typeof(ResultGridControl)
+            .GetMethod("OnDragScrollTimerTick", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        Exception? failure = Record.Exception(() => tick.Invoke(grid, [null, EventArgs.Empty]));
+        if (failure is TargetInvocationException invocation)
+        {
+            failure = invocation.InnerException;
+        }
+
+        window.MouseUp(bottomEdge, MouseButton.Left, RawInputModifiers.LeftMouseButton);
+        window.Close();
+
+        Assert.Null(failure);
     });
 
     private static Point CellCenter(ResultGridControl grid, Window window, int rowIndex, int columnIndex)

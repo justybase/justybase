@@ -1,7 +1,9 @@
 ﻿using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Markup.Xaml.Styling;
+using Avalonia.Media;
 using Avalonia.Themes.Fluent;
+using JustyBase.Converters;
 
 namespace JustyBase.HeadlessTests;
 
@@ -30,6 +32,12 @@ internal sealed class TestApp : Application
         {
             Source = new Uri("avares://LiveMarkdown.Avalonia/Defaults.axaml")
         });
+
+        // Product views pull a few resources from App.axaml (icons and converters); provide
+        // them so real tool/document views can be hosted by these tests.
+        Resources["CloseX"] = new StreamGeometry();
+        Resources["FilterIcon"] = new StreamGeometry();
+        Resources["databaseIconConverter"] = new DatabaseIconConverter();
     }
 }
 

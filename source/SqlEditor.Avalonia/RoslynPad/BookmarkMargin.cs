@@ -26,7 +26,7 @@ public sealed class BookmarkMargin : AbstractMargin
     public Action<int>? Toggled { get; set; }
 
     protected override Size MeasureOverride(Size availableSize) =>
-        new(Width, availableSize.Height);
+        new(Width, double.IsFinite(availableSize.Height) ? Math.Max(0, availableSize.Height) : 0);
 
     public override void Render(DrawingContext context)
     {

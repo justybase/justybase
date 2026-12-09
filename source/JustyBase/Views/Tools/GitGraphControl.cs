@@ -55,7 +55,12 @@ public sealed class GitGraphControl : Control
     protected override Size MeasureOverride(Size availableSize)
     {
         int lanes = Math.Max(1, GraphRow?.LaneCount ?? 1);
-        return new Size(lanes * LaneWidth, availableSize.Height);
+
+        // Tree/list item hosts measure with an infinite height; returning that would make
+        // the layout engine throw "Invalid size returned for Measure". The commit row's
+        // height comes from its text, and this control stretches to the row at arrange.
+        double height = double.IsFinite(availableSize.Height) ? Math.Max(0, availableSize.Height) : 0;
+        return new Size(lanes * LaneWidth, height);
     }
 
     public override void Render(DrawingContext context)

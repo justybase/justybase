@@ -839,9 +839,18 @@ public sealed partial class ResultGridControl
             {
                 // While auto-scrolling the held pointer may sit outside the grid; clamp it
                 // to the viewport (below the header) so the edge cell stays selected.
+                // A collapsed/unlaid-out grid (closed results pane, tiny window) has no
+                // clampable area: Math.Clamp would throw because min (header) > max (height).
+                double width = grid.Bounds.Width;
+                double height = grid.Bounds.Height;
+                if (width <= 0 || height <= _dragHeaderHeight)
+                {
+                    continue;
+                }
+
                 point = new Point(
-                    Math.Clamp(point.X, 0, grid.Bounds.Width),
-                    Math.Clamp(point.Y, _dragHeaderHeight, grid.Bounds.Height));
+                    Math.Clamp(point.X, 0, width),
+                    Math.Clamp(point.Y, _dragHeaderHeight, height));
             }
 
             if (point.X >= 0 && point.Y >= 0 &&
@@ -1036,7 +1045,7 @@ public sealed partial class ResultGridControl
 
     private void OnCellKeyDown(object? sender, KeyEventArgs e)
     {
-        if (sender is not TreeDataGrid grid || _rows.Count == 0)
+        if (sender is not TreeDataGrid grid || _rows.Count == 0 || _columnOrder.Count == 0)
         {
             return;
         }

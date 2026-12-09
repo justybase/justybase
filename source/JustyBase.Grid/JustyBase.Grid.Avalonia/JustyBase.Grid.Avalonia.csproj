@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+    <RootNamespace>JustyBase.GridEngine.Avalonia</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\JustyBase.Grid.Core\JustyBase.Grid.Core.csproj" />
+  </ItemGroup>
+</Project>

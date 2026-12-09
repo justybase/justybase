@@ -1,4 +1,5 @@
-﻿using JustyBase.Services;
+﻿using Avalonia.Interactivity;
+using JustyBase.Services;
 using JustyBase.Services.Database;
 using JustyBase.ViewModels.Tools;
 
@@ -8,6 +9,7 @@ public partial class DbSchemaView : UserControl
 {
     private readonly IAvaloniaSpecificHelpers _avaloniaSpecificHelpers;
     private readonly AddNewConnectionViewModel _addNewConnectionViewModel;
+    private readonly SchemaTreeAdapter _treeAdapter = new();
 
     public DbSchemaView(IAvaloniaSpecificHelpers avaloniaSpecificHelpers, AddNewConnectionViewModel addNewConnectionViewModel)
     {
@@ -15,9 +17,12 @@ public partial class DbSchemaView : UserControl
         _addNewConnectionViewModel = addNewConnectionViewModel;
         InitializeComponent();
         Initialized += DbSchemaView_Initialized;
+        DataContextChanged += DbSchemaView_DataContextChanged;
+        DetachedFromVisualTree += (_, _) => _treeAdapter.Detach();
         btAddNewConnection.Click += BtAddNewConnection_Click;
         btConnectionsSettings.Click += BtConnectionsSettings_Click;
         cmSchema.Opening += SchemaContextMenu_ContextMenuOpening;
+        dbSchemaTree.DoubleTapped += DbSchemaView_DoubleTapped;
     }
 
     private async void BtConnectionsSettings_Click(object? sender, RoutedEventArgs e)
@@ -69,7 +74,6 @@ public partial class DbSchemaView : UserControl
             Width = 900,
             MinWidth = 680,
             MinHeight = 560,
-            SizeToContent = SizeToContent.Height,
             Title = "Add connection",
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             ShowActivated = true,
@@ -106,15 +110,27 @@ public partial class DbSchemaView : UserControl
     }
 
     private DbSchemaViewModel? ViewModel => this.DataContext as DbSchemaViewModel;
+
     private void DbSchemaView_Initialized(object? sender, System.EventArgs e)
     {
-        if (ViewModel is null)
+        AttachToViewModel();
+    }
+
+    private void DbSchemaView_DataContextChanged(object? sender, System.EventArgs e)
+    {
+        AttachToViewModel();
+    }
+
+    private void AttachToViewModel()
+    {
+        if (ViewModel is not { } viewModel)
         {
+            _treeAdapter.Detach();
             return;
         }
 
-        ViewModel.FocusAndBringSelectionIntoView = () => dbSchemaTree.Focus();
-        dbSchemaTree.DoubleTapped += DbSchemaView_DoubleTapped;
+        _treeAdapter.Attach(dbSchemaTree, viewModel);
+        viewModel.FocusAndBringSelectionIntoView = _treeAdapter.FocusSelection;
     }
 
     private void DbSchemaView_DoubleTapped(object? sender, RoutedEventArgs e)
@@ -130,4 +146,3 @@ public partial class DbSchemaView : UserControl
         this.ViewModel?.PrepareContextMenu(null);
     }
 }
-

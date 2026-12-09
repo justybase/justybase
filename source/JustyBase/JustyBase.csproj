@@ -82,6 +82,9 @@
 		<!-- Result grid renderer: TreeDataGrid core + Avalonia control (the C3 result-grid path). -->
 		<PackageReference Include="TreeDataGrid.Core" Version="12.2.0" />
 		<PackageReference Include="TreeDataGrid.Controls.Avalonia" Version="12.2.0" />
+		<!-- Owner-drawn CellGrid/TreeGrid renderer, vendored so the app builds without a fourth sibling. -->
+		<ProjectReference Include="..\JustyBase.Grid\JustyBase.Grid.Core\JustyBase.Grid.Core.csproj" />
+		<ProjectReference Include="..\JustyBase.Grid\JustyBase.Grid.Avalonia\JustyBase.Grid.Avalonia.csproj" />
 		<PackageReference Include="Avalonia.Controls.ColorPicker" Version="12.2.1" />
 		<PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
 		<PackageReference Include="Avalonia.Labs.Lottie" Version="12.2.0" Condition="'$(EnableLottie)' == 'true'" />

@@ -70,21 +70,22 @@
 		</Style>
 		<Style Selector="CheckBox.searchOption">
 			<Setter Property="FontSize" Value="11"/>
-			<Setter Property="Margin" Value="0"/>
-			<Setter Property="Height" Value="22"/>
 			<Setter Property="MinHeight" Value="22"/>
-			<Setter Property="Padding" Value="0"/>
+			<!-- Keep the default 8px gap between the box and its label; padding 0 overlapped them -->
+			<Setter Property="Padding" Value="8,0,0,0"/>
 			<Setter Property="VerticalContentAlignment" Value="Center"/>
 		</Style>
 		<Style Selector="TextBlock.searchLabel">
 			<Setter Property="FontSize" Value="11"/>
 			<Setter Property="Opacity" Value="0.7"/>
 			<Setter Property="VerticalAlignment" Value="Center"/>
+			<Setter Property="TextTrimming" Value="CharacterEllipsis"/>
 		</Style>
-		<!-- Dense input used across the search form. -->
+		<!-- Dense input used across the search form: one 26px row for every field -->
 		<Style Selector="TextBox.searchInput">
-			<Setter Property="MinHeight" Value="24"/>
-			<Setter Property="Padding" Value="6,2"/>
+			<Setter Property="Height" Value="26"/>
+			<Setter Property="MinHeight" Value="26"/>
+			<Setter Property="Padding" Value="6,0"/>
 			<Setter Property="FontSize" Value="12"/>
 			<Setter Property="VerticalContentAlignment" Value="Center"/>
 		</Style>
@@ -172,31 +173,34 @@
 					</TextBox.InnerRightContent>
 				</TextBox>
 			</Grid>
-			<!-- files to include: label row with ... toggle, full-width input below -->
-			<Grid ColumnDefinitions="*,Auto" Margin="0,1,0,0">
-				<TextBlock Grid.Column="0" Classes="searchLabel" Text="files to include"/>
-				<ToggleButton Grid.Column="1" Classes="vsToggle" Content="..."
+			<!-- Label-left rows: the label shares the input's 26px row instead of taking its own -->
+			<Grid ColumnDefinitions="92,*,Auto" ColumnSpacing="6">
+				<TextBlock Grid.Column="0" Classes="searchLabel" Text="files to include"
+						   ToolTip.Tip="Glob patterns separated by semicolons"/>
+				<TextBox Grid.Column="1" Classes="searchInput" Text="{Binding Include, Mode=TwoWay}"
+						 PlaceholderText="e.g. *.sql; src/**/*.cs"/>
+				<ToggleButton Grid.Column="2" Classes="vsToggle" Content="..."
 							  IsChecked="{Binding ShowExcludeOptions, Mode=TwoWay}"
+							  VerticalAlignment="Center"
 							  ToolTip.Tip="Toggle Files to Exclude"/>
 			</Grid>
-			<TextBox Classes="searchInput" Text="{Binding Include, Mode=TwoWay}"
-					 PlaceholderText="e.g. *.sql; src/**/*.cs"/>
-			<TextBlock Text="files to exclude" Classes="searchLabel"
-					   IsVisible="{Binding ShowExcludeOptions}" Margin="0,1,0,0"/>
-			<TextBox Classes="searchInput" IsVisible="{Binding ShowExcludeOptions}"
-					 Text="{Binding Exclude, Mode=TwoWay}"
-					 PlaceholderText="e.g. **/bin/**; **/obj/**"/>
-			<!-- Search in stays, label row with folder button, full-width input below -->
-			<Grid ColumnDefinitions="*,Auto" Margin="0,1,0,0">
+			<Grid ColumnDefinitions="92,*,Auto" ColumnSpacing="6" IsVisible="{Binding ShowExcludeOptions}">
+				<TextBlock Grid.Column="0" Classes="searchLabel" Text="files to exclude"/>
+				<TextBox Grid.Column="1" Classes="searchInput"
+						 Text="{Binding Exclude, Mode=TwoWay}"
+						 PlaceholderText="e.g. **/bin/**; **/obj/**"/>
+			</Grid>
+			<Grid ColumnDefinitions="92,*,Auto" ColumnSpacing="6">
 				<TextBlock Grid.Column="0" Classes="searchLabel" Text="search in"/>
-				<Button Grid.Column="1" Classes="vsIcon" Command="{Binding BrowseForFolderCommand}"
+				<TextBox Grid.Column="1" Classes="searchInput" Text="{Binding SearchPaths, Mode=TwoWay}"
+						 PlaceholderText="Folder path; separate with ;"
+						 ToolTip.Tip="Enter one or more folder paths separated by semicolons"/>
+				<Button Grid.Column="2" Classes="vsIcon" Command="{Binding BrowseForFolderCommand}"
+						VerticalAlignment="Center"
 						ToolTip.Tip="Add a folder to search">
 					<PathIcon Data="{StaticResource OpenDirectorySymbol}" Width="13" Height="13"/>
 				</Button>
 			</Grid>
-			<TextBox Classes="searchInput" Text="{Binding SearchPaths, Mode=TwoWay}"
-					 PlaceholderText="Folder path; separate multiple folders with ;"
-					 ToolTip.Tip="Enter one or more folder paths separated by semicolons"/>
 			<CheckBox Classes="searchOption" Content="SQL comments" IsChecked="{Binding SearchInSqlComments}"
 					  ToolTip.Tip="Also search inside SQL comments" Margin="0,1,0,0"/>
 		</StackPanel>

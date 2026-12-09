@@ -33,19 +33,27 @@ public sealed class ResultGridNewBehaviorHeadlessTests : HeadlessSessionTestBase
         var grid = view.FindControl<ResultGridControl>("ResultGrid")!;
         Assert.False(panel.IsVisible, "GROUP BY bar should not occupy space when unused");
 
-        // Starting a header drag reveals the drop target; releasing hides it again.
+        // Starting an upward header drag reveals the drop target; a horizontal drag over
+        // the headers must not reveal it (that gesture reorders columns).
         TreeDataGridColumnHeader header = grid.GetVisualDescendants()
             .OfType<TreeDataGridColumnHeader>()
             .First(item => item.ColumnIndex == 0);
         TextBlock grip = header.GetVisualDescendants().OfType<TextBlock>()
             .First(block => block.Classes.Contains("headerDrag"));
         Point start = grip.TranslatePoint(new Point(4, 7), window)!.Value;
-        Point drag = start + new Point(40, 40);
+        Point drag = start + new Point(0, -40);
         window.MouseDown(start, MouseButton.Left, RawInputModifiers.None);
         window.MouseMove(drag, RawInputModifiers.LeftMouseButton);
         Dispatcher.UIThread.RunJobs();
-        Assert.True(panel.IsVisible, "GROUP BY bar should appear while dragging a header");
-        window.MouseUp(drag, MouseButton.Left, RawInputModifiers.LeftMouseButton);
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(panel.IsVisible, "GROUP BY bar should appear while dragging a header upward");
+
+        // Move back into the grid before releasing so this drag is not a grouping drop.
+        Point cancel = start + new Point(0, 80);
+        window.MouseMove(cancel, RawInputModifiers.LeftMouseButton);
+        Dispatcher.UIThread.RunJobs();
+        window.MouseUp(cancel, MouseButton.Left, RawInputModifiers.LeftMouseButton);
         Dispatcher.UIThread.RunJobs();
         Assert.False(panel.IsVisible, "GROUP BY bar should hide when the drag ends without grouping");
 

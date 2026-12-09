@@ -37,6 +37,7 @@ public sealed partial class ResultGridControl
     private TopLevel? _headerDragTop;
     private int _headerDragColumn = -1;
     private Point _headerDragStart;
+    private Point? _headerDragStartTopLevel;
     private bool _headerDragActive;
     private int _headerClickCount;
     private List<CellAddress> _findMatches = [];
@@ -460,6 +461,9 @@ public sealed partial class ResultGridControl
             _headerDragGrid = grid;
             _headerDragColumn = ToUnifiedColumn(grid, header.ColumnIndex);
             _headerDragStart = e.GetPosition(this);
+            _headerDragStartTopLevel = TopLevel.GetTopLevel(this) is { } topLevel
+                ? e.GetPosition(topLevel)
+                : null;
             _headerDragActive = false;
             // The double-click inserts the column name; the release that follows the second
             // press must not flip the sort again like a separate header click would.
@@ -684,6 +688,18 @@ public sealed partial class ResultGridControl
             MoveDragGhost(e);
         }
 
+        // Raised on every move, including the first one, so the host can light up the
+        // drop target as soon as the pointer enters it rather than only on release.
+        // UpwardDistance is measured in top-level pixels, so revealing a panel above
+        // the grid (which shifts the grid down) does not count as an upward move.
+        Point topLevelPosition = _headerDragTop is { } topLevel
+            ? e.GetPosition(topLevel)
+            : position;
+        double upward = _headerDragStartTopLevel is { } startTop
+            ? startTop.Y - topLevelPosition.Y
+            : 0;
+        HeaderDragMoved?.Invoke(this, new ResultGridHeaderDragEventArgs(position, topLevelPosition, upward));
+
         e.Handled = true;
     }
 
@@ -706,6 +722,7 @@ public sealed partial class ResultGridControl
         _headerDragSource = null;
         _headerDragGrid = null;
         _headerDragColumn = -1;
+        _headerDragStartTopLevel = null;
         _headerDragActive = false;
         _headerClickCount = 0;
 
@@ -1264,4 +1281,22 @@ public sealed class ResultGridColumnDroppedEventArgs(int columnIndex, Point posi
 
     /// <summary>Drop position relative to the <see cref="ResultGridControl"/>.</summary>
     public Point Position { get; } = position;
+}
+
+public sealed class ResultGridHeaderDragEventArgs(
+    Point position,
+    Point topLevelPosition,
+    double upwardDistance) : EventArgs
+{
+    /// <summary>Pointer position relative to the <see cref="ResultGridControl"/>.</summary>
+    public Point Position { get; } = position;
+
+    /// <summary>Pointer position relative to the window, stable across layout shifts.</summary>
+    public Point TopLevelPosition { get; } = topLevelPosition;
+
+    /// <summary>
+    /// How far the pointer moved up since the header was pressed, in top-level pixels.
+    /// Positive values mean an upward drag.
+    /// </summary>
+    public double UpwardDistance { get; } = upwardDistance;
 }

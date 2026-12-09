@@ -184,6 +184,145 @@ public sealed class SqlResultsColumnHeaderInsertHeadlessTests : HeadlessSessionT
         Dispatcher.UIThread.RunJobs();
     }
 
+    [Fact]
+    public Task HeaderDrag_BottomHalfOfGroupingPanel_HighlightsAndGroups() => RunOnUi(() =>
+    {
+        SqlResultsView resultsView = CreateResultsView(Mock.Of<IActiveDocumentManager>(), out var resultsVm, table =>
+        {
+            table.Headers[0] = "STATUS";
+            table.Headers[1] = "NAME";
+            table.Rows.Add(new TableRow { Fields = ["active", "x"] });
+        });
+
+        var window = new Window { Width = 900, Height = 500, Content = resultsView };
+        window.Show();
+        window.Activate();
+        Dispatcher.UIThread.RunJobs();
+
+        resultsVm.IsResultVisible = true;
+        resultsVm.GridVisible = true;
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
+        var grid = resultsView.FindControl<ResultGridControl>("ResultGrid")!;
+        var panel = resultsView.FindControl<Border>("GroupingPanelBorder")!;
+        TreeDataGridColumnHeader header = grid.GetVisualDescendants()
+            .OfType<TreeDataGridColumnHeader>()
+            .First(item => item.ColumnIndex == 0);
+        TextBlock grip = header.GetVisualDescendants().OfType<TextBlock>()
+            .First(block => block.Classes.Contains("headerDrag"));
+        Point start = grip.TranslatePoint(new Point(4, 7), window)!.Value;
+
+        window.MouseDown(start, MouseButton.Left, RawInputModifiers.None);
+        // An upward drag arms the drop target; the bar must not be revealed by a
+        // horizontal reorder gesture.
+        window.MouseMove(new Point(start.X + 12, start.Y - 30), RawInputModifiers.LeftMouseButton);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.True(panel.IsVisible, "dragging a header upward must reveal the GROUP BY drop target");
+        Assert.True(panel.Bounds.Height > 0);
+
+        // The lower half of the bar must stay active; only the upper half used to light up.
+        Point lowerHalf = panel.TranslatePoint(
+            new Point(panel.Bounds.Width / 2, panel.Bounds.Height * 0.8),
+            window)!.Value;
+        window.MouseMove(lowerHalf, RawInputModifiers.LeftMouseButton);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains("dragOver", panel.Classes);
+
+        // Aim at the very bottom edge of the drop target: everything inside its bounds
+        // must count, not only the top half.
+        Point bottomEdge = panel.TranslatePoint(
+            new Point(panel.Bounds.Width / 2, panel.Bounds.Height - 1),
+            window)!.Value;
+        window.MouseMove(bottomEdge, RawInputModifiers.LeftMouseButton);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains("dragOver", panel.Classes);
+
+        // Leaving the bar through its bottom edge must drop the highlight again.
+        Point belowPanel = panel.TranslatePoint(
+            new Point(panel.Bounds.Width / 2, panel.Bounds.Height + 6),
+            window)!.Value;
+        window.MouseMove(belowPanel, RawInputModifiers.LeftMouseButton);
+        Dispatcher.UIThread.RunJobs();
+        Assert.DoesNotContain("dragOver", panel.Classes);
+
+        window.MouseMove(bottomEdge, RawInputModifiers.LeftMouseButton);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains("dragOver", panel.Classes);
+
+        window.MouseUp(bottomEdge, MouseButton.Left, RawInputModifiers.LeftMouseButton);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Contains(0, grid.GroupColumns);
+        Assert.DoesNotContain("dragOver", panel.Classes);
+
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+    });
+
+    [Fact]
+    public Task HeaderDrag_Horizontal_ReordersWithoutGrouping() => RunOnUi(() =>
+    {
+        SqlResultsView resultsView = CreateResultsView(Mock.Of<IActiveDocumentManager>(), out var resultsVm, table =>
+        {
+            table.Headers[0] = "STATUS";
+            table.Headers[1] = "NAME";
+            table.Rows.Add(new TableRow { Fields = ["active", "x"] });
+        });
+
+        var window = new Window { Width = 900, Height = 500, Content = resultsView };
+        window.Show();
+        window.Activate();
+        Dispatcher.UIThread.RunJobs();
+        resultsVm.IsResultVisible = true;
+        resultsVm.GridVisible = true;
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
+        var grid = resultsView.FindControl<ResultGridControl>("ResultGrid")!;
+        var panel = resultsView.FindControl<Border>("GroupingPanelBorder")!;
+        List<TreeDataGridColumnHeader> headers = grid.GetVisualDescendants()
+            .OfType<TreeDataGridColumnHeader>()
+            .OrderBy(header => header.ColumnIndex)
+            .ToList();
+
+        static Point LabelCenter(TreeDataGridColumnHeader header, Window window)
+        {
+            TextBlock label = header.GetVisualDescendants()
+                .OfType<TextBlock>()
+                .First(block => block.Classes.Contains("headerLabel"));
+            return label.TranslatePoint(
+                new Point(label.Bounds.Width / 2, label.Bounds.Height / 2), window)!.Value;
+        }
+
+        Point start = LabelCenter(headers[0], window);
+        Point target = LabelCenter(headers[1], window);
+
+        window.MouseDown(start, MouseButton.Left, RawInputModifiers.None);
+        window.MouseMove(new Point(start.X + 20, start.Y), RawInputModifiers.LeftMouseButton);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        window.MouseMove(target, RawInputModifiers.LeftMouseButton);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.False(panel.IsVisible, "a horizontal header drag must not reveal the GROUP BY bar");
+        Assert.DoesNotContain("dragOver", panel.Classes);
+
+        window.MouseUp(target, MouseButton.Left, RawInputModifiers.LeftMouseButton);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Empty(grid.GroupColumns);
+        Assert.Equal([1, 0], grid.ColumnOrder.Take(2).ToArray());
+        Assert.False(panel.IsVisible);
+
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+    });
+
     private static SqlResultsView CreateResultsView(
         IActiveDocumentManager documents,
         out SqlResultsViewModel vm,

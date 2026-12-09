@@ -106,6 +106,9 @@ public sealed partial class ResultGridControl : UserControl, IDisposable
     /// <summary>Raised when a header grip drag starts, so hosts can reveal a drop target.</summary>
     public event EventHandler? HeaderDragStarted;
 
+    /// <summary>Raised while a header grip drag moves; the position is relative to this control.</summary>
+    public event EventHandler<ResultGridHeaderDragEventArgs>? HeaderDragMoved;
+
     /// <summary>Raised when a header grip drag finishes.</summary>
     public event EventHandler? HeaderDragEnded;
 

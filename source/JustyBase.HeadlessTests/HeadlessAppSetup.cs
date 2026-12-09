@@ -38,6 +38,7 @@ internal sealed class TestApp : Application
         Resources["CloseX"] = new StreamGeometry();
         Resources["FilterIcon"] = new StreamGeometry();
         Resources["databaseIconConverter"] = new DatabaseIconConverter();
+        Resources["ResultGridActiveTabBrush"] = new SolidColorBrush(Color.Parse("#DCEBFA"));
     }
 }
 

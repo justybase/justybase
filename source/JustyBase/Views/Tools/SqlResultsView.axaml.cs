@@ -30,6 +30,10 @@ namespace JustyBase.Views.Tools;
 
 public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
 {
+    // Upward pointer travel (top-level pixels) before a header drag reveals the GROUP BY
+    // bar. Vertical jitter during a horizontal reorder must not turn into a grouping drop.
+    private const double HeaderDragEnterThreshold = 6;
+
     private readonly IResultGridStatsService _statsService;
     private readonly IResultGridSelectionService _selectionService;
     private readonly ISimpleLogger _simpleLogger;
@@ -39,6 +43,7 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
     private TableOfSqlResults? _boundTable;
     private bool _syncingGroups;
     private bool _headerDragging;
+    private bool _headerDragEntered;
     private int _previousSelectedRows = -1;
     private Flyout? _copiedNoticeFlyout;
     private Dictionary<string, (Control Host, string Message)> _flyoutOnControls = [];
@@ -68,6 +73,7 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
         ResultGrid.FilterChanged += OnGridFilterChanged;
         ResultGrid.GroupingChanged += OnGridGroupingChanged;
         ResultGrid.HeaderDragStarted += OnGridHeaderDragStarted;
+        ResultGrid.HeaderDragMoved += OnGridHeaderDragMoved;
         ResultGrid.HeaderDragEnded += OnGridHeaderDragEnded;
         ResultGrid.ColumnHeaderDropped += OnGridColumnHeaderDropped;
         ResultGrid.GridContextMenu = ResultGrid.ContextMenu;
@@ -300,18 +306,46 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
     {
         GroupingPanelBorder.IsVisible =
             _boundViewModel is { HasError: false } vm &&
-            (vm.GroupedColumns.Count > 0 || _headerDragging);
+            (vm.GroupedColumns.Count > 0 || (_headerDragging && _headerDragEntered));
     }
 
     private void OnGridHeaderDragStarted(object? sender, EventArgs e)
     {
         _headerDragging = true;
+        _headerDragEntered = false;
+        GroupingPanelBorder.Classes.Set("dragOver", false);
         UpdateGroupingPanelVisibility();
+    }
+
+    private void OnGridHeaderDragMoved(object? sender, ResultGridHeaderDragEventArgs e)
+    {
+        if (!_headerDragEntered && e.UpwardDistance >= HeaderDragEnterThreshold)
+        {
+            _headerDragEntered = true;
+            UpdateGroupingPanelVisibility();
+            // Measure the revealed bar in this pass so the highlight and the drop hit
+            // test agree immediately, without waiting for the next pointer move.
+            GroupingPanelBorder.UpdateLayout();
+        }
+
+        bool over = false;
+        if (_headerDragEntered &&
+            TopLevel.GetTopLevel(this) is { } top &&
+            top.TranslatePoint(e.TopLevelPosition, ResultGrid) is { } gridPoint)
+        {
+            // The top-level point is stable, unlike the grid-relative position captured
+            // before a dropped panel shifted the grid.
+            over = IsOverGroupingPanel(gridPoint);
+        }
+
+        GroupingPanelBorder.Classes.Set("dragOver", over);
     }
 
     private void OnGridHeaderDragEnded(object? sender, EventArgs e)
     {
         _headerDragging = false;
+        _headerDragEntered = false;
+        GroupingPanelBorder.Classes.Set("dragOver", false);
         UpdateGroupingPanelVisibility();
     }
 
@@ -372,25 +406,7 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
 
     private void OnGridColumnHeaderDropped(object? sender, ResultGridColumnDroppedEventArgs e)
     {
-        Point? local = ResultGrid.TranslatePoint(e.Position, GroupingPanelBorder);
-        bool onPanel;
-        if (GroupingPanelBorder.IsVisible &&
-            local is { } point &&
-            GroupingPanelBorder.Bounds.Width > 0 &&
-            GroupingPanelBorder.Bounds.Height > 0)
-        {
-            onPanel = point.X >= 0 && point.Y >= 0 &&
-                      point.X <= GroupingPanelBorder.Bounds.Width &&
-                      point.Y <= GroupingPanelBorder.Bounds.Height;
-        }
-        else
-        {
-            // This very drag may have revealed the panel, so it has no measured bounds yet;
-            // a drop above the grid is unambiguously on the grouping panel.
-            onPanel = e.Position.Y < 0;
-        }
-
-        if (!onPanel)
+        if (!IsOverGroupingPanel(e.Position))
         {
             return;
         }
@@ -401,6 +417,33 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
         {
             ResultGrid.ToggleGroup(e.ColumnIndex);
         }
+    }
+
+    /// <summary>
+    /// True when the pointer is anywhere inside the revealed GROUP BY bar, including its
+    /// bottom edge. The whole bar is a drop target: entering it from the grid side must
+    /// activate it immediately, not only once the pointer passes its vertical midpoint.
+    /// </summary>
+    private bool IsOverGroupingPanel(Point position)
+    {
+        if (!GroupingPanelBorder.IsVisible)
+        {
+            return false;
+        }
+
+        Point? local = ResultGrid.TranslatePoint(position, GroupingPanelBorder);
+        if (local is { } point &&
+            GroupingPanelBorder.Bounds.Width > 0 &&
+            GroupingPanelBorder.Bounds.Height > 0)
+        {
+            return point.X >= 0 && point.Y >= 0 &&
+                   point.X <= GroupingPanelBorder.Bounds.Width &&
+                   point.Y <= GroupingPanelBorder.Bounds.Height;
+        }
+
+        // This very drag may have revealed the panel, so it has no measured bounds yet;
+        // a drop above the grid is unambiguously on the grouping panel.
+        return position.Y < 0;
     }
 
     // ------------------------------------------------------------------

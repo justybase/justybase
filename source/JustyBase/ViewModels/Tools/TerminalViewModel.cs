@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using Dock.Model.Mvvm.Controls;
 using JustyBase.Helpers;
 using JustyBase.Services.Terminal;
+using System.Diagnostics.CodeAnalysis;
 
 namespace JustyBase.ViewModels.Tools;
 
@@ -12,6 +13,13 @@ namespace JustyBase.ViewModels.Tools;
 /// </summary>
 public sealed partial class TerminalViewModel : Tool, IDisposable
 {
+    // The gate lives for the view model's lifetime: an in-flight start may still release
+    // it while the tool is closing, so disposing it would strand the waiter.
+    [SuppressMessage(
+        "Usage",
+        "CA2213:DisposableFieldsShouldBeDisposed",
+        Justification = "The start gate is intentionally not disposed while a start can be in flight.")]
+    private readonly SemaphoreSlim _startGate = new(1, 1);
     private bool _disposed;
     private bool _started;
 
@@ -34,8 +42,21 @@ public sealed partial class TerminalViewModel : Tool, IDisposable
             return;
         }
 
-        _started = true;
-        await StartCoreAsync();
+        await _startGate.WaitAsync().ConfigureAwait(true);
+        try
+        {
+            if (_started || _disposed)
+            {
+                return;
+            }
+
+            _started = true;
+            await StartCoreAsync();
+        }
+        finally
+        {
+            _startGate.Release();
+        }
     }
 
     public void Resize(int columns, int rows)
@@ -58,8 +79,21 @@ public sealed partial class TerminalViewModel : Tool, IDisposable
     [RelayCommand]
     private async Task RestartAsync()
     {
-        StopSession();
-        await StartCoreAsync();
+        await _startGate.WaitAsync().ConfigureAwait(true);
+        try
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            StopSession();
+            await StartCoreAsync();
+        }
+        finally
+        {
+            _startGate.Release();
+        }
     }
 
     [RelayCommand]
@@ -72,8 +106,15 @@ public sealed partial class TerminalViewModel : Tool, IDisposable
             StatusText = "Starting shell…";
             // No ConfigureAwait(false): the session properties are bound by the view and
             // must be updated on the UI thread (same pattern as other tool view models).
-            Session = await TerminalSession.StartAsync(Screen);
-            Session.Exited += OnSessionExited;
+            TerminalSession session = await TerminalSession.StartAsync(Screen);
+            if (_disposed)
+            {
+                session.Dispose();
+                return;
+            }
+
+            Session = session;
+            session.Exited += OnSessionExited;
             IsRunning = true;
             StatusText = TerminalSession.ResolveDefaultShell();
         }
@@ -87,6 +128,18 @@ public sealed partial class TerminalViewModel : Tool, IDisposable
     private void OnSessionExited(object? sender, int exitCode) =>
         _ = UiThreadMarshal.InvokeAsync(() =>
         {
+            // A restart may already have replaced this session; do not clobber it.
+            if (!ReferenceEquals(Session, sender))
+            {
+                return;
+            }
+
+            Session = null;
+            if (sender is IDisposable disposable)
+            {
+                disposable.Dispose();
+            }
+
             IsRunning = false;
             StatusText = $"Shell exited (code {exitCode})";
         });

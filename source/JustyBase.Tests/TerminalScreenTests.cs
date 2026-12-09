@@ -102,6 +102,8 @@ public sealed class TerminalScreenTests
         Assert.Equal("four", screen.GetLine(2).Text);
         Assert.Single(screen.Scrollback);
         Assert.Equal("one", screen.Scrollback[0].Text);
+        Assert.Equal(1, screen.ScrollbackCount);
+        Assert.Equal("one", screen.GetScrollbackLine(0).Text);
     }
 
     [Fact]

@@ -104,6 +104,32 @@ public sealed class TerminalScreen
         }
     }
 
+    /// <summary>Number of lines currently held above the live screen.</summary>
+    public int ScrollbackCount
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _scrollback.Count;
+            }
+        }
+    }
+
+    /// <summary>One historical line, oldest first; used by the view's scrollback viewport.</summary>
+    public TerminalLine GetScrollbackLine(int index)
+    {
+        lock (_sync)
+        {
+            if (index >= 0 && index < _scrollback.Count)
+            {
+                return _scrollback[index];
+            }
+
+            return new TerminalLine { Cells = new TerminalCell[Columns] };
+        }
+    }
+
     public IReadOnlyList<TerminalLine> Lines => Enumerable.Range(0, Rows).Select(GetLine).ToList();
 
     public TerminalLine GetLine(int row)

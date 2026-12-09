@@ -3,7 +3,9 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.Threading;
+using CommunityToolkit.Mvvm.Input;
 using JustyBase.Services.Terminal;
 using System.Globalization;
 using System.Text;
@@ -29,17 +31,47 @@ public sealed class TerminalControl : Control
     private static readonly Typeface BoldItalicTypeface = new("Cascadia Mono, Consolas, monospace", FontStyle.Italic, FontWeight.Bold);
 
     private const double TerminalFontSize = 13;
+    private const int WheelScrollLines = 3;
 
     private TerminalScreen? _subscribedScreen;
     private bool _invalidateQueued;
     private double _charWidth = 7.2;
     private double _lineHeight = 16;
     private bool _metricsReady;
+    private int _scrollOffset;
+    private int _lastScrollbackCount;
+    private double _wheelRemainder;
 
     static TerminalControl()
     {
         AffectsRender<TerminalControl>(ScreenProperty);
         FocusableProperty.OverrideDefaultValue<TerminalControl>(true);
+    }
+
+    public TerminalControl()
+    {
+        // Window-level F3 bindings drive bookmark navigation; a focused terminal
+        // must win so shells receive their own F3 escape sequence.
+        KeyBindings.Add(CreateFunctionKeyBinding(Key.F3, "\x1bOR"));
+        KeyBindings.Add(CreateFunctionKeyBinding(Key.F3, "\x1bOR", KeyModifiers.Shift));
+    }
+
+    private KeyBinding CreateFunctionKeyBinding(Key key, string sequence, KeyModifiers modifiers = KeyModifiers.None) =>
+        new()
+        {
+            Gesture = new KeyGesture(key, modifiers),
+            Command = new RelayCommand(() => WriteKeySequence(sequence))
+        };
+
+    private void WriteKeySequence(string sequence)
+    {
+        if (Session is not { } session)
+        {
+            return;
+        }
+
+        ScrollToBottom();
+        session.WriteInput(sequence);
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -64,6 +96,9 @@ public sealed class TerminalControl : Control
             _subscribedScreen.Changed += OnScreenChanged;
         }
 
+        _scrollOffset = 0;
+        _wheelRemainder = 0;
+        _lastScrollbackCount = newScreen?.ScrollbackCount ?? 0;
         InvalidateVisual();
     }
 
@@ -79,10 +114,80 @@ public sealed class TerminalControl : Control
         set => SetValue(SessionProperty, value);
     }
 
+    /// <summary>Lines scrolled back from the live screen; 0 shows the shell's current view.</summary>
+    internal int ScrollOffset => _scrollOffset;
+
+    internal void ScrollBy(int lines)
+    {
+        if (Screen is not { } screen || lines == 0)
+        {
+            return;
+        }
+
+        int maxOffset = screen.ScrollbackCount;
+        long candidate = (long)_scrollOffset + lines;
+        int next = (int)Math.Clamp(candidate, 0, maxOffset);
+        if (next == _scrollOffset)
+        {
+            return;
+        }
+
+        _scrollOffset = next;
+        InvalidateVisual();
+    }
+
+    internal void ScrollToBottom()
+    {
+        _wheelRemainder = 0;
+        if (_scrollOffset == 0)
+        {
+            return;
+        }
+
+        _scrollOffset = 0;
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+        if (e.Handled || Screen is null || e.Delta.Y == 0)
+        {
+            return;
+        }
+
+        // Keep fractional touchpad deltas so smooth scrolling does not lose motion.
+        _wheelRemainder += e.Delta.Y * WheelScrollLines;
+        int lines = (int)_wheelRemainder;
+        if (lines == 0)
+        {
+            return;
+        }
+
+        _wheelRemainder -= lines;
+        ScrollBy(lines);
+        e.Handled = true;
+    }
+
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (e.Handled || Session is null)
+        if (e.Handled)
+        {
+            return;
+        }
+
+        // Shift+PageUp/PageDown scroll the history like Windows Terminal and VS Code.
+        if (Screen is { } screen
+            && e.KeyModifiers.HasFlag(KeyModifiers.Shift)
+            && e.Key is Key.PageUp or Key.PageDown)
+        {
+            ScrollBy(e.Key == Key.PageUp ? Math.Max(1, screen.Rows - 1) : -Math.Max(1, screen.Rows - 1));
+            e.Handled = true;
+            return;
+        }
+
+        if (Session is null)
         {
             return;
         }
@@ -93,6 +198,7 @@ public sealed class TerminalControl : Control
             return;
         }
 
+        ScrollToBottom();
         Session.WriteInput(sequence);
         e.Handled = true;
     }
@@ -111,6 +217,7 @@ public sealed class TerminalControl : Control
             return;
         }
 
+        ScrollToBottom();
         Session.WriteInput(e.Text);
         e.Handled = true;
     }
@@ -160,15 +267,29 @@ public sealed class TerminalControl : Control
         EnsureMetrics();
         IBrush defaultForeground = ResolveBrush("SystemControlForegroundBaseHighBrush", Color.Parse("#E6E6E6"));
 
+        int scrollbackCount = Screen.ScrollbackCount;
+        if (_scrollOffset > scrollbackCount)
+        {
+            _scrollOffset = scrollbackCount;
+        }
+
+        int firstLine = scrollbackCount - _scrollOffset;
         var clip = new Rect(Bounds.Size);
         using (context.PushClip(clip))
         {
             for (int row = 0; row < Screen.Rows; row++)
             {
-                DrawRow(context, Screen.GetLine(row), row, defaultForeground);
+                int lineIndex = firstLine + row;
+                TerminalLine line = lineIndex < scrollbackCount
+                    ? Screen.GetScrollbackLine(lineIndex)
+                    : Screen.GetLine(lineIndex - scrollbackCount);
+                DrawRow(context, line, row, defaultForeground);
             }
 
-            DrawCursor(context);
+            if (_scrollOffset == 0)
+            {
+                DrawCursor(context);
+            }
         }
     }
 
@@ -220,13 +341,28 @@ public sealed class TerminalControl : Control
             Screen.CursorRow * _lineHeight,
             _charWidth,
             _lineHeight);
-        IBrush accent = ResolveBrush("SystemAccentColor", Color.Parse("#2D6CDF"));
-        context.DrawRectangle(null, new Pen(accent, 1.5), rect);
+        IBrush accent = ResolveAccentBrush();
+        context.DrawRectangle(null, new Pen(accent, 2), rect);
     }
 
-    private static IBrush ForegroundBrush(TerminalCellStyle style, IBrush defaultForeground)
+    private IBrush ForegroundBrush(TerminalCellStyle style, IBrush defaultForeground)
     {
-        IBrush brush = style.Foreground is { } color ? new SolidColorBrush(color) : defaultForeground;
+        IBrush brush;
+        if (style.Foreground is { } foreground)
+        {
+            brush = new SolidColorBrush(ThemeColor(foreground));
+        }
+        else if (style.Background is { } background)
+        {
+            // Cells with only a background (selection, inverse video) need explicit
+            // contrast: the theme default is wrong for half of the ANSI palette.
+            brush = new SolidColorBrush(TerminalPalette.ContrastForeground(background));
+        }
+        else
+        {
+            brush = defaultForeground;
+        }
+
         if (style.Dim && brush is ISolidColorBrush solid)
         {
             Color solidColor = solid.Color;
@@ -235,6 +371,12 @@ public sealed class TerminalControl : Control
 
         return brush;
     }
+
+    /// <summary>ANSI colors assume a dark terminal; soften the bright ones in light themes.</summary>
+    private Color ThemeColor(Color color) =>
+        ActualThemeVariant == ThemeVariant.Light
+            ? TerminalPalette.ForLightBackground(color)
+            : color;
 
     private static Typeface TypefaceFor(TerminalCellStyle style) => (style.Bold, style.Italic) switch
     {
@@ -248,6 +390,24 @@ public sealed class TerminalControl : Control
         this.TryFindResource(resourceKey, out object? value) && value is IBrush brush
             ? brush
             : new SolidColorBrush(fallbackColor);
+
+    private IBrush ResolveAccentBrush()
+    {
+        // Fluent exposes SystemAccentColor as a Color, not a Brush.
+        if (this.TryFindResource("SystemAccentColor", out object? colorValue) && colorValue is Color color)
+        {
+            return new SolidColorBrush(color);
+        }
+
+        if (this.TryFindResource("SystemAccentColorBrush", out object? brushValue) && brushValue is IBrush brush)
+        {
+            return brush;
+        }
+
+        return new SolidColorBrush(ActualThemeVariant == ThemeVariant.Light
+            ? Color.Parse("#005FB8")
+            : Color.Parse("#4CC2FF"));
+    }
 
     private void EnsureMetrics()
     {
@@ -283,6 +443,19 @@ public sealed class TerminalControl : Control
         Dispatcher.UIThread.Post(() =>
         {
             _invalidateQueued = false;
+            if (Screen is { } screen)
+            {
+                int count = screen.ScrollbackCount;
+                // Keep the lines the user is reading in place while new output scrolls.
+                int growth = Math.Max(0, count - _lastScrollbackCount);
+                if (_scrollOffset > 0)
+                {
+                    _scrollOffset = Math.Clamp(_scrollOffset + growth, 0, count);
+                }
+
+                _lastScrollbackCount = count;
+            }
+
             InvalidateVisual();
         }, DispatcherPriority.Background);
     }
@@ -295,20 +468,22 @@ public sealed class TerminalControl : Control
         }
 
         bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        bool alt = e.KeyModifiers.HasFlag(KeyModifiers.Alt);
         bool shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
 
-        if (ctrl && e.Key is Key.V)
+        // AltGr reports Ctrl+Alt on European layouts; it must produce text, not control bytes.
+        if (ctrl && !alt && e.Key is Key.V)
         {
             _ = PasteAsync();
             return string.Empty;
         }
 
-        if (ctrl && e.Key is >= Key.A and <= Key.Z)
+        if (ctrl && !alt && e.Key is >= Key.A and <= Key.Z)
         {
             return new string((char)(e.Key - Key.A + 1), 1);
         }
 
-        if (ctrl)
+        if (ctrl && !alt)
         {
             return e.Key switch
             {
@@ -319,6 +494,11 @@ public sealed class TerminalControl : Control
                 Key.D6 => "\x1e",
                 _ => null,
             };
+        }
+
+        if (alt)
+        {
+            return null;
         }
 
         return e.Key switch
@@ -356,7 +536,8 @@ public sealed class TerminalControl : Control
     private async Task PasteAsync()
     {
         IClipboard? clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
-        if (clipboard is null || Session is null)
+        TerminalSession? session = Session;
+        if (clipboard is null || session is null)
         {
             return;
         }
@@ -364,7 +545,8 @@ public sealed class TerminalControl : Control
         string? text = await clipboard.TryGetTextAsync().ConfigureAwait(true);
         if (!string.IsNullOrEmpty(text))
         {
-            Session.WriteInput(Encoding.UTF8.GetBytes(text));
+            ScrollToBottom();
+            session.WriteInput(Encoding.UTF8.GetBytes(text));
         }
     }
 }

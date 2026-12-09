@@ -48,7 +48,11 @@ public sealed class DockLayoutBuilder : IDockLayoutBuilder
     public DockLayoutBuildResult BuildLayout(IFactory dockFactory, IList<IDockable> documentsList)
     {
         var toolSet = CreateToolSet(dockFactory);
-        var resultsDock = CreateResultsDock(dockFactory, toolSet.ResultsViewModel, toolSet.DiagnosticsViewModel);
+        var resultsDock = CreateResultsDock(
+            dockFactory,
+            toolSet.ResultsViewModel,
+            toolSet.DiagnosticsViewModel,
+            toolSet.TerminalViewModel);
         var documentDock = CreateDocumentDock(documentsList);
         var middleDock = CreateMiddleDock(dockFactory, documentDock, resultsDock);
         var mainLayout = CreateStandardSideLayout(dockFactory, middleDock, toolSet);
@@ -171,16 +175,21 @@ public sealed class DockLayoutBuilder : IDockLayoutBuilder
     private static ToolDock CreateResultsDock(
         IFactory dockFactory,
         SqlResultsFastViewModel resultsViewModel,
-        SqlDiagnosticsViewModel diagnosticsViewModel)
+        SqlDiagnosticsViewModel diagnosticsViewModel,
+        TerminalViewModel terminalViewModel)
     {
         DockCapabilityHelper.SyncOverridesFromFlags(resultsViewModel);
         DockCapabilityHelper.SyncOverridesFromFlags(diagnosticsViewModel);
+        DockCapabilityHelper.SyncOverridesFromFlags(terminalViewModel);
 
         var resultsDock = new ToolDock
         {
             Title = "ResultsDock",
             ActiveDockable = resultsViewModel,
-            VisibleDockables = dockFactory.CreateList<IDockable>(resultsViewModel, diagnosticsViewModel),
+            VisibleDockables = dockFactory.CreateList<IDockable>(
+                resultsViewModel,
+                diagnosticsViewModel,
+                terminalViewModel),
             Alignment = Alignment.Bottom,
             GripMode = GripMode.Hidden,
             CanClose = false,
@@ -252,7 +261,6 @@ public sealed class DockLayoutBuilder : IDockLayoutBuilder
                     toolSet.FileExplorerViewModel,
                     toolSet.FileSearchViewModel,
                     toolSet.GitViewModel,
-                    toolSet.TerminalViewModel,
                     toolSet.LogViewModel,
                     toolSet.SessionMonitorViewModel))
         };

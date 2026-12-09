@@ -328,4 +328,16 @@ public sealed class SshTunnelManager
             tunnel.Dispose();
         }
     }
+
+    /// <summary>Stops every tunnel (application shutdown); safe to call more than once.</summary>
+    public void StopAll()
+    {
+        foreach (string key in _tunnels.Keys)
+        {
+            if (_tunnels.TryRemove(key, out SshTunnel? tunnel))
+            {
+                tunnel.Dispose();
+            }
+        }
+    }
 }

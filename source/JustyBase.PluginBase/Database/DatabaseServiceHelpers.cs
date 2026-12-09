@@ -160,6 +160,8 @@ public static class DatabaseServiceHelpers
     public static void StopTransientSshTunnel(string connectionName) =>
         Registry.StopTransientSshTunnel(connectionName);
 
+    public static void StopAllSshTunnels() => Registry.StopAllSshTunnels();
+
     public static bool IsDriverRegistered(IDatabaseInfo? databaseInfo, string connectionName)
         => Registry.IsDriverRegistered(databaseInfo, connectionName);
 

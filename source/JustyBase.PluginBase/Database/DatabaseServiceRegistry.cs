@@ -105,6 +105,9 @@ public sealed class DatabaseServiceRegistry
     public void StopTransientSshTunnel(string connectionName) =>
         _sshTunnels.StopTransient(NormalizeConnectionName(connectionName));
 
+    /// <summary>Stops every live tunnel; called once when the application window closes.</summary>
+    public void StopAllSshTunnels() => _sshTunnels.StopAll();
+
     public IReadOnlyList<IDatabaseService> GetCachedServices()
     {
         lock (_lockCachedDbServices)

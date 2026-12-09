@@ -8,6 +8,7 @@ using JustyBase.Common.Models;
 using JustyBase.Common.Services;
 using JustyBase.NetezzaSqlParser.Ast;
 using JustyBase.NetezzaSqlParser.Visitor;
+using JustyBase.PluginDatabaseBase.Database;
 using JustyBase.Public.Lib.Services;
 using JustyBase.QuickOpen;
 using JustyBase.Services;
@@ -431,6 +432,10 @@ public partial class MainWindowViewModel : ObservableObject
         {
             _keymap.Changed -= OnKeymapChanged;
         }
+
+        // Cached SSH forwards are separate ssh.exe processes; stop them even when a
+        // screenshot run skips the configuration save below.
+        DatabaseServiceHelpers.StopAllSshTunnels();
 
         // A screenshot run must leave the person's session and configuration untouched.
         if (JustyBase.Services.Screenshot.ScreenshotMode.IsRequested)

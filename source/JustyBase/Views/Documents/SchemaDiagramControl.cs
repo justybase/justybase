@@ -28,6 +28,7 @@ public sealed class SchemaDiagramControl : Control
 
     private static readonly IBrush EdgeBrush = new SolidColorBrush(Color.Parse("#7A8699"));
     private static readonly Pen EdgePen = new(EdgeBrush, 1.5);
+    private static readonly Pen ExternalEdgePen = new(EdgeBrush, 1.5, new DashStyle([4d, 3d], 0));
     private static readonly Typeface NormalTypeface = new(FontFamily.Default);
     private static readonly Typeface BoldTypeface = new(FontFamily.Default, FontStyle.Normal, FontWeight.Bold);
     private static readonly Typeface MonoTypeface = new("Consolas, Cascadia Mono, monospace", FontStyle.Normal, FontWeight.SemiBold);
@@ -166,8 +167,10 @@ public sealed class SchemaDiagramControl : Control
 
         foreach (DatabaseForeignKey fk in ForeignKeys)
         {
+            string targetKey = SchemaDiagramLayout.ReferenceKey(fk);
             if (!_tablesByName.TryGetValue(fk.Table, out SchemaDiagramTable? from) ||
-                !_tablesByName.TryGetValue(fk.ReferencedTable, out SchemaDiagramTable? to) ||
+                (!_tablesByName.TryGetValue(targetKey, out SchemaDiagramTable? to)
+                 && !_tablesByName.TryGetValue(fk.ReferencedTable, out to)) ||
                 fk.Columns.Count == 0 || fk.ReferencedColumns.Count == 0)
             {
                 continue;
@@ -176,6 +179,7 @@ public sealed class SchemaDiagramControl : Control
             double fromY = RowCenter(from, fk.Columns[0]);
             double toY = RowCenter(to, fk.ReferencedColumns[0]);
             (Point start, Point end, double elbowX) = ComputeEdgeAnchors(from, fromY, to, toY);
+            Pen pen = to.IsExternal ? ExternalEdgePen : EdgePen;
 
             var geometry = new StreamGeometry();
             using (StreamGeometryContext ctx = geometry.Open())
@@ -186,7 +190,7 @@ public sealed class SchemaDiagramControl : Control
                 ctx.LineTo(end);
             }
 
-            context.DrawGeometry(null, EdgePen, geometry);
+            context.DrawGeometry(null, pen, geometry);
 
             // Arrowhead at the referenced end, pointing the way the connector travels.
             double direction = Math.Sign(end.X - elbowX);
@@ -204,7 +208,7 @@ public sealed class SchemaDiagramControl : Control
                 ctx.LineTo(new Point(end.X - (ArrowLength * direction), end.Y + ArrowSpread));
             }
 
-            context.DrawGeometry(null, EdgePen, arrow);
+            context.DrawGeometry(null, pen, arrow);
         }
     }
 
@@ -241,21 +245,37 @@ public sealed class SchemaDiagramControl : Control
     private void DrawTable(DrawingContext context, SchemaDiagramTable table)
     {
         var rect = new Rect(table.X, table.Y, table.Width, table.Height);
-        IBrush bodyBrush = ResolveBrush("SystemControlBackgroundChromeMediumBrush", Color.Parse("#FFFFFF"));
+        IBrush bodyBrush = table.IsExternal
+            ? ResolveBrush("SystemControlBackgroundChromeMediumLowBrush", Color.Parse("#F4F4F4"))
+            : ResolveBrush("SystemControlBackgroundChromeMediumBrush", Color.Parse("#FFFFFF"));
         IBrush borderBrush = ResolveBrush("SystemControlForegroundBaseMediumLowBrush", Color.Parse("#8A8A8A"));
-        IBrush headerBrush = ResolveBrush("SystemAccentColor", Color.Parse("#2D6CDF"));
+        IBrush headerBrush = table.IsExternal
+            ? ResolveBrush("SystemControlForegroundBaseMediumBrush", Color.Parse("#6B7280"))
+            : ResolveBrush("SystemAccentColor", Color.Parse("#2D6CDF"));
         IBrush textBrush = ResolveBrush("SystemControlForegroundBaseHighBrush", Color.Parse("#1B1B1B"));
         IBrush mutedBrush = ResolveBrush("SystemControlForegroundBaseMediumBrush", Color.Parse("#616161"));
 
-        context.DrawRectangle(bodyBrush, new Pen(borderBrush, 1), rect, 6, 6);
+        Pen borderPen = table.IsExternal
+            ? new Pen(borderBrush, 1, new DashStyle([4d, 3d], 0))
+            : new Pen(borderBrush, 1);
+        context.DrawRectangle(bodyBrush, borderPen, rect, 6, 6);
 
         var headerRect = new Rect(table.X, table.Y, table.Width, SchemaDiagramLayout.HeaderHeight);
         context.DrawRectangle(headerBrush, null, headerRect, 6, 6);
         // Square off the header's bottom corners over the body fill.
         context.FillRectangle(headerBrush, new Rect(table.X, table.Y + SchemaDiagramLayout.HeaderHeight - 6, table.Width, 6));
 
-        DrawText(context, table.Name, BoldTypeface, 12, Brushes.White,
+        DrawText(context, table.Name, BoldTypeface, table.IsExternal ? 11 : 12, Brushes.White,
             new Point(table.X + 8, table.Y + 5));
+
+        if (table.IsExternal)
+        {
+            var externalTag = new FormattedText(
+                "EXT", CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                MonoTypeface, 9, Brushes.White);
+            context.DrawText(externalTag,
+                new Point(table.X + table.Width - externalTag.Width - 8, table.Y + 8));
+        }
 
         for (int i = 0; i < table.Columns.Count; i++)
         {
@@ -331,7 +351,16 @@ public sealed class SchemaDiagramControl : Control
         var index = new Dictionary<string, SchemaDiagramTable>(StringComparer.OrdinalIgnoreCase);
         foreach (SchemaDiagramTable table in tables)
         {
-            index[table.Name] = table;
+            if (table.ReferenceKeys.Count == 0)
+            {
+                index[table.Name] = table;
+                continue;
+            }
+
+            foreach (string key in table.ReferenceKeys)
+            {
+                index[key] = table;
+            }
         }
 
         return index;

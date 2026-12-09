@@ -230,7 +230,7 @@ public sealed class Postgres : DatabaseService
 
     public override IEnumerable<DatabaseForeignKey> GetForeignKeys(string database, string schema, string? table)
     {
-        var rows = new List<(string, string, string, string, string)>();
+        var rows = new List<(string Name, string Table, string Column, string ReferencedTable, string ReferencedColumn, string? ReferencedDatabase, string? ReferencedSchema)>();
         using var con = GetConnection(database);
         con.Open();
 
@@ -247,11 +247,13 @@ public sealed class Postgres : DatabaseService
                    child.relname,
                    att.attname,
                    parent.relname,
-                   patt.attname
+                   patt.attname,
+                   pn.nspname
             FROM pg_constraint con
             JOIN pg_class child ON child.oid = con.conrelid
             JOIN pg_namespace nsp ON nsp.oid = child.relnamespace
             JOIN pg_class parent ON parent.oid = con.confrelid
+            JOIN pg_namespace pn ON pn.oid = parent.relnamespace
             JOIN LATERAL unnest(con.conkey, con.confkey) WITH ORDINALITY
                  AS keys(child_attnum, parent_attnum, ord) ON TRUE
             JOIN pg_attribute att ON att.attrelid = con.conrelid AND att.attnum = keys.child_attnum
@@ -265,7 +267,8 @@ public sealed class Postgres : DatabaseService
         using var rdr = cmd.ExecuteReader();
         while (rdr.Read())
         {
-            rows.Add((rdr.GetString(0), rdr.GetString(1), rdr.GetString(2), rdr.GetString(3), rdr.GetString(4)));
+            rows.Add((rdr.GetString(0), rdr.GetString(1), rdr.GetString(2), rdr.GetString(3), rdr.GetString(4),
+                database, rdr.GetString(5)));
         }
 
         return BuildForeignKeys(rows);

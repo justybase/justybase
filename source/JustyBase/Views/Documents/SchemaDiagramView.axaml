@@ -16,6 +16,8 @@
                  VerticalAlignment="Center" IsVisible="{Binding HasError}"/>
       <TextBlock FontSize="10" Opacity="0.6" VerticalAlignment="Center"
                  Text="Drag a table header to move it, drag the background to pan, wheel to zoom."/>
+      <TextBlock FontSize="10" Opacity="0.6" VerticalAlignment="Center"
+                 Text="Dashed boxes are tables in another schema/database."/>
     </StackPanel>
     <Border Grid.Row="1" Margin="6,0,6,6"
             BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"

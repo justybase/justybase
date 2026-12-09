@@ -90,7 +90,7 @@ public sealed partial class SchemaDiagramDocumentViewModel : DocumentBaseVM
 
                 List<DatabaseForeignKey> keys = service.GetForeignKeys(database, schema, null).ToList();
                 (IReadOnlyList<SchemaDiagramTable> computedTables, double computedWidth, double computedHeight) =
-                    SchemaDiagramLayout.Compute(tableInputs, keys);
+                    SchemaDiagramLayout.Compute(tableInputs, keys, database, schema);
                 return (computedTables, computedWidth, computedHeight, (IReadOnlyList<DatabaseForeignKey>)keys);
             });
 

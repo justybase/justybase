@@ -338,7 +338,7 @@ public sealed class Sqlite : DatabaseService, ILoginDataAwareDatabaseService, ID
         using var con = GetConnection(database);
         con.Open();
 
-        var rows = new List<(string, string, string, string, string)>();
+        var rows = new List<(string Name, string Table, string Column, string ReferencedTable, string ReferencedColumn, string? ReferencedDatabase, string? ReferencedSchema)>();
         foreach (string tableName in tables)
         {
             foreach (SqliteForeignKeyDefinition fk in ReadForeignKeys(con, schema, tableName)
@@ -350,12 +350,15 @@ public sealed class Sqlite : DatabaseService, ILoginDataAwareDatabaseService, ID
                     continue;
                 }
 
+                // SQLite foreign keys are always within the same attached database.
                 rows.Add((
                     $"fk_{fk.Id}",
                     tableName,
                     fk.FromColumn,
                     fk.ReferencedTable,
-                    fk.ToColumn ?? fk.FromColumn));
+                    fk.ToColumn ?? fk.FromColumn,
+                    null,
+                    null));
             }
         }
 

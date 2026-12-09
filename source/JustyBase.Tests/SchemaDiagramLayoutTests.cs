@@ -12,8 +12,9 @@ public sealed class SchemaDiagramLayoutTests
         (name, columns, []);
 
     private static DatabaseForeignKey Fk(
-        string name, string table, string column, string referencedTable, string referencedColumn) =>
-        new(name, table, [column], referencedTable, [referencedColumn]);
+        string name, string table, string column, string referencedTable, string referencedColumn,
+        string? referencedDatabase = null, string? referencedSchema = null) =>
+        new(name, table, [column], referencedTable, [referencedColumn], referencedDatabase, referencedSchema);
 
     [Fact]
     public void Compute_places_referenced_tables_in_earlier_levels()
@@ -55,6 +56,77 @@ public sealed class SchemaDiagramLayoutTests
         Assert.Empty(tables);
         Assert.Equal(0, width);
         Assert.Equal(0, height);
+    }
+
+    [Fact]
+    public void Compute_represents_external_targets_as_qualified_boxes()
+    {
+        DatabaseForeignKey fk = Fk(
+            "fk_orders_customer", "ORDERS", "CustomerId", "CUSTOMERS", "Id",
+            referencedDatabase: "OTHERDB", referencedSchema: "SALES");
+
+        (IReadOnlyList<SchemaDiagramTable> tables, _, _) = SchemaDiagramLayout.Compute(
+            [Table("ORDERS", "Id", "CustomerId"), Table("CUSTOMERS", "Id", "Name")],
+            [fk],
+            "JUST_DATA",
+            "PUBLIC");
+
+        SchemaDiagramTable external = Assert.Single(tables.Where(static table => table.IsExternal));
+        SchemaDiagramTable localCustomers = tables.Single(static table =>
+            !table.IsExternal && table.Name == "CUSTOMERS");
+        SchemaDiagramTable orders = tables.Single(static table => table.Name == "ORDERS");
+
+        Assert.Equal("OTHERDB.SALES.CUSTOMERS", external.Name);
+        Assert.Equal(["Id"], external.Columns);
+        Assert.Contains(SchemaDiagramLayout.ReferenceKey(fk), external.ReferenceKeys);
+        Assert.DoesNotContain(SchemaDiagramLayout.ReferenceKey(fk), localCustomers.ReferenceKeys);
+        Assert.True(external.X < orders.X);
+    }
+
+    [Fact]
+    public void Compute_schema_qualified_foreign_key_inside_the_diagram_stays_local()
+    {
+        DatabaseForeignKey fk = Fk(
+            "fk_orders_customer", "ORDERS", "CustomerId", "CUSTOMERS", "Id",
+            referencedDatabase: "JUST_DATA", referencedSchema: "PUBLIC");
+
+        (IReadOnlyList<SchemaDiagramTable> tables, _, _) = SchemaDiagramLayout.Compute(
+            [Table("ORDERS", "Id", "CustomerId"), Table("CUSTOMERS", "Id")],
+            [fk],
+            "JUST_DATA",
+            "PUBLIC");
+
+        Assert.DoesNotContain(tables, static table => table.IsExternal);
+        Assert.Contains(SchemaDiagramLayout.ReferenceKey(fk), tables.Single(static table => table.Name == "CUSTOMERS").ReferenceKeys);
+    }
+
+    [Fact]
+    public void Compute_merges_multiple_external_references_into_one_box()
+    {
+        (IReadOnlyList<SchemaDiagramTable> tables, _, _) = SchemaDiagramLayout.Compute(
+            [Table("ORDERS", "Id", "CustomerId", "CustomerCode")],
+            [
+                Fk("fk_orders_customer", "ORDERS", "CustomerId", "CUSTOMERS", "Id",
+                    referencedSchema: "SALES"),
+                Fk("fk_orders_customer_code", "ORDERS", "CustomerCode", "CUSTOMERS", "Code",
+                    referencedSchema: "SALES"),
+            ],
+            "JUST_DATA",
+            "PUBLIC");
+
+        SchemaDiagramTable external = Assert.Single(tables.Where(static table => table.IsExternal));
+        Assert.Equal("SALES.CUSTOMERS", external.Name);
+        Assert.Equal(["Id", "Code"], external.Columns);
+    }
+
+    [Fact]
+    public void ReferenceKey_qualifies_with_the_fields_the_engine_reported()
+    {
+        Assert.Equal("CUSTOMERS", SchemaDiagramLayout.ReferenceKey(Fk("f", "T", "C", "CUSTOMERS", "Id")));
+        Assert.Equal("SALES.CUSTOMERS", SchemaDiagramLayout.ReferenceKey(
+            Fk("f", "T", "C", "CUSTOMERS", "Id", referencedSchema: "SALES")));
+        Assert.Equal("OTHERDB.SALES.CUSTOMERS", SchemaDiagramLayout.ReferenceKey(
+            Fk("f", "T", "C", "CUSTOMERS", "Id", referencedDatabase: "OTHERDB", referencedSchema: "SALES")));
     }
 
     private static SchemaDiagramTable DiagramTable(string name, double x, params string[] columns) => new()

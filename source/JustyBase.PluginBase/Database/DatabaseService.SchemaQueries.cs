@@ -121,21 +121,37 @@ public abstract partial class DatabaseService
     }
 
     /// <summary>
-    /// Groups ordered (constraint, table, column, referenced table, referenced column)
-    /// rows into foreign keys, preserving first-seen constraint order.
+    /// Groups ordered (constraint, table, column, referenced table, referenced column,
+    /// referenced database, referenced schema) rows into foreign keys, preserving
+    /// first-seen constraint order.
     /// </summary>
     protected static List<DatabaseForeignKey> BuildForeignKeys(
-        IEnumerable<(string Name, string Table, string Column, string ReferencedTable, string ReferencedColumn)> rows)
+        IEnumerable<(
+            string Name,
+            string Table,
+            string Column,
+            string ReferencedTable,
+            string ReferencedColumn,
+            string? ReferencedDatabase,
+            string? ReferencedSchema)> rows)
     {
-        var builders = new Dictionary<string, (string Name, string Table, string ReferencedTable, List<string> Columns, List<string> ReferencedColumns)>(StringComparer.OrdinalIgnoreCase);
+        var builders = new Dictionary<string, (
+            string Name,
+            string Table,
+            string ReferencedTable,
+            string? ReferencedDatabase,
+            string? ReferencedSchema,
+            List<string> Columns,
+            List<string> ReferencedColumns)>(StringComparer.OrdinalIgnoreCase);
         var order = new List<string>();
 
-        foreach ((string name, string table, string column, string referencedTable, string referencedColumn) in rows)
+        foreach ((string name, string table, string column, string referencedTable, string referencedColumn,
+            string? referencedDatabase, string? referencedSchema) in rows)
         {
             string key = table + "\u0000" + name;
             if (!builders.TryGetValue(key, out var builder))
             {
-                builder = (name, table, referencedTable, [], []);
+                builder = (name, table, referencedTable, referencedDatabase, referencedSchema, [], []);
                 builders[key] = builder;
                 order.Add(key);
             }
@@ -153,7 +169,9 @@ public abstract partial class DatabaseService
                 builder.Table,
                 builder.Columns,
                 builder.ReferencedTable,
-                builder.ReferencedColumns));
+                builder.ReferencedColumns,
+                builder.ReferencedDatabase,
+                builder.ReferencedSchema));
         }
 
         return result;

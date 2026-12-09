@@ -68,7 +68,7 @@ public sealed class MySql : DatabaseService
 
     public override IEnumerable<DatabaseForeignKey> GetForeignKeys(string database, string schema, string? table)
     {
-        var rows = new List<(string, string, string, string, string)>();
+        var rows = new List<(string Name, string Table, string Column, string ReferencedTable, string ReferencedColumn, string? ReferencedDatabase, string? ReferencedSchema)>();
         using var con = GetConnection(database);
         con.Open();
 
@@ -79,7 +79,8 @@ public sealed class MySql : DatabaseService
         cmd.CommandText =
             $"""
             SELECT kcu.constraint_name, kcu.table_name, kcu.column_name,
-                   kcu.referenced_table_name, kcu.referenced_column_name
+                   kcu.referenced_table_name, kcu.referenced_column_name,
+                   kcu.referenced_table_schema
             FROM information_schema.KEY_COLUMN_USAGE kcu
             JOIN information_schema.REFERENTIAL_CONSTRAINTS rc
               ON rc.constraint_name = kcu.constraint_name
@@ -93,7 +94,9 @@ public sealed class MySql : DatabaseService
         using var rdr = cmd.ExecuteReader();
         while (rdr.Read())
         {
-            rows.Add((rdr.GetString(0), rdr.GetString(1), rdr.GetString(2), rdr.GetString(3), rdr.GetString(4)));
+            // MySQL schemas are databases; the referenced schema is the referenced database.
+            rows.Add((rdr.GetString(0), rdr.GetString(1), rdr.GetString(2), rdr.GetString(3), rdr.GetString(4),
+                null, rdr.GetValue(5) as string));
         }
 
         return BuildForeignKeys(rows);

@@ -357,7 +357,7 @@ public abstract class NetezzaCommonClass : DatabaseService, INetezza
             ? NetezzaCatalogSql.GetSchemaKeysSql(database, schema)
             : NetezzaCatalogSql.GetTableKeysSql(database, schema, table);
 
-        var rows = new List<(string, string, string, string, string)>();
+        var rows = new List<(string Name, string Table, string Column, string ReferencedTable, string ReferencedColumn, string? ReferencedDatabase, string? ReferencedSchema)>();
         using var rdr = cmd.ExecuteReader();
         while (rdr.Read())
         {
@@ -372,6 +372,8 @@ public abstract class NetezzaCommonClass : DatabaseService, INetezza
             string constraintName = rdr.GetString(2);
             string? relation = rdr.GetValue(1) as string;
             string? attName = rdr.GetValue(4) as string;
+            string? pkDatabase = rdr.GetValue(5) as string;
+            string? pkSchema = rdr.GetValue(6) as string;
             string? pkRelation = rdr.GetValue(7) as string;
             string? pkAttName = rdr.GetValue(8) as string;
             if (string.IsNullOrWhiteSpace(relation)
@@ -381,7 +383,7 @@ public abstract class NetezzaCommonClass : DatabaseService, INetezza
                 continue;
             }
 
-            rows.Add((constraintName, relation, attName, pkRelation, pkAttName ?? attName));
+            rows.Add((constraintName, relation, attName, pkRelation, pkAttName ?? attName, pkDatabase, pkSchema));
         }
 
         return BuildForeignKeys(rows);

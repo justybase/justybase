@@ -7,8 +7,15 @@ namespace JustyBase.Views.Tools;
 
 public partial class SchemaSearchView : UserControl, ISchemaSearchViewBridge
 {
+    /// <summary>The search box may shrink to this before the toolbar switches to its overflow
+    /// button; below that the input itself stops being usable.</summary>
+    private const double SearchMinWidth = 96;
+    private const double OverflowHysteresis = 8;
+
     private readonly SchemaSearchTreeAdapter _treeAdapter = new();
     private SchemaSearchViewModel? _boundViewModel;
+    private bool _overflowMode;
+    private double _inlineToolsWidth = 200;
 
     public SchemaSearchView()
     {
@@ -21,6 +28,36 @@ public partial class SchemaSearchView : UserControl, ISchemaSearchViewBridge
     }
 
     private SchemaSearchViewModel? ViewModel => this.DataContext as SchemaSearchViewModel;
+
+    /// <summary>At a normal tool width the connection picker and the three compact actions stay
+    /// inline; the search box takes the rest. When the pane is too narrow for both, the actions
+    /// move under a single right-edge overflow button so nothing is clipped.</summary>
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        if (e.NewSize.Width <= 0)
+        {
+            return;
+        }
+
+        if (InlineTools.IsVisible && InlineTools.Bounds.Width > 0)
+        {
+            _inlineToolsWidth = InlineTools.Bounds.Width;
+        }
+
+        double required = _inlineToolsWidth + SearchMinWidth + 2;
+        bool overflow = _overflowMode
+            ? e.NewSize.Width < required + OverflowHysteresis
+            : e.NewSize.Width < required;
+        if (overflow == _overflowMode)
+        {
+            return;
+        }
+
+        _overflowMode = overflow;
+        InlineTools.IsVisible = !overflow;
+        MoreButton.IsVisible = overflow;
+    }
 
     /// <summary>Ctrl+F focuses the query, Enter/F4 reveals the selection, Esc clears or closes.</summary>
     private void OnRootKeyDown(object? sender, KeyEventArgs e)

@@ -707,6 +707,9 @@ public sealed partial class SchemaSearchViewModel : Tool, IDisposable
     [ObservableProperty]
     public partial bool ShowSettings { get; set; }
 
+    [ObservableProperty]
+    public partial bool ShowFilters { get; set; }
+
     private bool IsFilterOk(
         SchemaSearchItem item,
         IReadOnlyDictionary<SourceMatchKey, SourceTextHit>? sourceMatches,

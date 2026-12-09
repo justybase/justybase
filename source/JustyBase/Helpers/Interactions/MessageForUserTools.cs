@@ -1,4 +1,4 @@
-using JustyBase.Common.Contracts;
+﻿using JustyBase.Common.Contracts;
 using JustyBase.PluginCommon.Contracts;
 using JustyBase.Services;
 using JustyBase.ViewModels;
@@ -22,7 +22,7 @@ public sealed partial class MessageForUserTools : IMessageForUserTools
         _serviceProvider = serviceProvider;
     }
 
-    
+
 
     public void ShowSimpleMessageBoxInstance(Exception ex)
     {
@@ -146,6 +146,25 @@ public sealed partial class MessageForUserTools : IMessageForUserTools
                 diffVm.SetContents(title, oldText, newText);
                 var diffWindow = new GitDiffWindow { DataContext = diffVm };
                 await diffWindow.ShowDialogOrShow(_avaloniaSpecificHelpers.GetMainWindow());
+            }
+            finally
+            {
+                tcs.TrySetResult(true);
+            }
+        });
+        return tcs.Task;
+    }
+
+    public Task ShowGitBlameDialogAsync(string title, IReadOnlyList<GitBlameDisplayLine> lines)
+    {
+        var tcs = new TaskCompletionSource<bool>();
+        DispatcherActionInstance(async () =>
+        {
+            try
+            {
+                var blameVm = new GitBlameViewModel(title, lines);
+                var blameWindow = new GitBlameWindow { DataContext = blameVm };
+                await blameWindow.ShowDialogOrShow(_avaloniaSpecificHelpers.GetMainWindow());
             }
             finally
             {

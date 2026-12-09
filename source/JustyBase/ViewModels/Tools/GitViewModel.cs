@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -889,14 +889,17 @@ public sealed partial class GitViewModel : Tool, IDisposable
             {
                 string? previousHash = _selectedCommitHash;
                 Commits.Clear();
+                IReadOnlyList<GitGraphRow> graph = GitGraphLayout.Compute(commits);
                 for (int i = 0; i < commits.Count; i++)
                 {
                     bool isHead = i == 0;
-                    Commits.Add(GitCommitItem.From(
+                    GitCommitItem item = GitCommitItem.From(
                         commits[i],
                         isCurrent: isHead,
                         branchLabel: isHead ? status.BranchName : null,
-                        upstreamLabel: isHead ? upstream : null));
+                        upstreamLabel: isHead ? upstream : null);
+                    item.Graph = graph[i];
+                    Commits.Add(item);
                 }
 
                 ApplyCommitFilter();
@@ -1310,6 +1313,95 @@ public sealed partial class GitViewModel : Tool, IDisposable
             if (version == Volatile.Read(ref _previewVersion))
                 await ReportErrorAsync(ex.Message).ConfigureAwait(false);
         }
+    }
+
+    [RelayCommand]
+    private async Task BlameFileAsync(GitFileStatusItem? item)
+    {
+        item ??= SelectedUnstagedItem ?? SelectedStagedItem;
+        if (item is null || string.IsNullOrWhiteSpace(SelectedRepoPath))
+            return;
+
+        if (!IsDiffableTextPath(item.Path))
+            return;
+
+        await ShowBlameAsync(item.Path, commitHash: null).ConfigureAwait(false);
+    }
+
+    [RelayCommand]
+    private async Task BlameCommitFileAsync(GitCommitFileItem? item)
+    {
+        item ??= SelectedCommitFile;
+        if (item is null || string.IsNullOrWhiteSpace(SelectedRepoPath))
+            return;
+
+        if (!IsDiffableTextPath(item.Path))
+            return;
+
+        string? hash = !string.IsNullOrWhiteSpace(item.CommitHash)
+            ? item.CommitHash
+            : _selectedCommitHash;
+        await ShowBlameAsync(item.Path, hash).ConfigureAwait(false);
+    }
+
+    private async Task ShowBlameAsync(string relativePath, string? commitHash)
+    {
+        string repo = SelectedRepoPath!;
+        try
+        {
+            IReadOnlyList<GitBlameLine> lines = await _gitService
+                .GetBlameAsync(repo, relativePath, commitHash, _lifetime.Token)
+                .ConfigureAwait(false);
+
+            if (lines.Count == 0)
+            {
+                await ReportErrorAsync("Blame is unavailable for this file (not tracked in HEAD).")
+                    .ConfigureAwait(false);
+                return;
+            }
+
+            string title = commitHash is null
+                ? relativePath
+                : $"{relativePath} @ {(commitHash.Length >= 7 ? commitHash[..7] : commitHash)}";
+
+            var displayLines = new List<GitBlameDisplayLine>(lines.Count);
+            for (int i = 0; i < lines.Count; i++)
+            {
+                GitBlameLine line = lines[i];
+                bool firstInGroup = i == 0 || lines[i - 1].CommitHash != line.CommitHash;
+                displayLines.Add(new GitBlameDisplayLine(
+                    LineNumber: line.LineNumber,
+                    ShortHash: line.ShortHash,
+                    Author: line.Author,
+                    RelativeDate: GitOutputParser.FormatRelativeDate(line.AuthorDate),
+                    Summary: line.Summary,
+                    Text: line.Text,
+                    IsFirstInGroup: firstInGroup,
+                    IsUncommitted: line.CommitHash.StartsWith("0000", StringComparison.Ordinal)));
+            }
+
+            await OnUiAsync(() =>
+                _ = _messageForUserTools.ShowGitBlameDialogAsync(title, displayLines))
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            await ReportErrorAsync(ex.Message).ConfigureAwait(false);
+        }
+    }
+
+    [RelayCommand]
+    private async Task OpenHistoryAsync(GitFileStatusItem? item)
+    {
+        item ??= SelectedUnstagedItem ?? SelectedStagedItem;
+        if (item is null || string.IsNullOrWhiteSpace(SelectedRepoPath))
+            return;
+
+        string fullPath = Path.GetFullPath(Path.Combine(SelectedRepoPath, item.Path));
+        await SetActiveFileAsync(fullPath).ConfigureAwait(false);
     }
 
     [RelayCommand]
@@ -2280,6 +2372,12 @@ public sealed partial class GitCommitItem : ObservableObject
     public bool IsCurrent { get; init; }
     public string? BranchLabel { get; init; }
     public string? UpstreamLabel { get; init; }
+    public IReadOnlyList<string> Parents { get; init; } = [];
+    public IReadOnlyList<GitDecorationChip> Decorations { get; init; } = [];
+    public GitSignatureStatus SignatureStatus { get; init; }
+
+    /// <summary>Branch-graph geometry assigned by <see cref="GitGraphLayout"/> after load.</summary>
+    public GitGraphRow? Graph { get; internal set; }
 
     public ObservableCollection<GitCommitFileItem> Files { get; } = [];
 
@@ -2335,6 +2433,41 @@ public sealed partial class GitCommitItem : ObservableObject
     public bool HasInsertions => Insertions > 0;
     public bool HasDeletions => Deletions > 0;
     public bool HasUpstream => !string.IsNullOrWhiteSpace(UpstreamLabel);
+    public bool HasDecorations => Decorations.Count > 0;
+    public bool HasSignature => SignatureStatus != GitSignatureStatus.None;
+
+    public string SignatureBadgeText => SignatureStatus switch
+    {
+        GitSignatureStatus.Good => "Signed",
+        GitSignatureStatus.GoodUnknownSigner => "Signed (unknown signer)",
+        GitSignatureStatus.Bad => "Bad signature",
+        GitSignatureStatus.Expired => "Expired signature",
+        GitSignatureStatus.ExpiredKey => "Expired key",
+        GitSignatureStatus.Revoked => "Revoked key",
+        GitSignatureStatus.CannotCheck => "Signature unchecked",
+        _ => string.Empty,
+    };
+
+    public string SignatureToolTip => SignatureStatus switch
+    {
+        GitSignatureStatus.Good => "Cryptographic signature verified",
+        GitSignatureStatus.GoodUnknownSigner => "Signature valid, but the signer is not trusted",
+        GitSignatureStatus.Bad => "Signature verification FAILED",
+        GitSignatureStatus.Expired => "Signature was made with an expired key",
+        GitSignatureStatus.ExpiredKey => "Signing key has expired",
+        GitSignatureStatus.Revoked => "Signing key has been revoked",
+        GitSignatureStatus.CannotCheck => "Signature could not be verified",
+        _ => string.Empty,
+    };
+
+    public IBrush SignatureBackground => SignatureStatus switch
+    {
+        GitSignatureStatus.Good => new SolidColorBrush(Color.Parse("#2E7D32")),
+        GitSignatureStatus.Bad or GitSignatureStatus.Revoked => new SolidColorBrush(Color.Parse("#B3261E")),
+        _ => new SolidColorBrush(Color.Parse("#8D6E00")),
+    };
+
+    public IBrush SignatureForeground => Brushes.White;
 
     public string FilesChangedText
     {
@@ -2366,17 +2499,29 @@ public sealed partial class GitCommitItem : ObservableObject
         GitCommitInfo commit,
         bool isCurrent = false,
         string? branchLabel = null,
-        string? upstreamLabel = null) => new()
+        string? upstreamLabel = null)
     {
-        Hash = commit.Hash,
-        ShortHash = commit.ShortHash,
-        Author = commit.Author,
-        AuthorDate = commit.AuthorDate,
-        Subject = commit.Subject,
-        IsCurrent = isCurrent,
-        BranchLabel = isCurrent ? branchLabel : null,
-        UpstreamLabel = isCurrent ? upstreamLabel : null
-    };
+        // The HEAD decoration duplicates the branch badge for the current commit.
+        var decorations = GitOutputParser.ParseDecorations(commit.Decorations)
+            .Where(item => !(isCurrent && item.Kind == GitDecorationKind.Head && item.Label == branchLabel))
+            .Select(GitDecorationChip.From)
+            .ToList();
+
+        return new GitCommitItem
+        {
+            Hash = commit.Hash,
+            ShortHash = commit.ShortHash,
+            Author = commit.Author,
+            AuthorDate = commit.AuthorDate,
+            Subject = commit.Subject,
+            IsCurrent = isCurrent,
+            BranchLabel = isCurrent ? branchLabel : null,
+            UpstreamLabel = isCurrent ? upstreamLabel : null,
+            Parents = commit.Parents,
+            Decorations = decorations,
+            SignatureStatus = commit.SignatureStatus,
+        };
+    }
 
     public void ReplaceFiles(IEnumerable<GitCommitFileItem> items)
     {
@@ -2395,6 +2540,47 @@ public sealed partial class GitCommitItem : ObservableObject
     }
 
     public override string ToString() => DisplayText;
+}
+
+/// <summary>One ref chip (branch/tag/remote) shown next to a commit subject.</summary>
+public sealed class GitDecorationChip
+{
+    private static readonly IBrush HeadBackground = new SolidColorBrush(Color.Parse("#2D6CDF"));
+    private static readonly IBrush BranchBackground = new SolidColorBrush(Color.Parse("#2F6F4F"));
+    private static readonly IBrush RemoteBranchBackground = new SolidColorBrush(Color.Parse("#455A7A"));
+    private static readonly IBrush TagBackground = new SolidColorBrush(Color.Parse("#8D6E00"));
+    private static readonly IBrush OtherBackground = new SolidColorBrush(Color.Parse("#616161"));
+
+    public required string Label { get; init; }
+    public required GitDecorationKind Kind { get; init; }
+
+    public string KindText => Kind switch
+    {
+        GitDecorationKind.Head => "HEAD",
+        GitDecorationKind.Branch => "branch",
+        GitDecorationKind.RemoteBranch => "remote branch",
+        GitDecorationKind.Tag => "tag",
+        _ => "ref",
+    };
+
+    public IBrush Background => Kind switch
+    {
+        GitDecorationKind.Head => HeadBackground,
+        GitDecorationKind.Branch => BranchBackground,
+        GitDecorationKind.RemoteBranch => RemoteBranchBackground,
+        GitDecorationKind.Tag => TagBackground,
+        _ => OtherBackground,
+    };
+
+    public IBrush Foreground => Brushes.White;
+
+    public static GitDecorationChip From(GitDecorationItem item) => new()
+    {
+        Label = item.Label,
+        Kind = item.Kind,
+    };
+
+    public override string ToString() => Label;
 }
 
 public sealed class GitCommitFileItem

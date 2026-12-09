@@ -1,4 +1,4 @@
-using Avalonia.VisualTree;
+﻿using Avalonia.VisualTree;
 using AvaloniaEdit;
 using AvaloniaEdit.Highlighting;
 using AvaloniaEdit.Rendering;
@@ -103,8 +103,10 @@ public partial class GitDiffDocumentView : UserControl
         OldEditor.Text = vm.OldDisplayText;
         NewEditor.Text = vm.NewDisplayText;
 
-        ReplaceRenderer(OldEditor, ref _oldRenderer, new DiffLineBackgroundRenderer(vm.OldLineKinds));
-        ReplaceRenderer(NewEditor, ref _newRenderer, new DiffLineBackgroundRenderer(vm.NewLineKinds));
+        ReplaceRenderer(OldEditor, ref _oldRenderer,
+            new DiffLineBackgroundRenderer(vm.OldLineKinds, ToWordTuples(vm.OldWordRanges)));
+        ReplaceRenderer(NewEditor, ref _newRenderer,
+            new DiffLineBackgroundRenderer(vm.NewLineKinds, ToWordTuples(vm.NewWordRanges)));
 
         Dispatcher.UIThread.Post(WireScrollSync, DispatcherPriority.Loaded);
 
@@ -154,6 +156,14 @@ public partial class GitDiffDocumentView : UserControl
         view.BackgroundRenderers.Add(field);
         view.InvalidateLayer(KnownLayer.Background);
     }
+
+    private static IReadOnlyList<IReadOnlyList<(int Offset, int Length, bool IsInserted)>> ToWordTuples(
+        IReadOnlyList<IReadOnlyList<JustyBase.ViewModels.DiffWordRange>> ranges) =>
+        ranges
+            .Select(static line => (IReadOnlyList<(int Offset, int Length, bool IsInserted)>)line
+                .Select(static range => (range.Offset, range.Length, range.IsInserted))
+                .ToList())
+            .ToList();
 
     private void ScrollToChange(GitDiffDocumentViewModel vm)
     {

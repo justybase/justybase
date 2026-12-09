@@ -1,4 +1,4 @@
-namespace JustyBase.Common.Contracts;
+﻿namespace JustyBase.Common.Contracts;
 
 public interface IMessageForUserTools
 {
@@ -15,4 +15,16 @@ public interface IMessageForUserTools
     Task ShowAboutDialogAsync();
     Task ShowFileDiffDialogAsync(string filePath, string currentText, string newText, Action reloadAction, Action keepCurrentAction);
     Task ShowGitDiffDialogAsync(string title, string oldText, string newText);
+    Task ShowGitBlameDialogAsync(string title, IReadOnlyList<GitBlameDisplayLine> lines);
 }
+
+/// <summary>One pre-formatted blame row for display (keeps Common free of Core.Git types).</summary>
+public sealed record GitBlameDisplayLine(
+    int LineNumber,
+    string ShortHash,
+    string Author,
+    string RelativeDate,
+    string Summary,
+    string Text,
+    bool IsFirstInGroup,
+    bool IsUncommitted);

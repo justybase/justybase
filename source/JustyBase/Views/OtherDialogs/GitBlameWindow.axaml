@@ -1,0 +1,48 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:contracts="using:JustyBase.Common.Contracts"
+        xmlns:vm="using:JustyBase.ViewModels"
+        x:Class="JustyBase.Views.OtherDialogs.GitBlameWindow"
+        mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="600"
+        Width="900" Height="600"
+        Title="{Binding Title}"
+        WindowStartupLocation="CenterOwner"
+        ShowActivated="True"
+        ShowInTaskbar="False"
+        x:DataType="vm:GitBlameViewModel">
+    <Grid RowDefinitions="Auto,*" Margin="10">
+        <StackPanel Grid.Row="0" Margin="0,0,0,8" Spacing="2">
+            <TextBlock FontSize="14" FontWeight="Bold" Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+            <TextBlock FontSize="11" Opacity="0.7"
+                       Text="Per-line attribution from git blame. Hover a line for its commit subject."/>
+        </StackPanel>
+        <Border Grid.Row="1" BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}" BorderThickness="1">
+            <ListBox ItemsSource="{Binding Lines}" ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="contracts:GitBlameDisplayLine">
+                        <Grid ColumnDefinitions="250,44,*" Margin="0,1"
+                              ToolTip.Tip="{Binding Summary}">
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6"
+                                        IsVisible="{Binding IsFirstInGroup}">
+                                <TextBlock Text="{Binding ShortHash}" FontFamily="Consolas" FontSize="11"
+                                           Foreground="{DynamicResource SystemAccentColorBrush}"
+                                           VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding Author}" FontSize="11" Opacity="0.85"
+                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding RelativeDate}" FontSize="10" Opacity="0.6"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <TextBlock Grid.Column="1" Text="{Binding LineNumber}" FontFamily="Consolas"
+                                       FontSize="11" Opacity="0.5" HorizontalAlignment="Right"
+                                       Margin="0,0,8,0" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="2" Text="{Binding Text}" FontFamily="Consolas" FontSize="12"
+                                       VerticalAlignment="Center"/>
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+    </Grid>
+</Window>

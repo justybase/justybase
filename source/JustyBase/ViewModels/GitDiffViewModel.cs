@@ -1,7 +1,5 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using DiffPlex;
-using DiffPlex.DiffBuilder;
 using System.Collections.ObjectModel;
 
 namespace JustyBase.ViewModels;
@@ -35,28 +33,19 @@ public partial class GitDiffViewModel : ObservableObject
 
     private void BuildDiff()
     {
+        (List<DiffLineViewModel> oldLines, List<DiffLineViewModel> newLines) =
+            DiffLineBuilder.Build(OldText, NewText);
+
         OldLines.Clear();
-        NewLines.Clear();
-
-        var diffBuilder = new SideBySideDiffBuilder(new Differ());
-        var diff = diffBuilder.BuildDiffModel(OldText, NewText);
-
-        foreach (var line in diff.OldText.Lines)
+        foreach (DiffLineViewModel line in oldLines)
         {
-            OldLines.Add(new DiffLineViewModel
-            {
-                Text = line.Text ?? string.Empty,
-                Type = line.Type.ToString()
-            });
+            OldLines.Add(line);
         }
 
-        foreach (var line in diff.NewText.Lines)
+        NewLines.Clear();
+        foreach (DiffLineViewModel line in newLines)
         {
-            NewLines.Add(new DiffLineViewModel
-            {
-                Text = line.Text ?? string.Empty,
-                Type = line.Type.ToString()
-            });
+            NewLines.Add(line);
         }
     }
 

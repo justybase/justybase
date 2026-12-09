@@ -1,7 +1,5 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using DiffPlex;
-using DiffPlex.DiffBuilder;
 using DiffPlex.DiffBuilder.Model;
 using JustyBase.Common.Contracts;
 using JustyBase.Helpers;
@@ -31,6 +29,12 @@ public sealed partial class GitDiffDocumentViewModel : DocumentBaseVM
 
     [ObservableProperty]
     public partial IReadOnlyList<ChangeType> NewLineKinds { get; private set; } = [];
+
+    /// <summary>Changed word ranges per old line, aligned with <see cref="OldLineKinds"/>.</summary>
+    public IReadOnlyList<IReadOnlyList<DiffWordRange>> OldWordRanges { get; private set; } = [];
+
+    /// <summary>Changed word ranges per new line, aligned with <see cref="NewLineKinds"/>.</summary>
+    public IReadOnlyList<IReadOnlyList<DiffWordRange>> NewWordRanges { get; private set; } = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasChanges))]
@@ -135,18 +139,20 @@ public sealed partial class GitDiffDocumentViewModel : DocumentBaseVM
 
     private void BuildSideBySide(string oldText, string newText)
     {
-        var diff = new SideBySideDiffBuilder(new Differ()).BuildDiffModel(oldText, newText);
+        (List<DiffLineViewModel> oldLines, List<DiffLineViewModel> newLines,
+            List<IReadOnlyList<DiffWordRange>> oldRanges, List<IReadOnlyList<DiffWordRange>> newRanges) =
+            DiffLineBuilder.BuildAll(oldText, newText);
 
         var oldSb = new StringBuilder();
         var newSb = new StringBuilder();
-        var oldKinds = new List<ChangeType>();
-        var newKinds = new List<ChangeType>();
+        var oldKinds = new List<ChangeType>(oldLines.Count);
+        var newKinds = new List<ChangeType>(newLines.Count);
 
-        int count = Math.Max(diff.OldText.Lines.Count, diff.NewText.Lines.Count);
+        int count = Math.Max(oldLines.Count, newLines.Count);
         for (int i = 0; i < count; i++)
         {
-            DiffPiece? oldLine = i < diff.OldText.Lines.Count ? diff.OldText.Lines[i] : null;
-            DiffPiece? newLine = i < diff.NewText.Lines.Count ? diff.NewText.Lines[i] : null;
+            DiffLineViewModel? oldLine = i < oldLines.Count ? oldLines[i] : null;
+            DiffLineViewModel? newLine = i < newLines.Count ? newLines[i] : null;
 
             if (i > 0)
             {
@@ -156,14 +162,19 @@ public sealed partial class GitDiffDocumentViewModel : DocumentBaseVM
 
             oldSb.Append(oldLine?.Text ?? string.Empty);
             newSb.Append(newLine?.Text ?? string.Empty);
-            oldKinds.Add(oldLine?.Type ?? ChangeType.Imaginary);
-            newKinds.Add(newLine?.Type ?? ChangeType.Imaginary);
+            oldKinds.Add(ParseKind(oldLine?.Type));
+            newKinds.Add(ParseKind(newLine?.Type));
         }
 
         OldDisplayText = oldSb.ToString();
         NewDisplayText = newSb.ToString();
         OldLineKinds = oldKinds;
         NewLineKinds = newKinds;
+        OldWordRanges = oldRanges;
+        NewWordRanges = newRanges;
         ComputeChangeLineIndices();
     }
+
+    private static ChangeType ParseKind(string? type) =>
+        Enum.TryParse(type, ignoreCase: false, out ChangeType kind) ? kind : ChangeType.Imaginary;
 }

@@ -374,9 +374,41 @@ public static partial class StringExtension
         {
             return decimaledata.ToString(CultureInfo.InvariantCulture);
         }
+        else if (data is DateTimeOffset dateTimeOffsetData)
+        {
+            return QuoteDateTimeLiteral(dateTimeOffsetData.DateTime);
+        }
         else if (data is DateTime datetimedata)
         {
-            return datetimedata.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+            return QuoteDateTimeLiteral(datetimedata);
+        }
+        else if (data is DateOnly dateOnlyData)
+        {
+            return $"'{dateOnlyData.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}'";
+        }
+        else if (data is TimeOnly timeOnlyData)
+        {
+            return $"'{timeOnlyData.ToString("HH:mm:ss", CultureInfo.InvariantCulture)}'";
+        }
+        else if (data is TimeSpan timeSpanData)
+        {
+            return $"'{timeSpanData.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture)}'";
+        }
+        else if (data is bool boolData)
+        {
+            return boolData ? "TRUE" : "FALSE";
+        }
+        else if (data is byte[] bytesData)
+        {
+            return $"X'{Convert.ToHexString(bytesData)}'";
+        }
+        else if (data is Enum enumData)
+        {
+            return retQuoted(enumData.ToString());
+        }
+        else if (data is IFormattable formattableData and (byte or sbyte or short or ushort or int or uint or long or ulong))
+        {
+            return formattableData.ToString(null, CultureInfo.InvariantCulture) ?? "NULL";
         }
         else if (data is string stringdata)
         {
@@ -384,8 +416,11 @@ public static partial class StringExtension
         }
         else
         {
-            return data?.ToString() ?? "NULL";
+            return retQuoted(data.ToString() ?? string.Empty);
         }
+
+        static string QuoteDateTimeLiteral(DateTime value) =>
+            $"'{value.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)}'";
 
         static string retQuoted(string o)
         {

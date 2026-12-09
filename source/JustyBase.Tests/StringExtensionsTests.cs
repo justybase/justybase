@@ -111,6 +111,46 @@ public class StringExtensionsTests
         Assert.True(distance >= 0);
     }
 
+    [Theory]
+    [InlineData("O'Brien", "'O''Brien'")]
+    [InlineData("plain", "'plain'")]
+    [InlineData("it's a 'test'", "'it''s a ''test'''")]
+    public void ConvertAsSqlCompatybile_QuotesAndEscapesText(string input, string expected)
+    {
+        Assert.Equal(expected, StringExtension.ConvertAsSqlCompatybile(input));
+    }
+
+    [Fact]
+    public void ConvertAsSqlCompatybile_NumbersUseInvariantCultureWithoutGrouping()
+    {
+        // CurrentCulture is Polish here; a separator or comma would make the literal invalid.
+        Assert.Equal("1234567", StringExtension.ConvertAsSqlCompatybile(1234567));
+        Assert.Equal("1234567", StringExtension.ConvertAsSqlCompatybile(1234567L));
+        Assert.Equal("1234567.5", StringExtension.ConvertAsSqlCompatybile(1234567.5d));
+        Assert.Equal("1234567.5", StringExtension.ConvertAsSqlCompatybile(1234567.5m));
+        Assert.Equal("1234567.5", StringExtension.ConvertAsSqlCompatybile(1234567.5f));
+        Assert.DoesNotContain(' ', StringExtension.ConvertAsSqlCompatybile(1234567.5m));
+        Assert.DoesNotContain(',', StringExtension.ConvertAsSqlCompatybile(1234567.5m));
+    }
+
+    [Fact]
+    public void ConvertAsSqlCompatybile_MapsSpecialValues()
+    {
+        Assert.Equal("NULL", StringExtension.ConvertAsSqlCompatybile(DBNull.Value));
+        Assert.Equal("TRUE", StringExtension.ConvertAsSqlCompatybile(true));
+        Assert.Equal("FALSE", StringExtension.ConvertAsSqlCompatybile(false));
+        Assert.Equal("X'0A0B'", StringExtension.ConvertAsSqlCompatybile(new byte[] { 10, 11 }));
+        Assert.Equal("'2024-03-04 05:06:07'", StringExtension.ConvertAsSqlCompatybile(new DateTime(2024, 3, 4, 5, 6, 7)));
+        Assert.Equal("'2024-03-04'", StringExtension.ConvertAsSqlCompatybile(new DateOnly(2024, 3, 4)));
+    }
+
+    [Fact]
+    public void ConvertAsSqlCompatybile_UnknownTypeIsQuotedNotRaw()
+    {
+        // A type whose ToString() is not SQL-safe must not leak into the statement unquoted.
+        Assert.Equal("'1.2'", StringExtension.ConvertAsSqlCompatybile(new Version(1, 2)));
+    }
+
     private List<string> _stringsToTest = [
     "ABC/*DEF*/XYZ",
         "/*",

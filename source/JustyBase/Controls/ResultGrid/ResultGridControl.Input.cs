@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text;
 using Avalonia;
 using Avalonia.Controls;
@@ -954,6 +954,11 @@ public sealed partial class ResultGridControl
         CellDoubleTapped?.Invoke(this, new ResultGridCellEventArgs(_rows[address.Row].Row!, address.Column, text));
     }
 
+    /// <summary>
+    /// Resolves the cell under a double tap. The tap event carries no cell source because the grid
+    /// captures the pointer on the first press, so the position is hit-tested explicitly; the
+    /// event source is only used when it already is a cell.
+    /// </summary>
     private bool TryGetCellAddress(
         TreeDataGrid grid,
         TappedEventArgs e,
@@ -961,6 +966,16 @@ public sealed partial class ResultGridControl
         out TreeDataGridCell? cell)
     {
         if (e.Source is Control source && grid.TryGetCell(source, out cell))
+        {
+            address = new CellAddress(cell.RowIndex, ToUnifiedColumn(grid, cell.ColumnIndex));
+            return true;
+        }
+
+        Point point = e.GetPosition(grid);
+        if (point.X >= 0 && point.Y >= 0 &&
+            point.X <= grid.Bounds.Width && point.Y <= grid.Bounds.Height &&
+            grid.InputHitTest(point) is Control hit &&
+            grid.TryGetCell(hit, out cell))
         {
             address = new CellAddress(cell.RowIndex, ToUnifiedColumn(grid, cell.ColumnIndex));
             return true;

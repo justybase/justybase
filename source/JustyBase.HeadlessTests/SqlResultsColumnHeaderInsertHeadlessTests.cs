@@ -99,7 +99,95 @@ public sealed class SqlResultsColumnHeaderInsertHeadlessTests : HeadlessSessionT
         window.Close();
     });
 
-    private static SqlResultsView CreateResultsView(IActiveDocumentManager documents, out SqlResultsViewModel vm)
+    [Fact]
+    public Task CellDoubleClick_InsertsSqlLiteralAndReturnsFocusToEditor() => RunOnUi(() =>
+    {
+        SqlDocumentViewModel document = CreateDocument("SELECT * FROM T WHERE 1=1 AND ");
+
+        var documentView = new SqlDocumentView(Mock.Of<IMessageForUserTools>(), ISimpleLogger.EmptyLogger)
+        {
+            DataContext = document
+        };
+
+        var documents = new Mock<IActiveDocumentManager>();
+        documents
+            .Setup(x => x.InsertTextAndFocusActiveDocument(It.IsAny<object>(), It.IsAny<bool>()))
+            .Callback<object, bool>((data, rawMode) => document.InsertTextRequestAndFocus(data, rawMode));
+
+        // Text with a quote, a number with group separators when formatted as N0, and NULL.
+        SqlResultsView resultsView = CreateResultsView(documents.Object, out var resultsVm, table =>
+        {
+            table.TypeCodes = [TypeCode.String, TypeCode.Decimal, TypeCode.Int32];
+            table.Headers[0] = "NAME";
+            table.Headers[1] = "AMOUNT";
+            table.Headers.Add("ID");
+            table.Rows.Add(new TableRow { Fields = ["O'Brien", 1234567.5m, DBNull.Value] });
+        });
+
+        var panel = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*") };
+        Grid.SetColumn(documentView, 0);
+        Grid.SetColumn(resultsView, 1);
+        panel.Children.Add(documentView);
+        panel.Children.Add(resultsView);
+
+        var window = new Window { Width = 1200, Height = 600, Content = panel };
+        window.Show();
+        window.Activate();
+        Dispatcher.UIThread.RunJobs();
+
+        resultsVm.IsResultVisible = true;
+        resultsVm.GridVisible = true;
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
+        var grid = resultsView.FindControl<ResultGridControl>("ResultGrid")!;
+        SqlCodeEditor editor = document.SqlEditor;
+        editor.TextArea!.Focus();
+        editor.CaretOffset = editor.Text.Length;
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(editor.TextArea.IsFocused, "precondition: the editor owns keyboard focus");
+
+        // 1) Text cell: quoted, embedded quote doubled.
+        DoubleClickCell(grid, window, row: 0, column: 0);
+        Assert.EndsWith("AND 'O''Brien'", editor.Text);
+        Assert.True(editor.TextArea.IsFocused, "focus must return to the editor after a cell insert");
+
+        // 2) Decimal cell: invariant, no group separators and no culture decimal comma.
+        editor.CaretOffset = editor.Text.Length;
+        DoubleClickCell(grid, window, row: 0, column: 1);
+        Assert.EndsWith("'O''Brien'1234567.5", editor.Text);
+        Assert.DoesNotContain("1 234", editor.Text);
+        Assert.DoesNotContain("1234567,5", editor.Text);
+
+        // 3) NULL cell.
+        editor.CaretOffset = editor.Text.Length;
+        DoubleClickCell(grid, window, row: 0, column: 2);
+        Assert.EndsWith("1234567.5NULL", editor.Text);
+        Assert.True(editor.TextArea.IsFocused, "focus must return to the editor after a cell insert");
+
+        window.Close();
+    });
+
+    private static void DoubleClickCell(ResultGridControl grid, Window window, int row, int column)
+    {
+        TreeDataGridCell cell = grid.GetVisualDescendants()
+            .OfType<TreeDataGridCell>()
+            .First(item => item.RowIndex == row && item.ColumnIndex == column);
+        Point center = cell.TranslatePoint(
+            new Point(cell.Bounds.Width / 2, cell.Bounds.Height / 2),
+            window)!.Value;
+
+        window.MouseDown(center, MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(center, MouseButton.Left, RawInputModifiers.LeftMouseButton);
+        window.MouseDown(center, MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(center, MouseButton.Left, RawInputModifiers.LeftMouseButton);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static SqlResultsView CreateResultsView(
+        IActiveDocumentManager documents,
+        out SqlResultsViewModel vm,
+        Action<TableOfSqlResults>? configure = null)
     {
         var appData = new Mock<IGeneralApplicationData>();
         appData.SetupProperty(x => x.Config, new AppOptions());
@@ -120,6 +208,12 @@ public sealed class SqlResultsColumnHeaderInsertHeadlessTests : HeadlessSessionT
         table.Headers.Add("B");
         table.TypeCodes = [TypeCode.String, TypeCode.Int32];
         table.Rows.Add(new TableRow { Fields = ["Name0", 0] });
+        if (configure is not null)
+        {
+            table.Rows.Clear();
+            configure(table);
+        }
+
         table.FilteredRows.AddRange(table.Rows);
 
         var services = new SqlResultsViewServices(
@@ -129,7 +223,6 @@ public sealed class SqlResultsColumnHeaderInsertHeadlessTests : HeadlessSessionT
 
         return new SqlResultsView(services) { DataContext = vm };
     }
-
     private static SqlDocumentViewModel CreateDocument(string sqlText)
     {
         const string documentId = "doc-header-insert";

@@ -21,6 +21,7 @@ using JustyBase.Services.Dialogs;
 using JustyBase.Helpers.Shared;
 using JustyBase.ViewModels.Tools;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Text;
 using System.Data;
 using JustyBase.Services.Documents;
@@ -239,7 +240,7 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
     {
         string textToInsert = rawMode
             ? data?.ToString() ?? string.Empty
-            : StringExtension.ConvertAsSqlCompatybile(data);
+            : FormatSqlLiteral(data);
 
         // F2: prefer UI-free adapter; fall back to concrete control for legacy view wiring.
         if (EditorAdapter is not null)
@@ -269,6 +270,70 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
         {
             FocusEditorAfterInsert();
         }
+    }
+
+    /// <summary>
+    /// Formats a value as a SQL literal. Integer and floating-point values are written with the
+    /// invariant culture, so no thousand separators or culture-specific decimal commas leak into
+    /// the statement; strings and dates are single-quoted with embedded quotes doubled.
+    /// </summary>
+    private static string FormatSqlLiteral(object? data)
+    {
+        if (data is null || data is DBNull)
+        {
+            return "NULL";
+        }
+
+        if (data is string text)
+        {
+            return "'" + text.Replace("'", "''") + "'";
+        }
+
+        if (data is char character)
+        {
+            return "'" + character.ToString().Replace("'", "''") + "'";
+        }
+
+        if (data is bool boolean)
+        {
+            return boolean ? "TRUE" : "FALSE";
+        }
+
+        if (data is byte[] bytes)
+        {
+            return "X'" + Convert.ToHexString(bytes) + "'";
+        }
+
+        if (data is DateTime dateTime)
+        {
+            return "'" + dateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + "'";
+        }
+
+        if (data is DateTimeOffset dateTimeOffset)
+        {
+            return "'" + dateTimeOffset.DateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + "'";
+        }
+
+        if (data is DateOnly dateOnly)
+        {
+            return "'" + dateOnly.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "'";
+        }
+
+        if (data is TimeOnly timeOnly)
+        {
+            return "'" + timeOnly.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + "'";
+        }
+
+        if (data is IFormattable formattable && data is not Enum)
+        {
+            string? formatted = formattable.ToString(null, CultureInfo.InvariantCulture);
+            if (!string.IsNullOrEmpty(formatted))
+            {
+                return formatted;
+            }
+        }
+
+        return "'" + (data.ToString() ?? string.Empty).Replace("'", "''") + "'";
     }
 
     /// <summary>

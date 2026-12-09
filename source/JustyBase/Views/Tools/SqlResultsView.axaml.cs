@@ -561,7 +561,9 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
 
     private void OnGridCellDoubleTapped(object? sender, ResultGridCellEventArgs e)
     {
-        GridDoubleClickCommand?.Execute(new GridDoubleClickArg(e.Row.Fields[e.ColumnIndex] ?? e.Text, false));
+        // Non-raw mode formats the value as a SQL literal: text is quoted, numbers keep no
+        // thousand separators and use the invariant culture.
+        GridDoubleClickCommand?.Execute(new GridDoubleClickArg(e.Row.Fields[e.ColumnIndex] ?? e.Text, false, FocusEditor: true));
     }
 
     /// <summary>Double-clicking a column header inserts the column name into the active SQL document.</summary>

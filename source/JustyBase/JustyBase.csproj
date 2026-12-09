@@ -79,9 +79,6 @@
 		<PackageReference Include="Microsoft.Extensions.Logging" Version="11.0.1" />
 		<PackageReference Include="Porta.Pty" Version="2.2.4" />
 		<PackageReference Include="Velopack" Version="1.2.161" />
-		<!-- Result grid renderer: TreeDataGrid core + Avalonia control (the C3 result-grid path). -->
-		<PackageReference Include="TreeDataGrid.Core" Version="12.2.0" />
-		<PackageReference Include="TreeDataGrid.Controls.Avalonia" Version="12.2.0" />
 		<!-- Owner-drawn CellGrid/TreeGrid renderer, vendored so the app builds without a fourth sibling. -->
 		<ProjectReference Include="..\JustyBase.Grid\JustyBase.Grid.Core\JustyBase.Grid.Core.csproj" />
 		<ProjectReference Include="..\JustyBase.Grid\JustyBase.Grid.Avalonia\JustyBase.Grid.Avalonia.csproj" />

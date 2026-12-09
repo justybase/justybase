@@ -1,4 +1,4 @@
-using System.Collections.Specialized;
+﻿using System.Collections.Specialized;
 using System.ComponentModel;
 using Avalonia.Threading;
 using JustyBase.Common.Models;
@@ -34,10 +34,9 @@ public sealed class SchemaSearchTreeAdapter
         tree.RowTip = static node => (node.Tag as SchemaSearchItem)?.RowTip;
         tree.Columns =
         [
-            new TreeGridColumn { Header = "Ty", Width = 24, Text = static _ => string.Empty },
             new TreeGridColumn { Header = "Name", Text = static node => node.Name },
-            new TreeGridColumn { Header = "Parent", Width = 110, Text = static node => node.Parent },
-            new TreeGridColumn { Header = "Schema", Width = 80, Text = static node => node.Schema },
+            new TreeGridColumn { Header = "Parent", Width = 100, Text = static node => node.Parent },
+            new TreeGridColumn { Header = "Schema", Width = 72, Text = static node => node.Schema },
         ];
 
         tree.SelectionChanged += OnSelectionChanged;

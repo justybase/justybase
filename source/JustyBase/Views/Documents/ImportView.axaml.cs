@@ -1,5 +1,5 @@
-﻿using JustyBase.ViewModels.Documents;
-using TreeDataGridCore;
+﻿using JustyBase.GridEngine;
+using JustyBase.ViewModels.Documents;
 
 namespace JustyBase.Views.Documents;
 
@@ -25,18 +25,20 @@ public partial class ImportView : UserControl
             return;
         }
 
-        var source = new TreeDataGridCore.FlatTreeDataGridSource<string[]>(vm.PreviewRows);
-        for (int index = 0; index < headers.Length; index++)
+        var typeCodes = new TypeCode[headers.Length];
+        Array.Fill(typeCodes, TypeCode.String);
+        var rows = new List<object?[]>(vm.PreviewRows.Count);
+        foreach (string[] row in vm.PreviewRows)
         {
-            int columnIndex = index;
-            var column = TreeDataGridCore.Models.ValueColumn<string[], string>.FromDelegate(
-                headers[index],
-                row => row is null || columnIndex >= row.Length ? string.Empty : row[columnIndex] ?? string.Empty,
-                $"import{columnIndex}",
-                width: new TreeDataGridCore.GridLength(160));
-            source.Columns.Add(column);
+            var cells = new object?[headers.Length];
+            for (int index = 0; index < headers.Length; index++)
+            {
+                cells[index] = row is not null && index < row.Length ? row[index] : null;
+            }
+
+            rows.Add(cells);
         }
 
-        previewGrid.Model = source;
+        previewGrid.Table = ResultTableData.Create(headers, typeCodes, rows);
     }
 }

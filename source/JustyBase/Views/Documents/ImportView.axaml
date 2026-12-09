@@ -6,6 +6,7 @@
              x:Class="JustyBase.Views.Documents.ImportView"
              xmlns:vm="using:JustyBase.ViewModels.Documents"
              xmlns:m2="using:JustyBase.Common.Models"
+             xmlns:grid="using:JustyBase.GridEngine.Avalonia"
              x:DataType="vm:ImportViewModel">
     <UserControl.Styles>
         <Style Selector="Border.import-card">
@@ -589,7 +590,7 @@
                             </Border>
 
                             <!-- Top margin keeps the header row clear of the PREVIEW panel header. -->
-                            <TreeDataGrid Name="previewGrid" Grid.Row="1"
+                            <grid:CellGrid Name="previewGrid" Grid.Row="1"
                                           MinHeight="80"
                                           Margin="4 6 4 4" />
                         </Grid>

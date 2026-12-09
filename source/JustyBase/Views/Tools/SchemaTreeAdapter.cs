@@ -1,4 +1,4 @@
-using System.Collections.Specialized;
+﻿using System.Collections.Specialized;
 using System.ComponentModel;
 using Avalonia.Threading;
 using JustyBase.GridEngine;
@@ -34,14 +34,6 @@ public sealed class SchemaTreeAdapter
         tree.Columns =
         [
             new TreeGridColumn { Header = "Name", Text = static node => node.Name },
-            new TreeGridColumn
-            {
-                Header = "Comment",
-                Width = 140,
-                FontSize = 10,
-                Opacity = 0.65,
-                Text = static node => node.Comment,
-            },
         ];
 
         tree.SelectionChanged += OnSelectionChanged;

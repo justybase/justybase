@@ -3,15 +3,15 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Threading;
-using Avalonia.VisualTree;
 using JustyBase.Controls.ResultGrid;
+using JustyBase.GridEngine.Avalonia;
 using JustyBase.Models;
 
 namespace JustyBase.HeadlessTests;
 
 /// <summary>
-/// Header and group-row presentation: group labels belong at the grid's left edge and the
-/// column flyout stays compact.
+/// Header and group-row presentation in the owner-drawn grid: group labels live in the first
+/// display column and the column filter flyout stays compact.
 /// </summary>
 public sealed class ResultGridHeaderUxHeadlessTests : HeadlessSessionTestBase
 {
@@ -43,25 +43,15 @@ public sealed class ResultGridHeaderUxHeadlessTests : HeadlessSessionTestBase
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
 
-        TextBlock label = grid.GetVisualDescendants()
-            .OfType<TextBlock>()
-            .First(block => block.Text?.StartsWith("UNITSCOUT = ", StringComparison.Ordinal) == true);
-
-        TreeDataGridColumnHeader firstHeader = grid.GetVisualDescendants()
-            .OfType<TreeDataGridColumnHeader>()
-            .First(header => header.ColumnIndex == 0);
-
-        double labelX = label.TranslatePoint(default, grid)!.Value.X;
-        double headerLeft = firstHeader.TranslatePoint(default, grid)!.Value.X;
-        double headerRight = headerLeft + firstHeader.Bounds.Width;
-
-        Assert.InRange(labelX, headerLeft, headerRight);
+        var cell = Assert.IsType<CellGrid>(grid.Content);
+        string label = cell.TextAt(0, 0);
+        Assert.StartsWith("UNITSCOUT = ", label, StringComparison.Ordinal);
 
         window.Close();
     });
 
     [Fact]
-    public Task ColumnFlyout_UsesCompactTabs() => RunOnUi(() =>
+    public Task ColumnFlyout_UsesCompactPanel() => RunOnUi(() =>
     {
         var table = new TableOfSqlResults();
         table.Headers.AddRange(["NAME", "AMOUNT"]);
@@ -77,31 +67,13 @@ public sealed class ResultGridHeaderUxHeadlessTests : HeadlessSessionTestBase
         host.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
 
-        System.Reflection.MethodInfo build = typeof(ResultGridControl).GetMethod(
-            "BuildColumnFlyout",
-            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
-        var flyout = (Flyout)build.Invoke(grid, [0, false])!;
-        var panel = (Border)flyout.Content!;
+        var cell = Assert.IsType<CellGrid>(grid.Content);
+        Flyout flyout = Assert.IsType<Flyout>(cell.OpenColumnFilter(0));
+        var panel = Assert.IsType<Border>(flyout.Content);
 
-        var panelWindow = new Window { Width = 380, Height = 420, Content = panel };
-        panelWindow.Show();
-        panelWindow.UpdateLayout();
-        Dispatcher.UIThread.RunJobs();
+        Assert.True(panel.Width <= 380, $"flyout panel is {panel.Width:0}px wide");
+        Assert.True(panel.MaxHeight <= 640, $"flyout panel is {panel.MaxHeight:0}px tall");
 
-        List<Button> tabs = panelWindow.GetVisualDescendants()
-            .OfType<Button>()
-            .Where(button => button.Classes.Contains("filterTab"))
-            .ToList();
-
-        Assert.Equal(2, tabs.Count);
-        foreach (Button tab in tabs)
-        {
-            Assert.True(
-                tab.Bounds.Height <= 24,
-                $"{tab.Content} tab is {tab.Bounds.Height:0.0}px tall");
-        }
-
-        panelWindow.Close();
         host.Close();
     });
 }

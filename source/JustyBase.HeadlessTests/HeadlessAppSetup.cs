@@ -16,10 +16,6 @@ internal sealed class TestApp : Application
         {
             Source = new Uri("avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml")
         });
-        Styles.Add(new StyleInclude(new Uri("avares://TreeDataGrid.Avalonia/Themes/Fluent.axaml"))
-        {
-            Source = new Uri("avares://TreeDataGrid.Avalonia/Themes/Fluent.axaml")
-        });
         Styles.Add(new StyleInclude(new Uri("avares://JustyBase/Themes/ResultGridStyles.axaml"))
         {
             Source = new Uri("avares://JustyBase/Themes/ResultGridStyles.axaml")

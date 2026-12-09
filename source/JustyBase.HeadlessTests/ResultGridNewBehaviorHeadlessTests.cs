@@ -1,75 +1,65 @@
 ﻿using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using JustyBase.Controls.ResultGrid;
+using JustyBase.GridEngine.Avalonia;
 using JustyBase.Models;
 using JustyBase.Services.ResultGrid;
 using JustyBase.Views.Tools;
 
 namespace JustyBase.HeadlessTests;
 
-/// <summary>Covers the latest result-grid UX fixes: frozen group headers, chip reorder,
-/// go-to-column and selection statistics.</summary>
+/// <summary>Covers the result-grid gestures the owner-drawn host took over: drag-to-group,
+/// chip reorder, go-to-column and group expansion.</summary>
 public sealed class ResultGridNewBehaviorHeadlessTests : HeadlessSessionTestBase
 {
     [Fact]
-    public Task GroupingPanel_HiddenUntilGroupingOrHeaderDrag() => RunOnUi(() =>
+    public Task HeaderDragUpward_GroupsTheColumn() => RunOnUi(() =>
     {
-        SqlResultsView view = SqlResultsFindFlowHeadlessTests.CreateView(out var vm);
-        using var lease = vm;
-        var window = new Window { Width = 900, Height = 500, Content = view };
+        var table = new TableOfSqlResults();
+        table.Headers.AddRange(["NAME", "REGION", "STATUS", "AMOUNT"]);
+        table.TypeCodes = [TypeCode.String, TypeCode.String, TypeCode.String, TypeCode.Decimal];
+        for (int i = 0; i < 60; i++)
+        {
+            table.Rows.Add(new TableRow { Fields = [$"Name{i}", "EMEA", $"S{i % 3}", (decimal)i] });
+        }
+
+        table.FilteredRows.AddRange(table.Rows);
+
+        var grid = new ResultGridControl();
+        var window = new Window { Width = 700, Height = 400, Content = grid };
         window.Show();
         Dispatcher.UIThread.RunJobs();
-        vm.GridVisible = true;
+        grid.SetTable(table);
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
 
-        var panel = view.FindControl<Border>("GroupingPanelBorder")!;
-        var grid = view.FindControl<ResultGridControl>("ResultGrid")!;
-        Assert.False(panel.IsVisible, "GROUP BY bar should not occupy space when unused");
+        var cell = Assert.IsType<CellGrid>(grid.Content);
+        Point start = grid.TranslatePoint(
+            new Point(cell.GutterWidth + (cell.ColumnWidth(0) / 2), cell.GroupingAreaHeight + 12),
+            window)!.Value;
+        Point drop = grid.TranslatePoint(
+            new Point(cell.GutterWidth + (cell.ColumnWidth(0) / 2), 2),
+            window)!.Value;
 
-        // Starting an upward header drag reveals the drop target; a horizontal drag over
-        // the headers must not reveal it (that gesture reorders columns).
-        TreeDataGridColumnHeader header = grid.GetVisualDescendants()
-            .OfType<TreeDataGridColumnHeader>()
-            .First(item => item.ColumnIndex == 0);
-        TextBlock grip = header.GetVisualDescendants().OfType<TextBlock>()
-            .First(block => block.Classes.Contains("headerDrag"));
-        Point start = grip.TranslatePoint(new Point(4, 7), window)!.Value;
-        Point drag = start + new Point(0, -40);
         window.MouseDown(start, MouseButton.Left, RawInputModifiers.None);
-        window.MouseMove(drag, RawInputModifiers.LeftMouseButton);
+        window.MouseMove(drop, RawInputModifiers.LeftMouseButton);
+        window.MouseUp(drop, MouseButton.Left, RawInputModifiers.LeftMouseButton);
         Dispatcher.UIThread.RunJobs();
-        window.UpdateLayout();
-        Dispatcher.UIThread.RunJobs();
-        Assert.True(panel.IsVisible, "GROUP BY bar should appear while dragging a header upward");
 
-        // Move back into the grid before releasing so this drag is not a grouping drop.
-        Point cancel = start + new Point(0, 80);
-        window.MouseMove(cancel, RawInputModifiers.LeftMouseButton);
-        Dispatcher.UIThread.RunJobs();
-        window.MouseUp(cancel, MouseButton.Left, RawInputModifiers.LeftMouseButton);
-        Dispatcher.UIThread.RunJobs();
-        Assert.False(panel.IsVisible, "GROUP BY bar should hide when the drag ends without grouping");
+        Assert.True(grid.IsGrouped);
+        Assert.Equal([0], grid.GroupColumns);
+        Assert.Equal(["NAME"], grid.GroupColumnHeaders);
 
-        // An active grouping keeps it visible.
-        vm.GroupedColumns.Add("A");
-        Dispatcher.UIThread.RunJobs();
-        Assert.True(panel.IsVisible);
-
-        vm.GroupedColumns.Clear();
-        Dispatcher.UIThread.RunJobs();
-        Assert.False(panel.IsVisible);
         window.Close();
     });
 
     [Fact]
-    public Task Grouping_FreezesGroupedColumnAndKeepsLabelVisible() => RunOnUi(() =>
+    public Task Grouping_LabelsTheGroupInTheFirstColumn() => RunOnUi(() =>
     {
         var table = new TableOfSqlResults();
         table.Headers.AddRange(["NAME", "REGION", "STATUS", "AMOUNT"]);
@@ -91,32 +81,11 @@ public sealed class ResultGridNewBehaviorHeadlessTests : HeadlessSessionTestBase
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
 
-        // The grouped column was moved into the frozen block by grouping itself.
-        Assert.True(grid.IsPinned(2));
-        Assert.Contains(2, grid.PinnedColumns);
-
-        TextBlock label = grid.GetVisualDescendants()
-            .OfType<TextBlock>()
-            .First(block => block.Text?.StartsWith("STATUS = ", StringComparison.Ordinal) == true);
-        double before = label.TranslatePoint(default, grid)!.Value.X;
-        Assert.InRange(before, 0, 60);
-
-        TreeDataGrid dataGrid = grid.GetVisualDescendants().OfType<TreeDataGrid>()
-            .First(view => view.IsVisible && view.Bounds.Width > 200);
-        ScrollViewer? scroll = dataGrid.GetVisualDescendants().OfType<ScrollViewer>()
-            .OrderByDescending(static viewer => viewer.Bounds.Height)
-            .FirstOrDefault();
-        Assert.NotNull(scroll);
-        scroll.Offset = new Vector(300, 0);
-        window.UpdateLayout();
-        Dispatcher.UIThread.RunJobs();
-
-        double after = label.TranslatePoint(default, grid)!.Value.X;
-        Assert.Equal(before, after, 1);
-
-        grid.ClearGrouping();
-        Dispatcher.UIThread.RunJobs();
-        Assert.Empty(grid.PinnedColumns);
+        // The group label belongs to the first display column, not to the grouped column.
+        var cell = Assert.IsType<CellGrid>(grid.Content);
+        Assert.StartsWith("STATUS = ", cell.TextAt(0, 0), StringComparison.Ordinal);
+        Assert.Equal(["STATUS"], grid.GroupColumnHeaders);
+        Assert.Equal(3, grid.RenderedRowCount);
 
         window.Close();
     });
@@ -124,35 +93,41 @@ public sealed class ResultGridNewBehaviorHeadlessTests : HeadlessSessionTestBase
     [Fact]
     public Task GroupingPanel_DraggingChipChangesGroupOrder() => RunOnUi(() =>
     {
-        SqlResultsView view = SqlResultsFindFlowHeadlessTests.CreateView(out var vm);
-        using var lease = vm;
-        var window = new Window { Width = 900, Height = 500, Content = view };
+        var table = new TableOfSqlResults();
+        table.Headers.AddRange(["A", "B", "C"]);
+        table.TypeCodes = [TypeCode.String, TypeCode.String, TypeCode.String];
+        for (int i = 0; i < 20; i++)
+        {
+            table.Rows.Add(new TableRow { Fields = [$"a{i % 2}", $"b{i % 3}", $"c{i}"] });
+        }
+
+        table.FilteredRows.AddRange(table.Rows);
+
+        var grid = new ResultGridControl();
+        var window = new Window { Width = 700, Height = 400, Content = grid };
         window.Show();
         Dispatcher.UIThread.RunJobs();
-        vm.GridVisible = true;
-        vm.GroupedColumns.Add("A");
-        vm.GroupedColumns.Add("B");
+        grid.SetTable(table);
+        grid.SetGroupColumns([0, 1]);
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
 
-        List<Border> chips = view.GetVisualDescendants()
-            .OfType<Border>()
-            .Where(border => border.Name == "GroupChip")
-            .ToList();
-        Assert.Equal(2, chips.Count);
+        var cell = Assert.IsType<CellGrid>(grid.Content);
+        Rect first = cell.GroupChipBounds(0);
+        Rect second = cell.GroupChipBounds(1);
 
-        Point start = Center(chips[0], window);
-        Point end = Center(chips[1], window);
+        Point start = grid.TranslatePoint(
+            new Point(first.X + (first.Width / 2), first.Y + (first.Height / 2)), window)!.Value;
+        Point end = grid.TranslatePoint(
+            new Point(second.Right - 4, second.Y + (second.Height / 2)), window)!.Value;
         window.MouseDown(start, MouseButton.Left, RawInputModifiers.None);
         window.MouseMove(end, RawInputModifiers.LeftMouseButton);
         window.MouseUp(end, MouseButton.Left, RawInputModifiers.LeftMouseButton);
         Dispatcher.UIThread.RunJobs();
 
-        Assert.Equal(["B", "A"], vm.GroupedColumns);
-        ResultGridControl grid = view.FindControl<ResultGridControl>("ResultGrid")!;
+        Assert.Equal([1, 0], grid.GroupColumns);
         Assert.Equal(["B", "A"], grid.GroupColumnHeaders);
-        Assert.True(grid.IsPinned(1));
-        Assert.False(grid.IsPinned(0));
+
         window.Close();
     });
 
@@ -210,20 +185,11 @@ public sealed class ResultGridNewBehaviorHeadlessTests : HeadlessSessionTestBase
         Dispatcher.UIThread.RunJobs();
 
         ResultGridControl grid = view.FindControl<ResultGridControl>("ResultGrid")!;
-        List<TreeDataGridColumnHeader> headers = grid.GetVisualDescendants()
-            .OfType<TreeDataGridColumnHeader>()
-            .ToList();
+        var cell = Assert.IsType<CellGrid>(grid.Content);
+        Assert.Equal(12, cell.TableColumnAt(cell.DisplayPositionOf(12)));
         Assert.True(
-            headers.Any(item => item.ColumnIndex == 12),
-            "headers=" + string.Join(",", headers.Select(item => item.ColumnIndex)) +
-            " columns=" + grid.Columns.Count);
-        TreeDataGridColumnHeader header = headers.First(item => item.ColumnIndex == 12);
-        Rect bounds = header.TranslatePoint(default, grid) is { } origin
-            ? new Rect(origin, header.Bounds.Size)
-            : default;
-        // The header must at least be realized and intersect the (now narrower, because
-        // the column sidebar is open) grid viewport.
-        Assert.True(bounds.X < grid.Bounds.Width && bounds.Right > 0, $"header bounds: {bounds}, grid: {grid.Bounds}");
+            cell.ScrollOffset.X > 0,
+            "the requested column was not scrolled into view");
 
         window.Close();
     });
@@ -246,7 +212,7 @@ public sealed class ResultGridNewBehaviorHeadlessTests : HeadlessSessionTestBase
     });
 
     [Fact]
-    public Task GroupLabel_DoubleTapExpandsAndCollapses() => RunOnUi(() =>
+    public Task GroupLabel_ClickExpandsAndCollapses() => RunOnUi(() =>
     {
         var table = new TableOfSqlResults();
         table.Headers.AddRange(["NAME", "AMOUNT"]);
@@ -267,16 +233,16 @@ public sealed class ResultGridNewBehaviorHeadlessTests : HeadlessSessionTestBase
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
 
-        // New groups start collapsed: only the two group headers are materialized.
+        // New groups start collapsed: only the two group headers are shown.
         int collapsedRows = grid.RenderedRowCount;
         Assert.Equal(2, collapsedRows);
 
-        DoubleTapGroupLabel(grid);
+        ClickGroupLabel(grid, window);
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
-        Assert.True(grid.RenderedRowCount > collapsedRows, "double tap did not expand the group");
+        Assert.True(grid.RenderedRowCount > collapsedRows, "click did not expand the group");
 
-        DoubleTapGroupLabel(grid);
+        ClickGroupLabel(grid, window);
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(collapsedRows, grid.RenderedRowCount);
@@ -284,15 +250,13 @@ public sealed class ResultGridNewBehaviorHeadlessTests : HeadlessSessionTestBase
         window.Close();
     });
 
-    private static void DoubleTapGroupLabel(ResultGridControl grid)
+    private static void ClickGroupLabel(ResultGridControl grid, Window window)
     {
-        TextBlock label = grid.GetVisualDescendants().OfType<TextBlock>()
-            .First(block => block.Text?.StartsWith("NAME = ", StringComparison.Ordinal) == true);
-        label.RaiseEvent(new TappedEventArgs(InputElement.DoubleTappedEvent, null!));
-    }
-
-    private static Point Center(Border chip, Window window) =>
-        chip.TranslatePoint(
-            new Point(chip.Bounds.Width / 2, chip.Bounds.Height / 2),
+        var cell = Assert.IsType<CellGrid>(grid.Content);
+        Point row = grid.TranslatePoint(
+            new Point(cell.GutterWidth + 10, cell.GroupingAreaHeight + 24 + 11),
             window)!.Value;
+        window.MouseDown(row, MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(row, MouseButton.Left, RawInputModifiers.LeftMouseButton);
+    }
 }

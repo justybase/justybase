@@ -1,17 +1,15 @@
 ﻿using System.IO;
-using System.Text.RegularExpressions;
 
 namespace JustyBase.Tests;
 
 /// <summary>
 /// Documentation invariants that already drifted once. The README is the first
-/// thing a contributor reads, so its pinned dependency versions must match the
-/// project files.
+/// thing a contributor reads, so it must describe the grid renderer the project builds.
 /// </summary>
 public sealed class DocumentationConsistencyTests
 {
     [Fact]
-    public void Readme_TreeDataGridVersion_MatchesProjectReference()
+    public void Readme_DescribesTheOwnerDrawnGrid()
     {
         var sourceRoot = TestSourceRoot.Find();
         var repoRoot = Directory.GetParent(sourceRoot)?.FullName;
@@ -23,16 +21,12 @@ public sealed class DocumentationConsistencyTests
         Assert.True(File.Exists(readmeFile), $"Missing {readmeFile}");
 
         var projectText = File.ReadAllText(projectFile);
-        var match = Regex.Match(
-            projectText,
-            "<PackageReference Include=\"TreeDataGrid.Core\" Version=\"(?<version>[^\"]+)\"",
-            RegexOptions.CultureInvariant);
-        Assert.True(match.Success, "TreeDataGrid.Core PackageReference not found.");
+        Assert.DoesNotContain("TreeDataGrid", projectText, StringComparison.Ordinal);
+        Assert.Contains("JustyBase.Grid.Avalonia", projectText, StringComparison.Ordinal);
 
-        var version = match.Groups["version"].Value;
         var readme = File.ReadAllText(readmeFile);
-
-        Assert.Contains($"TreeDataGrid {version}", readme, StringComparison.Ordinal);
-        Assert.Contains($"NuGet {version}", readme, StringComparison.Ordinal);
+        Assert.Contains("CellGrid", readme, StringComparison.Ordinal);
+        Assert.Contains("TreeGrid", readme, StringComparison.Ordinal);
+        Assert.DoesNotContain("TreeDataGrid", readme, StringComparison.Ordinal);
     }
 }

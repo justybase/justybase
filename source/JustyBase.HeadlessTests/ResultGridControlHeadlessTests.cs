@@ -7,6 +7,7 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using JustyBase.Controls.ResultGrid;
+using JustyBase.GridEngine.Avalonia;
 using JustyBase.Models;
 
 namespace JustyBase.HeadlessTests;
@@ -66,7 +67,7 @@ public sealed class ResultGridControlHeadlessTests : HeadlessSessionTestBase
     });
 
     [Fact]
-    public Task Grouping_HeaderExpander_TogglesGroup() => RunOnUi(() =>
+    public Task Grouping_GroupRowClick_TogglesGroup() => RunOnUi(() =>
     {
         var table = CreateTable();
         var grid = new ResultGridControl();
@@ -82,10 +83,12 @@ public sealed class ResultGridControlHeadlessTests : HeadlessSessionTestBase
 
         Assert.Equal(4, grid.RenderedRowCount);
 
-        ToggleButton expander = grid.GetVisualDescendants()
-            .OfType<ToggleButton>()
-            .First(button => button.Name == "GroupExpander");
-        expander.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var cell = Assert.IsType<CellGrid>(grid.Content);
+        Point groupRow = grid.TranslatePoint(
+            new Point(cell.GutterWidth + 10, cell.GroupingAreaHeight + 24 + 11),
+            window)!.Value;
+        window.MouseDown(groupRow, MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(groupRow, MouseButton.Left, RawInputModifiers.LeftMouseButton);
 
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
@@ -96,7 +99,7 @@ public sealed class ResultGridControlHeadlessTests : HeadlessSessionTestBase
     });
 
     [Fact]
-    public Task TogglePin_SplitsFrozenAndScrollableGrids() => RunOnUi(() =>
+    public Task TogglePin_FreezesTheColumnWidth() => RunOnUi(() =>
     {
         var table = CreateTable();
         var grid = new ResultGridControl();
@@ -112,10 +115,9 @@ public sealed class ResultGridControlHeadlessTests : HeadlessSessionTestBase
         Assert.True(grid.IsPinned(1));
         Assert.Equal([1], grid.PinnedColumns);
 
-        List<TreeDataGrid> views = grid.GetVisualDescendants().OfType<TreeDataGrid>().ToList();
-        Assert.Equal(2, views.Count);
-        Assert.Contains(views, static view => view.IsVisible && view.Bounds.Width > 0);
-        Assert.Contains(views, static view => view.IsVisible && view.Bounds.Width > 300);
+        var cell = Assert.IsType<CellGrid>(grid.Content);
+        Assert.Equal(1, cell.FrozenColumnCount);
+        Assert.Equal(cell.ColumnWidth(1), cell.FrozenWidth, 1);
 
         grid.TogglePin(1);
         window.UpdateLayout();
@@ -123,6 +125,7 @@ public sealed class ResultGridControlHeadlessTests : HeadlessSessionTestBase
 
         Assert.False(grid.IsPinned(1));
         Assert.Empty(grid.PinnedColumns);
+        Assert.Equal(0, cell.FrozenColumnCount);
 
         window.Close();
     });
@@ -137,29 +140,25 @@ public sealed class ResultGridControlHeadlessTests : HeadlessSessionTestBase
         Dispatcher.UIThread.RunJobs();
 
         grid.SetTable(table);
-        System.Reflection.MethodInfo setAggregate = typeof(ResultGridControl).GetMethod(
-            "SetAggregate",
-            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
-        _ = setAggregate.Invoke(grid, [2, ColumnSummaryType.Sum, true]);
-        _ = setAggregate.Invoke(grid, [2, ColumnSummaryType.Count, true]);
+        grid.SetAggregate(2, ColumnSummaryType.Sum, true);
+        grid.SetAggregate(2, ColumnSummaryType.Count, true);
 
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
 
-        List<Border> summaryCells = grid.GetVisualDescendants().OfType<Border>()
-            .Where(static border => border.Classes.Contains("summaryCell"))
-            .ToList();
-        Assert.Equal(3, summaryCells.Count);
-
-        var stack = Assert.IsType<StackPanel>(summaryCells[2].Child);
-        Assert.Equal(2, stack.Children.Count);
-        Assert.True(summaryCells[2].Height > 27);
+        Assert.Equal(2, grid.ActiveAggregateCount);
+        IReadOnlyList<string> lines = grid.SummaryLines(2);
+        Assert.Equal(2, lines.Count);
+        Assert.StartsWith("Σ ", lines[0], StringComparison.Ordinal);
+        Assert.Contains("4", lines[0], StringComparison.Ordinal);
+        Assert.Contains("100", lines[1], StringComparison.Ordinal);
+        Assert.Equal(2, Assert.IsType<CellGrid>(grid.Content).SummaryLineCount);
 
         window.Close();
     });
 
     [Fact]
-    public Task HeaderDrag_RaisesColumnDroppedEvent() => RunOnUi(() =>
+    public Task HeaderDrag_UpwardGroupsColumn() => RunOnUi(() =>
     {
         var table = CreateTable();
         var grid = new ResultGridControl();
@@ -171,27 +170,16 @@ public sealed class ResultGridControlHeadlessTests : HeadlessSessionTestBase
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
 
-        ResultGridColumnDroppedEventArgs? dropped = null;
-        grid.ColumnHeaderDropped += (_, e) => dropped = e;
-
-        TreeDataGridColumnHeader header = grid.GetVisualDescendants()
-            .OfType<TreeDataGridColumnHeader>()
-            .First(item => item.ColumnIndex == 0);
-        TextBlock grip = header.GetVisualDescendants()
-            .OfType<TextBlock>()
-            .First(block => block.Classes.Contains("headerDrag"));
-        Point start = grip.TranslatePoint(
-            new Point(grip.Bounds.Width / 2, grip.Bounds.Height / 2),
-            window)!.Value;
-        Point end = start - new Point(0, 10);
+        Point start = HeaderCenter(grid, window, 1);
+        Point end = grid.TranslatePoint(new Point(HeaderCenterX(grid, 1), 2), window)!.Value;
 
         window.MouseDown(start, MouseButton.Left, RawInputModifiers.None);
         window.MouseMove(end, RawInputModifiers.LeftMouseButton);
         window.MouseUp(end, MouseButton.Left, RawInputModifiers.LeftMouseButton);
         Dispatcher.UIThread.RunJobs();
 
-        Assert.NotNull(dropped);
-        Assert.Equal(0, dropped!.ColumnIndex);
+        Assert.True(grid.IsGrouped);
+        Assert.Equal([1], grid.GroupColumns);
 
         window.Close();
     });
@@ -209,20 +197,8 @@ public sealed class ResultGridControlHeadlessTests : HeadlessSessionTestBase
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
 
-        List<TreeDataGridColumnHeader> headers = grid.GetVisualDescendants()
-            .OfType<TreeDataGridColumnHeader>()
-            .Where(static header => header.ColumnIndex >= 0)
-            .OrderBy(static header => header.ColumnIndex)
-            .ToList();
-        TextBlock grip = headers[1].GetVisualDescendants()
-            .OfType<TextBlock>()
-            .First(block => block.Classes.Contains("headerDrag"));
-        Point start = grip.TranslatePoint(
-            new Point(grip.Bounds.Width / 2, grip.Bounds.Height / 2),
-            window)!.Value;
-        Point end = headers[0].TranslatePoint(
-            new Point(headers[0].Bounds.Width / 2, headers[0].Bounds.Height / 2),
-            window)!.Value;
+        Point start = HeaderCenter(grid, window, 1);
+        Point end = HeaderCenter(grid, window, 0);
 
         window.MouseDown(start, MouseButton.Left, RawInputModifiers.None);
         window.MouseMove(end, RawInputModifiers.LeftMouseButton);
@@ -249,15 +225,7 @@ public sealed class ResultGridControlHeadlessTests : HeadlessSessionTestBase
 
         Assert.False(grid.IsDragGhostVisible);
 
-        TreeDataGridColumnHeader header = grid.GetVisualDescendants()
-            .OfType<TreeDataGridColumnHeader>()
-            .First(item => item.ColumnIndex == 0);
-        TextBlock grip = header.GetVisualDescendants()
-            .OfType<TextBlock>()
-            .First(block => block.Classes.Contains("headerDrag"));
-        Point start = grip.TranslatePoint(
-            new Point(grip.Bounds.Width / 2, grip.Bounds.Height / 2),
-            window)!.Value;
+        Point start = HeaderCenter(grid, window, 0);
         Point first = start + new Point(24, 40);
         Point second = first + new Point(60, -18);
 
@@ -298,24 +266,13 @@ public sealed class ResultGridControlHeadlessTests : HeadlessSessionTestBase
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
 
-        List<TreeDataGrid> views = grid.GetVisualDescendants().OfType<TreeDataGrid>().ToList();
-        List<ScrollViewer> scrolls = views
-            .Select(view => view.GetVisualDescendants().OfType<ScrollViewer>()
-                .OrderByDescending(static viewer => viewer.Bounds.Height)
-                .First())
-            .ToList();
-        Assert.Equal(2, scrolls.Count);
-
-        scrolls[1].Offset = new Vector(0, 60);
+        grid.SetVerticalOffset(60);
         Dispatcher.UIThread.RunJobs();
 
-        Assert.Equal(60, scrolls[1].Offset.Y, 1);
-        Assert.Equal(60, scrolls[0].Offset.Y, 1);
-
-        scrolls[0].Offset = new Vector(0, 30);
-        Dispatcher.UIThread.RunJobs();
-
-        Assert.Equal(30, scrolls[1].Offset.Y, 1);
+        Assert.Equal(60, grid.GetVerticalOffset(), 1);
+        var cell = Assert.IsType<CellGrid>(grid.Content);
+        Assert.Equal(60, cell.ScrollOffset.Y, 1);
+        Assert.Equal(1, cell.FrozenColumnCount);
 
         window.Close();
     });
@@ -336,15 +293,7 @@ public sealed class ResultGridControlHeadlessTests : HeadlessSessionTestBase
         string? inserted = null;
         grid.ColumnHeaderDoubleTapped += (_, header) => inserted = header;
 
-        TreeDataGridColumnHeader header = grid.GetVisualDescendants()
-            .OfType<TreeDataGridColumnHeader>()
-            .First(item => item.ColumnIndex == 1);
-        TextBlock label = header.GetVisualDescendants()
-            .OfType<TextBlock>()
-            .First(block => block.Classes.Contains("headerLabel"));
-        Point center = label.TranslatePoint(
-            new Point(label.Bounds.Width / 2, label.Bounds.Height / 2),
-            window)!.Value;
+        Point center = HeaderCenter(grid, window, 1);
 
         window.MouseDown(center, MouseButton.Left, RawInputModifiers.None);
         window.MouseUp(center, MouseButton.Left, RawInputModifiers.LeftMouseButton);
@@ -377,15 +326,7 @@ public sealed class ResultGridControlHeadlessTests : HeadlessSessionTestBase
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
 
-        TreeDataGridColumnHeader header = grid.GetVisualDescendants()
-            .OfType<TreeDataGridColumnHeader>()
-            .First(item => item.ColumnIndex == 1);
-        TextBlock label = header.GetVisualDescendants()
-            .OfType<TextBlock>()
-            .First(block => block.Classes.Contains("headerLabel"));
-        Point center = label.TranslatePoint(
-            new Point(label.Bounds.Width / 2, label.Bounds.Height / 2),
-            window)!.Value;
+        Point center = HeaderCenter(grid, window, 1);
 
         window.MouseDown(center, MouseButton.Left, RawInputModifiers.None);
         window.MouseUp(center, MouseButton.Left, RawInputModifiers.LeftMouseButton);
@@ -410,15 +351,7 @@ public sealed class ResultGridControlHeadlessTests : HeadlessSessionTestBase
         Dispatcher.UIThread.RunJobs();
 
         // Drop the second header far away from every header, like a missed grouping drop.
-        TreeDataGridColumnHeader second = grid.GetVisualDescendants()
-            .OfType<TreeDataGridColumnHeader>()
-            .First(header => header.ColumnIndex == 1);
-        TextBlock grip = second.GetVisualDescendants()
-            .OfType<TextBlock>()
-            .First(block => block.Classes.Contains("headerDrag"));
-        Point start = grip.TranslatePoint(
-            new Point(grip.Bounds.Width / 2, grip.Bounds.Height / 2),
-            window)!.Value;
+        Point start = HeaderCenter(grid, window, 1);
         Point end = start + new Point(40, 120);
 
         window.MouseDown(start, MouseButton.Left, RawInputModifiers.None);
@@ -426,15 +359,7 @@ public sealed class ResultGridControlHeadlessTests : HeadlessSessionTestBase
         window.MouseUp(end, MouseButton.Left, RawInputModifiers.None);
         Dispatcher.UIThread.RunJobs();
 
-        TreeDataGridColumnHeader third = grid.GetVisualDescendants()
-            .OfType<TreeDataGridColumnHeader>()
-            .First(header => header.ColumnIndex == 2);
-        TextBlock thirdLabel = third.GetVisualDescendants()
-            .OfType<TextBlock>()
-            .First(block => block.Classes.Contains("headerLabel"));
-        Point center = thirdLabel.TranslatePoint(
-            new Point(thirdLabel.Bounds.Width / 2, thirdLabel.Bounds.Height / 2),
-            window)!.Value;
+        Point center = HeaderCenter(grid, window, 2);
         window.MouseDown(center, MouseButton.Left, RawInputModifiers.None);
         window.MouseUp(center, MouseButton.Left, RawInputModifiers.LeftMouseButton);
         Dispatcher.UIThread.RunJobs();
@@ -514,6 +439,27 @@ public sealed class ResultGridControlHeadlessTests : HeadlessSessionTestBase
 
         window.Close();
     });
+
+    private static double HeaderCenterX(ResultGridControl grid, int column)
+    {
+        var cell = Assert.IsType<CellGrid>(grid.Content);
+        double x = cell.GutterWidth;
+        int position = cell.DisplayPositionOf(column);
+        for (int previous = 0; previous < position; previous++)
+        {
+            x += cell.ColumnWidth(cell.TableColumnAt(previous));
+        }
+
+        return x + (cell.ColumnWidth(column) / 2);
+    }
+
+    private static Point HeaderCenter(ResultGridControl grid, Window window, int column)
+    {
+        var cell = Assert.IsType<CellGrid>(grid.Content);
+        return grid.TranslatePoint(
+            new Point(HeaderCenterX(grid, column), cell.GroupingAreaHeight + 12),
+            window)!.Value;
+    }
 
     private static TableOfSqlResults CreateTable()
     {

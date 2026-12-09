@@ -5,6 +5,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using JustyBase.Common.Contracts;
 using JustyBase.Common.Models;
+using JustyBase.GridEngine.Avalonia;
 using JustyBase.PluginCommon.Contracts;
 using JustyBase.PluginCommon.Enums;
 using JustyBase.PluginCommon.Models;
@@ -61,7 +62,7 @@ public sealed class ImportViewLayoutHeadlessTests : HeadlessSessionTestBase
         Assert.DoesNotContain(view.GetVisualDescendants().OfType<ListBox>(),
             listBox => Equals(listBox.ItemsSource, vm.ColumnsInGrid));
 
-        var preview = view.FindControl<TreeDataGrid>("previewGrid")!;
+        var preview = view.FindControl<CellGrid>("previewGrid")!;
         Assert.True(preview.Margin.Top >= 6, $"preview margin: {preview.Margin}");
 
         // Even a long progress message must be truncated instead of covering the PREVIEW label.

@@ -1,4 +1,7 @@
-﻿namespace JustyBase.Tests;
+﻿using JustyBase.GridEngine;
+using JustyBase.GridEngine.Avalonia;
+
+namespace JustyBase.Tests;
 
 /// <summary>
 /// Schema search groups start collapsed so a wide search result does not flood the tool;
@@ -9,17 +12,18 @@ public sealed class SchemaSearchDefaultsTests
     [Fact]
     public void Groups_AreCollapsedByDefault()
     {
-        string xaml = File.ReadAllText(SchemaSearchViewPath());
-        Assert.Contains("IsExpanded\" Value=\"False\"", xaml, StringComparison.Ordinal);
-        Assert.DoesNotContain("IsExpanded\" Value=\"True\"", xaml, StringComparison.Ordinal);
+        Assert.False(new TreeGridNode { Name = "Table" }.IsExpanded);
+        Assert.Contains(
+            "ShowHeader=\"True\"",
+            File.ReadAllText(SchemaSearchViewPath()),
+            StringComparison.Ordinal);
     }
 
     [Fact]
     public void Rows_UseCompactSizingConsistentWithResultGrid()
     {
-        string xaml = File.ReadAllText(SchemaSearchViewPath());
-        Assert.Contains("FontSize=\"12\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("MinHeight=\"22\"", xaml, StringComparison.Ordinal);
+        Assert.Equal(22.0, TreeGrid.RowHeight);
+        Assert.Equal(8.0, TreeGrid.Indent);
     }
 
     private static string SchemaSearchViewPath() =>

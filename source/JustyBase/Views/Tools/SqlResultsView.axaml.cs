@@ -30,10 +30,6 @@ namespace JustyBase.Views.Tools;
 
 public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
 {
-    // Upward pointer travel (top-level pixels) before a header drag reveals the GROUP BY
-    // bar. Vertical jitter during a horizontal reorder must not turn into a grouping drop.
-    private const double HeaderDragEnterThreshold = 6;
-
     private readonly IResultGridStatsService _statsService;
     private readonly IResultGridSelectionService _selectionService;
     private readonly ISimpleLogger _simpleLogger;
@@ -42,13 +38,9 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
     private SqlResultsViewModel? _boundViewModel;
     private TableOfSqlResults? _boundTable;
     private bool _syncingGroups;
-    private bool _headerDragging;
-    private bool _headerDragEntered;
     private int _previousSelectedRows = -1;
     private Flyout? _copiedNoticeFlyout;
     private Dictionary<string, (Control Host, string Message)> _flyoutOnControls = [];
-    private Border? _draggedGroupChip;
-    private TopLevel? _chipDragTop;
     private int _sidebarDragColumn = -1;
     private Point _sidebarDragStart;
     private Control? _sidebarDropRow;
@@ -72,10 +64,6 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
         ResultGrid.StatusChanged += OnGridStatusChanged;
         ResultGrid.FilterChanged += OnGridFilterChanged;
         ResultGrid.GroupingChanged += OnGridGroupingChanged;
-        ResultGrid.HeaderDragStarted += OnGridHeaderDragStarted;
-        ResultGrid.HeaderDragMoved += OnGridHeaderDragMoved;
-        ResultGrid.HeaderDragEnded += OnGridHeaderDragEnded;
-        ResultGrid.ColumnHeaderDropped += OnGridColumnHeaderDropped;
         ResultGrid.GridContextMenu = ResultGrid.ContextMenu;
         WireContextMenu();
 
@@ -130,7 +118,6 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
         ResultGrid.GridContextMenu = ResultGrid.ContextMenu;
         SyncTable();
         SyncGroupColumnsFromViewModel();
-        UpdateGroupingPanelVisibility();
     }
 
     private void UnbindViewModel()
@@ -148,7 +135,6 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
         }
 
         _boundViewModel = null;
-        UpdateGroupingPanelVisibility();
         if (_boundTable is not null)
         {
             _boundTable.FilteredRows.CollectionChanged -= OnRowsChanged;
@@ -168,7 +154,6 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
         }
         else if (e.PropertyName == nameof(SqlResultsViewModel.HasError))
         {
-            UpdateGroupingPanelVisibility();
         }
         else if (e.PropertyName == nameof(SqlResultsViewModel.ColumnSidebarFilter))
         {
@@ -294,59 +279,6 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
             SyncGroupColumnsFromViewModel();
         }
 
-        UpdateGroupingPanelVisibility();
-    }
-
-    /// <summary>
-    /// The GROUP BY bar is only useful when grouping is active, but it is also the drop
-    /// target for drag-to-group. Like the VS Code result grid, reveal it while a header is
-    /// dragged and hide it again otherwise so it does not waste a permanent strip.
-    /// </summary>
-    private void UpdateGroupingPanelVisibility()
-    {
-        GroupingPanelBorder.IsVisible =
-            _boundViewModel is { HasError: false } vm &&
-            (vm.GroupedColumns.Count > 0 || (_headerDragging && _headerDragEntered));
-    }
-
-    private void OnGridHeaderDragStarted(object? sender, EventArgs e)
-    {
-        _headerDragging = true;
-        _headerDragEntered = false;
-        GroupingPanelBorder.Classes.Set("dragOver", false);
-        UpdateGroupingPanelVisibility();
-    }
-
-    private void OnGridHeaderDragMoved(object? sender, ResultGridHeaderDragEventArgs e)
-    {
-        if (!_headerDragEntered && e.UpwardDistance >= HeaderDragEnterThreshold)
-        {
-            _headerDragEntered = true;
-            UpdateGroupingPanelVisibility();
-            // Measure the revealed bar in this pass so the highlight and the drop hit
-            // test agree immediately, without waiting for the next pointer move.
-            GroupingPanelBorder.UpdateLayout();
-        }
-
-        bool over = false;
-        if (_headerDragEntered &&
-            TopLevel.GetTopLevel(this) is { } top &&
-            top.TranslatePoint(e.TopLevelPosition, ResultGrid) is { } gridPoint)
-        {
-            // The top-level point is stable, unlike the grid-relative position captured
-            // before a dropped panel shifted the grid.
-            over = IsOverGroupingPanel(gridPoint);
-        }
-
-        GroupingPanelBorder.Classes.Set("dragOver", over);
-    }
-
-    private void OnGridHeaderDragEnded(object? sender, EventArgs e)
-    {
-        _headerDragging = false;
-        _headerDragEntered = false;
-        GroupingPanelBorder.Classes.Set("dragOver", false);
-        UpdateGroupingPanelVisibility();
     }
 
     private void SyncGroupColumnsFromViewModel()
@@ -401,160 +333,6 @@ public sealed partial class SqlResultsView : UserControl, ISqlResultsViewBridge
         finally
         {
             _syncingGroups = false;
-        }
-    }
-
-    private void OnGridColumnHeaderDropped(object? sender, ResultGridColumnDroppedEventArgs e)
-    {
-        if (!IsOverGroupingPanel(e.Position))
-        {
-            return;
-        }
-
-        if (e.ColumnIndex >= 0 &&
-            e.ColumnIndex < ResultGrid.Columns.Count &&
-            !ResultGrid.GroupColumns.Contains(e.ColumnIndex))
-        {
-            ResultGrid.ToggleGroup(e.ColumnIndex);
-        }
-    }
-
-    /// <summary>
-    /// True when the pointer is anywhere inside the revealed GROUP BY bar, including its
-    /// bottom edge. The whole bar is a drop target: entering it from the grid side must
-    /// activate it immediately, not only once the pointer passes its vertical midpoint.
-    /// </summary>
-    private bool IsOverGroupingPanel(Point position)
-    {
-        if (!GroupingPanelBorder.IsVisible)
-        {
-            return false;
-        }
-
-        Point? local = ResultGrid.TranslatePoint(position, GroupingPanelBorder);
-        if (local is { } point &&
-            GroupingPanelBorder.Bounds.Width > 0 &&
-            GroupingPanelBorder.Bounds.Height > 0)
-        {
-            return point.X >= 0 && point.Y >= 0 &&
-                   point.X <= GroupingPanelBorder.Bounds.Width &&
-                   point.Y <= GroupingPanelBorder.Bounds.Height;
-        }
-
-        // This very drag may have revealed the panel, so it has no measured bounds yet;
-        // a drop above the grid is unambiguously on the grouping panel.
-        return position.Y < 0;
-    }
-
-    // ------------------------------------------------------------------
-    // Grouping chip reorder
-    // ------------------------------------------------------------------
-
-    private void OnGroupChipPointerPressed(object? sender, PointerPressedEventArgs e)
-    {
-        if (sender is not Border { Name: "GroupChip" } chip ||
-            FindAncestor<Button>(e.Source) is not null)
-        {
-            return;
-        }
-
-        _draggedGroupChip = chip;
-        chip.Opacity = 0.5;
-        _chipDragTop = TopLevel.GetTopLevel(this);
-        if (_chipDragTop is not null)
-        {
-            _chipDragTop.AddHandler(PointerMovedEvent, OnGroupChipPointerMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
-            _chipDragTop.AddHandler(PointerReleasedEvent, OnGroupChipPointerReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
-        }
-
-        e.Handled = true;
-    }
-
-    private void OnGroupChipPointerMoved(object? sender, PointerEventArgs e)
-    {
-        if (_draggedGroupChip is null)
-        {
-            return;
-        }
-
-        Border? target = FindGroupChipAt(e.GetPosition(GroupingPanelBorder));
-        foreach (Border chip in GroupChips())
-        {
-            chip.BorderThickness = ReferenceEquals(chip, target) ? new Thickness(2) : new Thickness(1);
-        }
-
-        e.Handled = true;
-    }
-
-    private void OnGroupChipPointerReleased(object? sender, PointerReleasedEventArgs e)
-    {
-        if (_draggedGroupChip is null)
-        {
-            DetachChipDrag();
-            return;
-        }
-
-        string? source = _draggedGroupChip.Tag as string;
-        string? target = FindGroupChipAt(e.GetPosition(GroupingPanelBorder))?.Tag as string;
-        DetachChipDrag();
-
-        if (source is not null && target is not null && !string.Equals(source, target, StringComparison.Ordinal))
-        {
-            _boundViewModel?.MoveGroup(source, target);
-        }
-
-        e.Handled = true;
-    }
-
-    private IEnumerable<Border> GroupChips() => GroupingPanelBorder.GetVisualDescendants()
-        .OfType<Border>()
-        .Where(border => border.Name == "GroupChip");
-
-    private Border? FindGroupChipAt(Point point)
-    {
-        foreach (Border chip in GroupChips())
-        {
-            Point? origin = chip.TranslatePoint(default, GroupingPanelBorder);
-            if (origin is { } location && new Rect(location, chip.Bounds.Size).Contains(point))
-            {
-                return chip;
-            }
-        }
-
-        return null;
-    }
-
-    private static T? FindAncestor<T>(object? source) where T : Visual
-    {
-        for (Visual? current = source as Visual; current is not null; current = current.GetVisualParent())
-        {
-            if (current is T match)
-            {
-                return match;
-            }
-        }
-
-        return null;
-    }
-
-    private void DetachChipDrag()
-    {
-        if (_draggedGroupChip is not null)
-        {
-            _draggedGroupChip.Opacity = 1;
-        }
-
-        foreach (Border chip in GroupChips())
-        {
-            chip.BorderThickness = new Thickness(1);
-        }
-
-        _draggedGroupChip = null;
-        if (_chipDragTop is not null)
-        {
-            _chipDragTop.RemoveHandler(PointerMovedEvent, OnGroupChipPointerMoved);
-            _chipDragTop.RemoveHandler(PointerReleasedEvent, OnGroupChipPointerReleased);
-            _chipDragTop = null;
         }
     }
 

@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using Avalonia;
@@ -14,6 +14,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AvaloniaGrid = Avalonia.Controls.Grid;
 
@@ -157,6 +158,12 @@ public sealed class CellGrid : Control
     private double headerDragX;
     private Point headerDragPoint;
 
+    /// <summary>Manual double-click tracking: a hosted grid can see ClickCount reset between clicks.</summary>
+    private long lastHeaderPressTicks;
+    private Point lastHeaderPressPoint;
+    private long lastCellPressTicks;
+    private Point lastCellPressPoint;
+
     /// <summary>A grouping chip being dragged by its level, or -1.</summary>
     private int chipPressLevel = -1;
     private double chipPressX;
@@ -166,6 +173,12 @@ public sealed class CellGrid : Control
 
 
     private bool choosing;
+
+    /// <summary>Where the pointer is during a selection drag, and which edge scrolls toward it.</summary>
+    private Point dragPoint;
+    private int dragScrollX;
+    private int dragScrollY;
+    private DispatcherTimer? dragScrollTimer;
 
     /// <summary>The cells a find matched, by display position, and the one it stands on.</summary>
     private HashSet<long> matched = [];
@@ -498,6 +511,9 @@ public sealed class CellGrid : Control
     /// <summary>Where the chosen range started, by display row and position.</summary>
     public (int Row, int Column) Anchor => anchor;
 
+    /// <summary>Whether a range is painted; a freshly loaded table shows none until a cell is picked.</summary>
+    public bool HasSelection => showSelection;
+
     /// <summary>The chosen range's corners, by display row and position.</summary>
     public (int Top, int Left, int Bottom, int Right) Chosen =>
         (Math.Min(anchor.Row, caret.Row), Math.Min(anchor.Column, caret.Column),
@@ -541,6 +557,31 @@ public sealed class CellGrid : Control
 
         scroll = clamped;
         UpdateScrollBars();
+        InvalidateVisual();
+    }
+
+    /// <summary>Scrolls a table column's left edge into view, keeping the vertical offset.</summary>
+    public void ScrollToColumn(int tableColumn)
+    {
+        int position = DisplayPositionOf(tableColumn);
+        if (position < 0)
+        {
+            return;
+        }
+
+        ScrollTo(new Vector(Math.Max(0, lefts[position]), scroll.Y));
+    }
+
+    /// <summary>Drops the painted range without moving the caret, as a fresh table does.</summary>
+    public void ClearSelection()
+    {
+        if (!showSelection)
+        {
+            return;
+        }
+
+        showSelection = false;
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
         InvalidateVisual();
     }
 
@@ -1275,7 +1316,7 @@ public sealed class CellGrid : Control
             headerPressPosition = position;
             headerPressX = at.X;
             headerPressY = at.Y;
-            headerPressClicks = e.ClickCount;
+            headerPressClicks = DoubleClickCount(e.ClickCount, at, ref lastHeaderPressTicks, ref lastHeaderPressPoint);
             headerDragging = false;
             headerDragX = at.X;
             headerDragPoint = at;
@@ -1303,6 +1344,7 @@ public sealed class CellGrid : Control
         }
         else
         {
+            int clicks = DoubleClickCount(e.ClickCount, at, ref lastCellPressTicks, ref lastCellPressPoint);
             SetCaret((row, column));
             if (!extend)
             {
@@ -1320,14 +1362,14 @@ public sealed class CellGrid : Control
                 }
 
                 // Production's group label double-click folds the group, as its expander does.
-                if (e.ClickCount == 2)
+                if (clicks == 2)
                 {
                     ToggleGroup(row);
                     return;
                 }
             }
 
-            if (e.ClickCount == 2)
+            if (clicks == 2)
             {
                 CellDoubleTapped?.Invoke(this, new CellDoubleTappedEventArgs(
                     row, displayColumns[column], ValueAt(row, column), shown.SourceIndex));
@@ -1354,6 +1396,20 @@ public sealed class CellGrid : Control
     }
 
     /// <summary>The grouping chips' layout rects in level order, after the area's label.</summary>
+    /// <summary>A grouping chip's rectangle inside the strip, for hosts and tests that drive it.</summary>
+    public Rect GroupChipBounds(int level)
+    {
+        foreach ((Rect rect, int index) in ComputeChips())
+        {
+            if (index == level)
+            {
+                return rect;
+            }
+        }
+
+        return default;
+    }
+
     private List<(Rect Rect, int Level)> ComputeChips()
     {
         var chips = new List<(Rect, int)>();
@@ -1491,14 +1547,28 @@ public sealed class CellGrid : Control
 
         if (choosing)
         {
+            dragPoint = at;
             SetCaret(CellAt(at));
-            Reveal(caret);
+            UpdateDragScroll(at);
             InvalidateVisual();
             return;
         }
 
         Cursor = EdgeAt(at) >= 0 ? SizeColumn : null;
         PointHeader(table is not null && at.Y >= HeaderTop && at.Y < HeaderTop + HeaderHeight && at.X >= gutter ? DisplayColumnAt(at.X) : -1);
+    }
+
+    /// <summary>Combines the platform click count with our own time/distance test.</summary>
+    private static int DoubleClickCount(int reported, Point at, ref long ticks, ref Point last)
+    {
+        long now = Stopwatch.GetTimestamp();
+        double elapsed = ticks == 0
+            ? double.MaxValue
+            : (now - ticks) * 1000.0 / Stopwatch.Frequency;
+        bool near = Math.Abs(at.X - last.X) < 4 && Math.Abs(at.Y - last.Y) < 4;
+        ticks = now;
+        last = at;
+        return reported < 2 && elapsed < 1500 && near ? 2 : reported;
     }
 
     /// <summary>The header the pointer is over, whose sort arrow then shows; -1 for none.</summary>
@@ -1513,6 +1583,69 @@ public sealed class CellGrid : Control
         InvalidateVisual();
     }
 
+    /// <summary>Starts or stops the edge auto-scroll that keeps a selection drag growing.</summary>
+    private void UpdateDragScroll(Point at)
+    {
+        int x = at.X >= Bounds.Width - 2 ? 1 : at.X < gutter + 2 ? -1 : 0;
+        int y = at.Y >= Bounds.Height - 2
+            ? 1
+            : at.Y < HeaderTop + HeaderHeight + 2 ? -1 : 0;
+        if (x == 0 && y == 0)
+        {
+            StopDragScroll();
+            return;
+        }
+
+        dragScrollX = x;
+        dragScrollY = y;
+        if (dragScrollTimer is null)
+        {
+            dragScrollTimer = new DispatcherTimer(
+                TimeSpan.FromMilliseconds(30),
+                DispatcherPriority.Input,
+                OnDragScrollTimerTick);
+        }
+
+        if (!dragScrollTimer.IsEnabled)
+        {
+            dragScrollTimer.Start();
+        }
+    }
+
+    private void StopDragScroll()
+    {
+        dragScrollTimer?.Stop();
+        dragScrollX = 0;
+        dragScrollY = 0;
+    }
+
+    private void OnDragScrollTimerTick(object? sender, EventArgs e)
+    {
+        if (!choosing || (dragScrollX == 0 && dragScrollY == 0))
+        {
+            StopDragScroll();
+            return;
+        }
+
+        Vector before = scroll;
+        ScrollTo(new Vector(
+            Math.Max(0, scroll.X + (dragScrollX * 24)),
+            Math.Max(0, scroll.Y + (dragScrollY * RowHeight))));
+        if (scroll == before)
+        {
+            return;
+        }
+
+        SetCaret(CellAt(dragPoint));
+        InvalidateVisual();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        StopDragScroll();
+    }
+
     protected override void OnPointerExited(PointerEventArgs e)
     {
         base.OnPointerExited(e);
@@ -1524,6 +1657,7 @@ public sealed class CellGrid : Control
         base.OnPointerReleased(e);
         sizing = -1;
         choosing = false;
+        StopDragScroll();
         if (chipPressLevel >= 0)
         {
             if (chipDragging)
@@ -2328,56 +2462,56 @@ public sealed class CellGrid : Control
         {
             void DrawHeaderCells(IReadOnlyList<int> positions)
             {
-            foreach (int position in positions)
-            {
-                int column = displayColumns[position];
-                Rect place = new(X(position), HeaderTop, columnWidths[column], HeaderHeight);
-                ResultColumn definition = table.Columns[column];
-                bool sorted = state.SortColumn == column;
-
-                using (context.PushOpacity(0.45))
+                foreach (int position in positions)
                 {
-                    var grip = new FormattedText("⠿", CultureInfo.CurrentCulture, FlowDirection.LeftToRight, plain, HeaderLabelSize, colours.Muted);
-                    context.DrawText(grip, new Point(place.X + 2, place.Y + Math.Round((HeaderHeight - grip.Height) / 2)));
+                    int column = displayColumns[position];
+                    Rect place = new(X(position), HeaderTop, columnWidths[column], HeaderHeight);
+                    ResultColumn definition = table.Columns[column];
+                    bool sorted = state.SortColumn == column;
+
+                    using (context.PushOpacity(0.45))
+                    {
+                        var grip = new FormattedText("⠿", CultureInfo.CurrentCulture, FlowDirection.LeftToRight, plain, HeaderLabelSize, colours.Muted);
+                        context.DrawText(grip, new Point(place.X + 2, place.Y + Math.Round((HeaderHeight - grip.Height) / 2)));
+                    }
+
+                    double labelRoom = place.Width - GripWidth - BadgeReserve - HeaderActionsWidth
+                        - (sorted ? SortArrowRoom : 0);
+                    var name = new FormattedText(definition.Header.ToUpperInvariant(), CultureInfo.CurrentCulture,
+                        FlowDirection.LeftToRight, sorted ? bold : medium, HeaderLabelSize, colours.Text)
+                    {
+                        MaxTextWidth = Math.Max(1, labelRoom - (2 * Pad)),
+                        MaxLineCount = 1,
+                        Trimming = TextTrimming.CharacterEllipsis,
+                    };
+                    DrawText(context, name, new Rect(place.X + GripWidth, place.Y, labelRoom, HeaderHeight), number: false);
+                    if (sorted)
+                    {
+                        // The label is drawn with the cell padding inside the header, so the arrow
+                        // starts after that padding as well as the text; otherwise it sits on the Y.
+                        double arrowX = Math.Min(place.X + GripWidth + Pad + name.WidthIncludingTrailingWhitespace + 5,
+                            place.Right - HeaderActionsWidth - BadgeReserve - ArrowSize - 2);
+                        DrawGlyph(context, state.SortDescending ? ArrowDownGlyph : ArrowUpGlyph,
+                            colours.Accent, new Point(arrowX, HeaderTop + (HeaderHeight - ArrowSize) / 2), ArrowSize);
+                    }
+
+                    string badge = definition.Badge;
+                    var badgeText = new FormattedText(badge, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, badgeTypeface, 8, colours.Badge(definition));
+                    double badgeX = place.Right - HeaderActionsWidth - BadgeReserve;
+                    double pillWidth = badgeText.WidthIncludingTrailingWhitespace + 6;
+                    Rect pill = new(badgeX + Math.Max(0, (BadgeReserve - pillWidth) / 2), HeaderTop + (HeaderHeight - 13) / 2, pillWidth, 13);
+                    context.DrawGeometry(colours.BadgeBackground(definition), null, RoundedRect(pill, 2));
+                    context.DrawText(badgeText, new Point(pill.X + 3, pill.Y + Math.Round((pill.Height - badgeText.Height) / 2)));
+
+                    DrawAction(context, PinGlyph, place.Right - 3 * ActionWidth,
+                        frozenColumns.Contains(column), colours, HeaderTop);
+                    DrawAction(context, FilterGlyph, place.Right - 2 * ActionWidth,
+                        state.ColumnFilters.TryGetValue(column, out var filter) && filter.Count > 0, colours, HeaderTop);
+                    DrawAction(context, GroupGlyph, place.Right - ActionWidth,
+                        state.GroupColumns.Contains(column), colours, HeaderTop);
+
+                    context.FillRectangle(colours.Line, new Rect(place.Right - 1, place.Y, 1, HeaderHeight));
                 }
-
-                double labelRoom = place.Width - GripWidth - BadgeReserve - HeaderActionsWidth
-                    - (sorted ? SortArrowRoom : 0);
-                var name = new FormattedText(definition.Header.ToUpperInvariant(), CultureInfo.CurrentCulture,
-                    FlowDirection.LeftToRight, sorted ? bold : medium, HeaderLabelSize, colours.Text)
-                {
-                    MaxTextWidth = Math.Max(1, labelRoom - (2 * Pad)),
-                    MaxLineCount = 1,
-                    Trimming = TextTrimming.CharacterEllipsis,
-                };
-                DrawText(context, name, new Rect(place.X + GripWidth, place.Y, labelRoom, HeaderHeight), number: false);
-                if (sorted)
-                {
-                    // The label is drawn with the cell padding inside the header, so the arrow
-                    // starts after that padding as well as the text; otherwise it sits on the Y.
-                    double arrowX = Math.Min(place.X + GripWidth + Pad + name.WidthIncludingTrailingWhitespace + 5,
-                        place.Right - HeaderActionsWidth - BadgeReserve - ArrowSize - 2);
-                    DrawGlyph(context, state.SortDescending ? ArrowDownGlyph : ArrowUpGlyph,
-                        colours.Accent, new Point(arrowX, HeaderTop + (HeaderHeight - ArrowSize) / 2), ArrowSize);
-                }
-
-                string badge = definition.Badge;
-                var badgeText = new FormattedText(badge, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, badgeTypeface, 8, colours.Badge(definition));
-                double badgeX = place.Right - HeaderActionsWidth - BadgeReserve;
-                double pillWidth = badgeText.WidthIncludingTrailingWhitespace + 6;
-                Rect pill = new(badgeX + Math.Max(0, (BadgeReserve - pillWidth) / 2), HeaderTop + (HeaderHeight - 13) / 2, pillWidth, 13);
-                context.DrawGeometry(colours.BadgeBackground(definition), null, RoundedRect(pill, 2));
-                context.DrawText(badgeText, new Point(pill.X + 3, pill.Y + Math.Round((pill.Height - badgeText.Height) / 2)));
-
-                DrawAction(context, PinGlyph, place.Right - 3 * ActionWidth,
-                    frozenColumns.Contains(column), colours, HeaderTop);
-                DrawAction(context, FilterGlyph, place.Right - 2 * ActionWidth,
-                    state.ColumnFilters.TryGetValue(column, out var filter) && filter.Count > 0, colours, HeaderTop);
-                DrawAction(context, GroupGlyph, place.Right - ActionWidth,
-                    state.GroupColumns.Contains(column), colours, HeaderTop);
-
-                context.FillRectangle(colours.Line, new Rect(place.Right - 1, place.Y, 1, HeaderHeight));
-            }
             }
 
             if (frozenVisible.Length > 0)
@@ -2499,11 +2633,11 @@ public sealed class CellGrid : Control
         }
     }
 
-    internal bool IsDragGhostVisible => DragGhost is not null;
+    public bool IsDragGhostVisible => DragGhost is not null;
 
-    internal string DragGhostText => DragGhost?.Text ?? string.Empty;
+    public string DragGhostText => DragGhost?.Text ?? string.Empty;
 
-    internal Rect DragGhostRect => DragGhost?.Rect ?? default;
+    public Rect DragGhostRect => DragGhost?.Rect ?? default;
 
     /// <summary>The gutter's column inside the laid-out text cache, past any shown column.</summary>
     private const int GutterPosition = 0xFFFF;

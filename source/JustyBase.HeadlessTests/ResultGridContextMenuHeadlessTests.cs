@@ -1,9 +1,11 @@
-﻿using System.Reflection;
+﻿using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.Input;
 using JustyBase.Controls.ResultGrid;
+using JustyBase.GridEngine.Avalonia;
 using JustyBase.Views.Tools;
 
 namespace JustyBase.HeadlessTests;
@@ -92,7 +94,7 @@ public sealed class ResultGridContextMenuHeadlessTests : HeadlessSessionTestBase
         Dispatcher.UIThread.RunJobs();
 
         var grid = view.FindControl<ResultGridControl>("ResultGrid")!;
-        SetContextCell(grid, 0, 1);
+        SetContextCell(grid, window, 0, 1);
         Assert.Equal(0, grid.ContextRowIndex);
         Assert.Equal(1, grid.ContextColumnIndex);
 
@@ -159,12 +161,21 @@ public sealed class ResultGridContextMenuHeadlessTests : HeadlessSessionTestBase
         return null;
     }
 
-    private static void SetContextCell(ResultGridControl grid, int row, int column)
+    private static void SetContextCell(ResultGridControl grid, Window window, int row, int column)
     {
-        Type addressType = typeof(ResultGridControl).GetNestedType("CellAddress", BindingFlags.NonPublic)!;
-        object address = Activator.CreateInstance(addressType, row, column)!;
-        FieldInfo field = typeof(ResultGridControl)
-            .GetField("_contextCell", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        field.SetValue(grid, address);
+        var cell = Assert.IsType<CellGrid>(grid.Content);
+        double x = cell.GutterWidth;
+        for (int previous = 0; previous < column; previous++)
+        {
+            x += cell.ColumnWidth(previous);
+        }
+
+        x += cell.ColumnWidth(column) / 2;
+        double y = cell.GroupingAreaHeight + 24 + (row * 23) + 11.5;
+        Point at = grid.TranslatePoint(new Point(x, y), window)!.Value;
+
+        window.MouseDown(at, MouseButton.Right, RawInputModifiers.None);
+        window.MouseUp(at, MouseButton.Right, RawInputModifiers.RightMouseButton);
+        Dispatcher.UIThread.RunJobs();
     }
 }

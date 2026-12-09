@@ -12,6 +12,7 @@ using JustyBase.Common.Models;
 using JustyBase.Common.Services;
 using JustyBase.Controls.ResultGrid;
 using JustyBase.Editor;
+using JustyBase.GridEngine.Avalonia;
 using JustyBase.Models;
 using JustyBase.PluginCommon.Contracts;
 using JustyBase.PluginCommon.Models;
@@ -76,22 +77,18 @@ public sealed class SqlResultsColumnHeaderInsertHeadlessTests : HeadlessSessionT
         Dispatcher.UIThread.RunJobs();
         Assert.True(editor.TextArea.IsFocused, "precondition: the editor owns keyboard focus");
 
-        TreeDataGridColumnHeader header = grid.GetVisualDescendants()
-            .OfType<TreeDataGridColumnHeader>()
-            .First(item => item.ColumnIndex == 1);
-        TextBlock label = header.GetVisualDescendants()
-            .OfType<TextBlock>()
-            .First(block => block.Classes.Contains("headerLabel"));
-        Point center = label.TranslatePoint(
-            new Point(label.Bounds.Width / 2, label.Bounds.Height / 2),
-            window)!.Value;
+        Point center = HeaderCenter(grid, window, 1);
+        int doubleTaps = 0;
+        grid.ColumnHeaderDoubleTapped += (_, _) => doubleTaps++;
 
         window.MouseDown(center, MouseButton.Left, RawInputModifiers.None);
         window.MouseUp(center, MouseButton.Left, RawInputModifiers.LeftMouseButton);
+        center = HeaderCenter(grid, window, 1);
         window.MouseDown(center, MouseButton.Left, RawInputModifiers.None);
         window.MouseUp(center, MouseButton.Left, RawInputModifiers.LeftMouseButton);
         Dispatcher.UIThread.RunJobs();
-
+        Assert.Equal(1, grid.SortColumnIndex);
+        Assert.Equal(1, doubleTaps);
         Assert.EndsWith("WHERE 1=1B", editor.Text);
         Assert.Equal(editor.Text.Length, editor.CaretOffset);
         Assert.True(editor.TextArea.IsFocused, "focus must return to the editor so typing continues there");
@@ -170,12 +167,7 @@ public sealed class SqlResultsColumnHeaderInsertHeadlessTests : HeadlessSessionT
 
     private static void DoubleClickCell(ResultGridControl grid, Window window, int row, int column)
     {
-        TreeDataGridCell cell = grid.GetVisualDescendants()
-            .OfType<TreeDataGridCell>()
-            .First(item => item.RowIndex == row && item.ColumnIndex == column);
-        Point center = cell.TranslatePoint(
-            new Point(cell.Bounds.Width / 2, cell.Bounds.Height / 2),
-            window)!.Value;
+        Point center = CellCenter(grid, window, row, column);
 
         window.MouseDown(center, MouseButton.Left, RawInputModifiers.None);
         window.MouseUp(center, MouseButton.Left, RawInputModifiers.LeftMouseButton);
@@ -184,8 +176,43 @@ public sealed class SqlResultsColumnHeaderInsertHeadlessTests : HeadlessSessionT
         Dispatcher.UIThread.RunJobs();
     }
 
+    private static double HeaderCenterX(ResultGridControl grid, int column)
+    {
+        var cell = Assert.IsType<CellGrid>(grid.Content);
+        double x = cell.GutterWidth;
+        int position = cell.DisplayPositionOf(column);
+        for (int previous = 0; previous < position; previous++)
+        {
+            x += cell.ColumnWidth(cell.TableColumnAt(previous));
+        }
+
+        return x + (cell.ColumnWidth(column) / 2);
+    }
+
+    private static Point HeaderCenter(ResultGridControl grid, Window window, int column)
+    {
+        var cell = Assert.IsType<CellGrid>(grid.Content);
+        return grid.TranslatePoint(
+            new Point(HeaderCenterX(grid, column), cell.GroupingAreaHeight + 12),
+            window)!.Value;
+    }
+
+    private static Point CellCenter(ResultGridControl grid, Window window, int row, int column)
+    {
+        var cell = Assert.IsType<CellGrid>(grid.Content);
+        double x = cell.GutterWidth;
+        for (int previous = 0; previous < column; previous++)
+        {
+            x += cell.ColumnWidth(previous);
+        }
+
+        x += cell.ColumnWidth(column) / 2;
+        double y = cell.GroupingAreaHeight + 24 + (row * 23) + 11.5;
+        return grid.TranslatePoint(new Point(x, y), window)!.Value;
+    }
+
     [Fact]
-    public Task HeaderDrag_BottomHalfOfGroupingPanel_HighlightsAndGroups() => RunOnUi(() =>
+    public Task HeaderDrag_UpwardGroups() => RunOnUi(() =>
     {
         SqlResultsView resultsView = CreateResultsView(Mock.Of<IActiveDocumentManager>(), out var resultsVm, table =>
         {
@@ -205,59 +232,16 @@ public sealed class SqlResultsColumnHeaderInsertHeadlessTests : HeadlessSessionT
         Dispatcher.UIThread.RunJobs();
 
         var grid = resultsView.FindControl<ResultGridControl>("ResultGrid")!;
-        var panel = resultsView.FindControl<Border>("GroupingPanelBorder")!;
-        TreeDataGridColumnHeader header = grid.GetVisualDescendants()
-            .OfType<TreeDataGridColumnHeader>()
-            .First(item => item.ColumnIndex == 0);
-        TextBlock grip = header.GetVisualDescendants().OfType<TextBlock>()
-            .First(block => block.Classes.Contains("headerDrag"));
-        Point start = grip.TranslatePoint(new Point(4, 7), window)!.Value;
+        Point start = HeaderCenter(grid, window, 0);
+        Point end = grid.TranslatePoint(new Point(HeaderCenterX(grid, 0), 2), window)!.Value;
 
         window.MouseDown(start, MouseButton.Left, RawInputModifiers.None);
-        // An upward drag arms the drop target; the bar must not be revealed by a
-        // horizontal reorder gesture.
-        window.MouseMove(new Point(start.X + 12, start.Y - 30), RawInputModifiers.LeftMouseButton);
-        Dispatcher.UIThread.RunJobs();
-        window.UpdateLayout();
-        Dispatcher.UIThread.RunJobs();
-
-        Assert.True(panel.IsVisible, "dragging a header upward must reveal the GROUP BY drop target");
-        Assert.True(panel.Bounds.Height > 0);
-
-        // The lower half of the bar must stay active; only the upper half used to light up.
-        Point lowerHalf = panel.TranslatePoint(
-            new Point(panel.Bounds.Width / 2, panel.Bounds.Height * 0.8),
-            window)!.Value;
-        window.MouseMove(lowerHalf, RawInputModifiers.LeftMouseButton);
-        Dispatcher.UIThread.RunJobs();
-        Assert.Contains("dragOver", panel.Classes);
-
-        // Aim at the very bottom edge of the drop target: everything inside its bounds
-        // must count, not only the top half.
-        Point bottomEdge = panel.TranslatePoint(
-            new Point(panel.Bounds.Width / 2, panel.Bounds.Height - 1),
-            window)!.Value;
-        window.MouseMove(bottomEdge, RawInputModifiers.LeftMouseButton);
-        Dispatcher.UIThread.RunJobs();
-        Assert.Contains("dragOver", panel.Classes);
-
-        // Leaving the bar through its bottom edge must drop the highlight again.
-        Point belowPanel = panel.TranslatePoint(
-            new Point(panel.Bounds.Width / 2, panel.Bounds.Height + 6),
-            window)!.Value;
-        window.MouseMove(belowPanel, RawInputModifiers.LeftMouseButton);
-        Dispatcher.UIThread.RunJobs();
-        Assert.DoesNotContain("dragOver", panel.Classes);
-
-        window.MouseMove(bottomEdge, RawInputModifiers.LeftMouseButton);
-        Dispatcher.UIThread.RunJobs();
-        Assert.Contains("dragOver", panel.Classes);
-
-        window.MouseUp(bottomEdge, MouseButton.Left, RawInputModifiers.LeftMouseButton);
+        window.MouseMove(end, RawInputModifiers.LeftMouseButton);
+        window.MouseUp(end, MouseButton.Left, RawInputModifiers.LeftMouseButton);
         Dispatcher.UIThread.RunJobs();
 
         Assert.Contains(0, grid.GroupColumns);
-        Assert.DoesNotContain("dragOver", panel.Classes);
+        Assert.Contains("STATUS", resultsVm.GroupedColumns);
 
         window.Close();
         Dispatcher.UIThread.RunJobs();
@@ -283,23 +267,8 @@ public sealed class SqlResultsColumnHeaderInsertHeadlessTests : HeadlessSessionT
         Dispatcher.UIThread.RunJobs();
 
         var grid = resultsView.FindControl<ResultGridControl>("ResultGrid")!;
-        var panel = resultsView.FindControl<Border>("GroupingPanelBorder")!;
-        List<TreeDataGridColumnHeader> headers = grid.GetVisualDescendants()
-            .OfType<TreeDataGridColumnHeader>()
-            .OrderBy(header => header.ColumnIndex)
-            .ToList();
-
-        static Point LabelCenter(TreeDataGridColumnHeader header, Window window)
-        {
-            TextBlock label = header.GetVisualDescendants()
-                .OfType<TextBlock>()
-                .First(block => block.Classes.Contains("headerLabel"));
-            return label.TranslatePoint(
-                new Point(label.Bounds.Width / 2, label.Bounds.Height / 2), window)!.Value;
-        }
-
-        Point start = LabelCenter(headers[0], window);
-        Point target = LabelCenter(headers[1], window);
+        Point start = HeaderCenter(grid, window, 0);
+        Point target = HeaderCenter(grid, window, 1);
 
         window.MouseDown(start, MouseButton.Left, RawInputModifiers.None);
         window.MouseMove(new Point(start.X + 20, start.Y), RawInputModifiers.LeftMouseButton);
@@ -309,15 +278,11 @@ public sealed class SqlResultsColumnHeaderInsertHeadlessTests : HeadlessSessionT
         window.MouseMove(target, RawInputModifiers.LeftMouseButton);
         Dispatcher.UIThread.RunJobs();
 
-        Assert.False(panel.IsVisible, "a horizontal header drag must not reveal the GROUP BY bar");
-        Assert.DoesNotContain("dragOver", panel.Classes);
-
         window.MouseUp(target, MouseButton.Left, RawInputModifiers.LeftMouseButton);
         Dispatcher.UIThread.RunJobs();
 
         Assert.Empty(grid.GroupColumns);
         Assert.Equal([1, 0], grid.ColumnOrder.Take(2).ToArray());
-        Assert.False(panel.IsVisible);
 
         window.Close();
         Dispatcher.UIThread.RunJobs();

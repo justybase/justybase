@@ -275,7 +275,6 @@
 		<!--<StyleInclude Source="avares://AvaloniaEdit/AvaloniaEdit.xaml" />-->
 		<StyleInclude Source="avares://Avalonia.Controls.ColorPicker/Themes/Fluent/Fluent.xaml" />
 		<StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
-		<StyleInclude Source="avares://TreeDataGrid.Avalonia/Themes/Fluent.axaml" />
 		<StyleInclude Source="avares://JustyBase/Themes/ResultGridStyles.axaml" />
 		<Style Selector="NotificationCard">
 			<Setter Property="MinHeight" Value="88"/>

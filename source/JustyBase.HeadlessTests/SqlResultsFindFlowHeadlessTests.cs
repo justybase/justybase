@@ -9,6 +9,7 @@ using Dock.Model.Core;
 using JustyBase.Common;
 using JustyBase.Common.Contracts;
 using JustyBase.Controls.ResultGrid;
+using JustyBase.GridEngine.Avalonia;
 using JustyBase.Models;
 using JustyBase.PluginCommon.Contracts;
 using JustyBase.Services;
@@ -133,7 +134,7 @@ public sealed class SqlResultsFindFlowHeadlessTests : HeadlessSessionTestBase
     });
 
     [Fact]
-    public Task FullView_DragHeaderToGroupingPanel_Groups() => RunOnUi(() =>
+    public Task FullView_DragHeaderToGroupingStrip_Groups() => RunOnUi(() =>
     {
         var view = CreateView(out var vm);
         using var vmLease = vm;
@@ -145,47 +146,26 @@ public sealed class SqlResultsFindFlowHeadlessTests : HeadlessSessionTestBase
         Dispatcher.UIThread.RunJobs();
 
         var grid = view.FindControl<ResultGridControl>("ResultGrid")!;
-        var panel = view.FindControl<Border>("GroupingPanelBorder")!;
-        ResultGridColumnDroppedEventArgs? dropped = null;
-        grid.ColumnHeaderDropped += (_, e) => dropped = e;
-
-        TreeDataGridColumnHeader header = grid.GetVisualDescendants()
-            .OfType<TreeDataGridColumnHeader>()
-            .First(item => item.ColumnIndex == 0);
-        TextBlock grip = header.GetVisualDescendants()
-            .OfType<TextBlock>()
-            .First(block => block.Classes.Contains("headerDrag"));
-        Point start = grip.TranslatePoint(
-            new Point(grip.Bounds.Width / 2, grip.Bounds.Height / 2),
+        var cell = Assert.IsType<CellGrid>(grid.Content);
+        Point start = grid.TranslatePoint(
+            new Point(cell.GutterWidth + (cell.ColumnWidth(0) / 2), cell.GroupingAreaHeight + 12),
             window)!.Value;
+        Point end = grid.TranslatePoint(new Point(cell.GutterWidth + (cell.ColumnWidth(0) / 2), 2), window)!.Value;
+
         window.MouseDown(start, MouseButton.Left, RawInputModifiers.None);
-
-        // The GROUP BY bar is hidden until a drag begins; start the drag first, then aim at it.
-        window.MouseMove(start + new Point(12, -16), RawInputModifiers.LeftMouseButton);
-        Dispatcher.UIThread.RunJobs();
-        window.UpdateLayout();
-        Assert.True(panel.IsVisible, "grouping panel should be revealed during a header drag");
-
-        Point end = panel.TranslatePoint(
-            new Point(panel.Bounds.Width / 2, panel.Bounds.Height / 2),
-            window)!.Value;
         window.MouseMove(end, RawInputModifiers.LeftMouseButton);
-        Dispatcher.UIThread.RunJobs();
         window.MouseUp(end, MouseButton.Left, RawInputModifiers.LeftMouseButton);
         Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
 
-        Assert.NotNull(dropped);
         Assert.True(
             grid.GroupColumns.Contains(0),
-            $"group columns: {string.Join(',', grid.GroupColumns)}; " +
-            $"columns={grid.Columns.Count}; droppedColumn={dropped.ColumnIndex}; " +
-            $"start={start}; end={end}; panel={panel.Bounds}; drop={dropped.Position}");
+            $"group columns: {string.Join(',', grid.GroupColumns)}; columns={grid.Columns.Count}");
         Assert.Contains("A", vm.GroupedColumns);
-        Assert.True(panel.IsVisible, "grouping panel stays visible while grouping is active");
 
         vm.GroupedColumns.Clear();
         Dispatcher.UIThread.RunJobs();
-        Assert.False(panel.IsVisible, "grouping panel hides again when grouping is removed");
+        Assert.False(grid.IsGrouped, "grouping is cleared again when the view model drops it");
         window.Close();
     });
 

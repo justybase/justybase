@@ -81,22 +81,61 @@ public sealed class ResultGridMigrationGuardTests
     }
 
     [Fact]
-    public void ResultGrid_IsHostedByTreeDataGrid()
+    public void ResultGrid_IsHostedByTheOwnerDrawnCellGrid()
     {
         string source = TestSourceRoot.Find();
         string app = Path.Combine(source, "JustyBase");
 
         string project = File.ReadAllText(Path.Combine(app, "JustyBase.csproj"));
-        Assert.Contains("TreeDataGrid.Core", project, StringComparison.Ordinal);
-        Assert.Contains("TreeDataGrid.Controls.Avalonia", project, StringComparison.Ordinal);
+        Assert.DoesNotContain("TreeDataGrid", project, StringComparison.Ordinal);
 
         string host = File.ReadAllText(Path.Combine(app, "Controls", "ResultGrid", "ResultGridControl.cs"));
-        Assert.Contains("new TreeDataGrid", host, StringComparison.Ordinal);
-        Assert.Contains("FlatTreeDataGridSource<ResultGridRow>", host, StringComparison.Ordinal);
+        Assert.Contains("new CellGrid", host, StringComparison.Ordinal);
 
-        string styles = File.ReadAllText(Path.Combine(app, "Themes", "ResultGridStyles.axaml"));
-        Assert.Contains("TreeDataGrid", styles, StringComparison.Ordinal);
+        Assert.True(Directory.Exists(Path.Combine(source, "JustyBase.Grid", "JustyBase.Grid.Core")));
+        Assert.True(Directory.Exists(Path.Combine(source, "JustyBase.Grid", "JustyBase.Grid.Avalonia")));
     }
+
+    [Fact]
+    public void MigratedPanels_DoNotUseTreeDataGridOrTreeView()
+    {
+        string source = TestSourceRoot.Find();
+        string app = Path.Combine(source, "JustyBase");
+        string[] migrated =
+        [
+            Path.Combine(app, "Controls", "ResultGrid"),
+            Path.Combine(app, "Views", "Tools", "DbSchemaView.axaml"),
+            Path.Combine(app, "Views", "Tools", "SchemaSearchView.axaml"),
+            Path.Combine(app, "Views", "Tools", "SqlOutlineView.axaml"),
+            Path.Combine(app, "Views", "Documents", "ImportView.axaml"),
+        ];
+
+        var offenders = new List<string>();
+        foreach (string entry in migrated)
+        {
+            IEnumerable<string> files = Directory.Exists(entry)
+                ? Directory.EnumerateFiles(entry, "*.*", SearchOption.AllDirectories)
+                : [entry];
+            foreach (string file in files)
+            {
+                if (!file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) &&
+                    !file.EndsWith(".axaml", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                string text = File.ReadAllText(file);
+                if (text.Contains("TreeDataGrid", StringComparison.Ordinal) ||
+                    text.Contains("<TreeView", StringComparison.Ordinal))
+                {
+                    offenders.Add(TestSourceRoot.Rel(app, file));
+                }
+            }
+        }
+
+        Assert.True(offenders.Count == 0, "Migrated panels still use the old tree controls: " + string.Join(", ", offenders));
+    }
+
 
     private static bool IsBuildOutput(string path) =>
         path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase) ||

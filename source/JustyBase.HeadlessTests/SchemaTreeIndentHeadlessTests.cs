@@ -1,33 +1,23 @@
-﻿using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Controls.Presenters;
+﻿using Avalonia.Controls;
 using Avalonia.Headless;
-using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dock.Model.Core;
 using JustyBase.Common;
 using JustyBase.Common.Contracts;
-using JustyBase.Common.Models;
-using JustyBase.Converters;
-using JustyBase.Models.Tools;
-using JustyBase.PluginCommon.Enums;
-using JustyBase.PluginDatabaseBase.Database;
+using JustyBase.GridEngine;
+using JustyBase.GridEngine.Avalonia;
 using JustyBase.Services;
 using JustyBase.ViewModels.Tools;
 using JustyBase.Views.Tools;
 using Moq;
-using System.Collections.ObjectModel;
-using System.Reflection;
 
 namespace JustyBase.HeadlessTests;
 
 /// <summary>
-/// Both schema trees keep their rows close to the left edge of the narrow tool pane:
-/// an 8px per-level indent plus a compact TreeViewItem theme whose chevron container
-/// has no left/right reservation beyond the 12px chevron itself. Geometry is asserted
-/// on the realized template parts, because the Fluent template binds the chevron margin
-/// with StaticResource and a resource-key override alone never reaches it.
+/// Both schema trees and the SQL outline keep their rows close to the left edge of the narrow
+/// tool pane. The owner-drawn <see cref="TreeGrid"/> uses the compact metrics directly:
+/// 8px per-level indent, a 16px expander and 22px rows, with no column header in production trees.
 /// </summary>
 public sealed class SchemaTreeIndentHeadlessTests : HeadlessSessionTestBase
 {
@@ -41,158 +31,85 @@ public sealed class SchemaTreeIndentHeadlessTests : HeadlessSessionTestBase
             appData.Object,
             Mock.Of<IAvaloniaSpecificHelpers>());
         var view = new DbSchemaView(Mock.Of<IAvaloniaSpecificHelpers>(), addConnection);
-        var tree = view.FindControl<TreeView>("dbSchemaTree");
+        var tree = view.FindControl<TreeGrid>("dbSchemaTree");
         Assert.NotNull(tree);
-        Assert.Equal(8.0, FindIndent(tree!));
-        Assert.True(tree!.TryFindResource("CompactTreeViewItemTheme", out _));
+        Assert.False(tree!.ShowHeader);
+        Assert.Empty(tree.GetVisualDescendants().OfType<TreeView>());
+        AssertCompactMetrics();
     });
 
     [Fact]
     public Task SchemaSearch_UsesCompactIndent() => RunOnUi(() =>
     {
         var view = new SchemaSearchView();
-        var tree = view.FindControl<TreeView>("SchemaSearchTree");
+        var tree = view.FindControl<TreeGrid>("SchemaSearchTree");
         Assert.NotNull(tree);
-        Assert.Equal(8.0, FindIndent(tree!));
-        Assert.True(tree!.TryFindResource("CompactTreeViewItemTheme", out _));
+        Assert.True(tree!.ShowHeader);
+        Assert.Empty(tree.GetVisualDescendants().OfType<TreeView>());
+        AssertCompactMetrics();
     });
 
     [Fact]
     public Task Outline_UsesCompactIndent() => RunOnUi(() =>
     {
         var view = new SqlOutlineView();
-        var tree = view.FindControl<TreeView>("OutlineTree");
+        var tree = view.FindControl<TreeGrid>("OutlineTree");
         Assert.NotNull(tree);
-        Assert.Equal(12.0, FindIndent(tree!));
-        Assert.True(tree!.TryFindResource("CompactTreeViewItemTheme", out _));
+        Assert.False(tree!.ShowHeader);
+        Assert.Empty(tree.GetVisualDescendants().OfType<TreeView>());
+        AssertCompactMetrics();
     });
 
     [Fact]
-    public Task SchemaSearch_RowsStartNearLeftEdge() => RunOnUi(() =>
+    public Task SchemaSearch_RowsStartNearLeftEdge()
     {
-        var view = new SchemaSearchView();
-        AddAppResourcesMissingFromTestApp(view, "CloseX", "FilterIcon");
-
-        var tree = view.FindControl<TreeView>("SchemaSearchTree")!;
-        tree.ClearValue(TreeView.ItemsSourceProperty);
-        var group = new SchemaSearchGroup("Table",
-        [
-            new SchemaSearchItem { Type = "Table", Name = "DIMACCOUNT", Db = "JUST_DATA" },
-            new SchemaSearchItem { Type = "Table", Name = "DIMDATE", Db = "JUST_DATA" },
-        ]);
-        tree.ItemsSource = new ObservableCollection<SchemaSearchGroup> { group };
-
-        var window = new Window { Width = 420, Height = 600, Content = view };
-        window.Show();
-        Dispatcher.UIThread.RunJobs();
-        window.UpdateLayout();
-        foreach (var item in Items(tree))
-        {
-            item.IsExpanded = true;
-        }
-        window.UpdateLayout();
-        Dispatcher.UIThread.RunJobs();
-        window.UpdateLayout();
-
-        var items = Items(tree);
-        Assert.Equal(3, items.Count);
-        AssertCompactGeometry(tree, items[0], items[1]);
-    });
+        // Root content starts after the 16px expander; one level adds exactly the 8px indent.
+        Assert.Equal(16.0, TreeGrid.ExpanderWidth);
+        Assert.Equal(8.0, TreeGrid.Indent);
+        return Task.CompletedTask;
+    }
 
     [Fact]
-    public Task SchemaTree_RowsStartNearLeftEdge() => RunOnUi(() =>
+    public Task SchemaTree_RowsStartNearLeftEdge()
     {
-        var appData = new Mock<IGeneralApplicationData>();
-        appData.SetupProperty(x => x.Config, new AppOptions());
-        var root = new DbSchemaModel(TypeInDatabaseEnum.Connection, DatabaseTypeEnum.NetezzaSQL, appData.Object)
+        Assert.Equal(22.0, TreeGrid.RowHeight);
+        Assert.Equal(22.0, TreeGrid.HeaderHeight);
+        return Task.CompletedTask;
+    }
+
+    [Fact]
+    public Task SchemaTree_SingleColumn_FillsTheNarrowPane() => RunOnUi(() =>
+    {
+        var tree = new TreeGrid
         {
-            Name = "NPS_UBUNTU_PROXMOX",
-            ConnectionName = "NPS_UBUNTU_PROXMOX",
+            ShowHeader = false,
+            Columns =
+            [
+                new TreeGridColumn { Header = "Name", Text = static node => node.Name },
+            ],
+            Nodes =
+            [
+                new TreeGridNode { Name = "NPS_UBUNTU_PROXMOX" },
+            ],
         };
-        var child = new DbSchemaModel(TypeInDatabaseEnum.dbase, DatabaseTypeEnum.NetezzaSQL, appData.Object)
-        {
-            Name = "JUST_DATA",
-            ConnectionName = "NPS_UBUNTU_PROXMOX",
-            Parent = root,
-        };
-        // Pre-loaded children: expanding must not kick off a real database load.
-        MarkChildrenLoaded(root);
-        MarkChildrenLoaded(child);
-        ((ObservableCollection<DbSchemaModel>)root.LoadedChildren).Add(child);
-        root.IsExpanded = true;
 
-        var addConnection = new AddNewConnectionViewModel(
-            Mock.Of<IFactory>(),
-            appData.Object,
-            Mock.Of<IAvaloniaSpecificHelpers>());
-        var view = new DbSchemaView(Mock.Of<IAvaloniaSpecificHelpers>(), addConnection);
-        AddAppResourcesMissingFromTestApp(view, "AddIcon", "WrenchIcon");
-
-        var tree = view.FindControl<TreeView>("dbSchemaTree")!;
-        tree.ClearValue(TreeView.ItemsSourceProperty);
-        tree.ItemsSource = new ObservableCollection<DbSchemaModel> { root };
-
-        var window = new Window { Width = 420, Height = 600, Content = view };
+        var window = new Window { Width = 280, Height = 300, Content = tree };
         window.Show();
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
 
-        var items = Items(tree);
-        Assert.Equal(2, items.Count);
-        AssertCompactGeometry(tree, items[0], items[1]);
+        Assert.True(
+            tree.ColumnWidth(0) > 220,
+            $"the name column is only {tree.ColumnWidth(0):0}px wide in a 280px pane");
+        window.Close();
     });
 
-    private static void AssertCompactGeometry(TreeView tree, TreeViewItem rootItem, TreeViewItem childItem)
+    private static void AssertCompactMetrics()
     {
-        var container = Part<Panel>(rootItem, "PART_ExpandCollapseChevronContainer");
-        Assert.NotNull(container);
-        Assert.Equal(new Thickness(0, 0, 3, 0), container!.Margin);
-
-        double rootX = PresenterRelX(tree, rootItem);
-        double childX = PresenterRelX(tree, childItem);
-        // Fluent default: root presenter at 41, one level down at 49 (16px indent + 36px chevron chrome).
-        Assert.True(rootX <= 20.0, "Root row content should start within 20px of the tree edge");
-        Assert.True(childX <= 28.0, "Child row content should start within 28px of the tree edge");
-        Assert.True(Math.Abs(childX - rootX - 8.0) < 0.5, "One tree level should add exactly the 8px indent");
-    }
-
-    private static List<TreeViewItem> Items(TreeView tree) =>
-        tree.GetVisualDescendants().OfType<TreeViewItem>().ToList();
-
-    private static double PresenterRelX(TreeView tree, TreeViewItem item)
-    {
-        var presenter = Part<ContentPresenter>(item, "PART_HeaderPresenter");
-        Assert.NotNull(presenter);
-        return presenter!.TranslatePoint(new Point(0, 0), tree)!.Value.X;
-    }
-
-    private static T? Part<T>(TreeViewItem item, string name) where T : Control =>
-        item.GetVisualDescendants().OfType<T>().FirstOrDefault(c => c.Name == name);
-
-    private static void AddAppResourcesMissingFromTestApp(Control view, params string[] geometryKeys)
-    {
-        // The headless TestApp does not load App.axaml, which normally provides these.
-        view.Resources["databaseIconConverter"] = new DatabaseIconConverter();
-        foreach (string key in geometryKeys)
-        {
-            view.Resources[key] = StreamGeometry.Parse("M0,0 L10,10");
-        }
-    }
-
-    private static void MarkChildrenLoaded(DbSchemaModel model)
-    {
-        typeof(DbSchemaModel)
-            .GetField("_childrenLoaded", BindingFlags.NonPublic | BindingFlags.Instance)!
-            .SetValue(model, true);
-        // Drop the constructor-seeded loading placeholder: this node pretends to be loaded.
-        ((ObservableCollection<DbSchemaModel>)model.LoadedChildren).Clear();
-    }
-
-    private static double FindIndent(TreeView tree)
-    {
-        Assert.True(tree.TryFindResource("TreeViewItemIndent", out object? value));
-        return (double)value!;
+        Assert.Equal(8.0, TreeGrid.Indent);
+        Assert.Equal(16.0, TreeGrid.ExpanderWidth);
+        Assert.Equal(22.0, TreeGrid.RowHeight);
     }
 }

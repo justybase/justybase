@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -17,10 +17,11 @@ namespace JustyBase.GridEngine.Avalonia;
 /// node's icon is resolved through <see cref="IconLookup"/>.</summary>
 public sealed class TreeGrid : Control
 {
-    private const double RowHeight = 22;
-    private const double HeaderHeight = 22;
-    private const double Indent = 8;
-    private const double ExpanderWidth = 16;
+    /// <summary>The compact row metrics the schema panes rely on.</summary>
+    public const double RowHeight = 22;
+    public const double HeaderHeight = 22;
+    public const double Indent = 8;
+    public const double ExpanderWidth = 16;
     private const double IconSize = 16;
     private const double CellPad = 6;
     private const double HeaderPad = 4;
@@ -214,6 +215,10 @@ public sealed class TreeGrid : Control
     private double ContentHeight => rows.Count * RowHeight;
 
     private double ContentWidth => ExpanderWidth + (maxLevel * Indent) + widths.Sum();
+
+    /// <summary>A column's laid-out width in the current viewport.</summary>
+    public double ColumnWidth(int position) =>
+        position >= 0 && position < widths.Length ? widths[position] : 0;
 
     private double ColumnLeft(int index)
     {

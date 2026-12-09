@@ -1,6 +1,5 @@
 ﻿using JustyBase.Models;
 using JustyBase.Services.ResultGrid;
-using TreeDataGridCore.Models;
 
 namespace JustyBase.Controls.ResultGrid;
 
@@ -41,7 +40,7 @@ public sealed class ResultGridRow
 
     public string Glyph => IsExpanded ? "\u25BE" : "\u25B8";
 
-    /// <summary>Stable identity used by the TreeDataGrid selection model.</summary>
+    /// <summary>Stable identity used by the former table selection model.</summary>
     public static ResultGridRow Data(TableRow row, int rowNumber) => new(row, rowNumber);
 
     public static ResultGridRow Header(VirtualGroupHeaderRow group, int rowNumber) => new(group, rowNumber);

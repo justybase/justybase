@@ -41,7 +41,7 @@ Branch: `feature/cellgrid-treegrid-migration` (local, not pushed)
 | `dotnet build JustyBase.slnx -c Debug` | success |
 | `dotnet build source/JustyBase/JustyBase.csproj -p:EnableAi=false` (after a clean) | success |
 | `dotnet test source/JustyBase.Tests/JustyBase.Tests.csproj --filter "Category!=Integration&Category!=Live"` | 1179 passed |
-| `dotnet test source/JustyBase.HeadlessTests/JustyBase.HeadlessTests.csproj` | 131 passed |
+| `dotnet test source/JustyBase.HeadlessTests/JustyBase.HeadlessTests.csproj` | 133 passed |
 | `dotnet format whitespace/style` on the changed files | clean |
 
 The No-AI build must start from clean output when an AI build ran before it; otherwise the stale

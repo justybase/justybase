@@ -1,0 +1,9 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    x:Class="JustyBase.Themes.LiveMarkdownResources">
+  <!-- AI-only LiveMarkdown defaults. Included from compiled XAML so trimming and
+       Native AOT keep the package's precompiled resources. -->
+  <ResourceDictionary.MergedDictionaries>
+    <ResourceInclude Source="avares://LiveMarkdown.Avalonia/Defaults.axaml" />
+  </ResourceDictionary.MergedDictionaries>
+</ResourceDictionary>

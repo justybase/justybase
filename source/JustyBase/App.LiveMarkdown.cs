@@ -1,24 +1,14 @@
 #if AI
-using Avalonia;
-using Avalonia.Markup.Xaml.Styling;
-
 namespace JustyBase;
 
-// LiveMarkdown resources are loaded at runtime (URI only, no compile-time
-// dependency on the package) so No-AI/Slim builds compile without it.
-// Previously these lived inline in App.axaml.
 public partial class App
 {
+    // The resources themselves are precompiled XAML classes: dynamic ResourceInclude /
+    // StyleInclude calls are not safe under trimming and crash the Native AOT build.
     private void LoadLiveMarkdownResources()
     {
-        Resources.MergedDictionaries.Add(new ResourceInclude(new Uri("avares://JustyBase/App.axaml"))
-        {
-            Source = new Uri("avares://LiveMarkdown.Avalonia/Defaults.axaml")
-        });
-        Styles.Add(new StyleInclude(new Uri("avares://JustyBase/App.axaml"))
-        {
-            Source = new Uri("avares://JustyBase/Themes/LiveMarkdownStyles.axaml")
-        });
+        Resources.MergedDictionaries.Add(new Themes.LiveMarkdownResources());
+        Styles.Add(new Themes.LiveMarkdownStyles());
     }
 }
 #endif

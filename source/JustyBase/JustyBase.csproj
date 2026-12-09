@@ -174,6 +174,8 @@
 		<None Remove="Views\Tools\AiChatView.axaml" />
 		<AvaloniaXaml Remove="Themes\LiveMarkdownStyles.axaml" />
 		<None Remove="Themes\LiveMarkdownStyles.axaml" />
+		<AvaloniaXaml Remove="Themes\LiveMarkdownResources.axaml" />
+		<None Remove="Themes\LiveMarkdownResources.axaml" />
 	</ItemGroup>
 	<ItemGroup Condition="'$(EnableLottie)' != 'true'">
 		<!-- Slim splash is static; do not ship the Lottie animations. -->

@@ -1,7 +1,9 @@
 <Styles xmlns="https://github.com/avaloniaui"
-        xmlns:md="clr-namespace:LiveMarkdown.Avalonia;assembly=LiveMarkdown.Avalonia">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:md="clr-namespace:LiveMarkdown.Avalonia;assembly=LiveMarkdown.Avalonia"
+        x:Class="JustyBase.Themes.LiveMarkdownStyles">
   <!-- AI-only chat markdown styling. Compiled in Full builds only (see JustyBase.csproj No-AI AvaloniaXaml Remove);
-       loaded at runtime from App.LiveMarkdown.cs. -->
+       loaded from precompiled XAML in App.LiveMarkdown.cs. -->
   <StyleInclude Source="avares://LiveMarkdown.Avalonia/Styles.axaml" />
   <Style Selector="md|MarkdownTextBlock">
     <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />

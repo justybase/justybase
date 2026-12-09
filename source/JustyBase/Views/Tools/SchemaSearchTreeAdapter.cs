@@ -35,8 +35,8 @@ public sealed class SchemaSearchTreeAdapter
         tree.Columns =
         [
             new TreeGridColumn { Header = "Name", Text = static node => node.Name },
-            new TreeGridColumn { Header = "Parent", Width = 100, Text = static node => node.Parent },
-            new TreeGridColumn { Header = "Schema", Width = 72, Text = static node => node.Schema },
+            new TreeGridColumn { Header = "Parent", Width = 84, Text = static node => node.Parent },
+            new TreeGridColumn { Header = "Schema", Width = 64, Text = static node => node.Schema },
         ];
 
         tree.SelectionChanged += OnSelectionChanged;

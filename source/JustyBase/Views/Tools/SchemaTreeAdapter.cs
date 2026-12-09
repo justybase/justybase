@@ -30,7 +30,8 @@ public sealed class SchemaTreeAdapter
         _viewModel = viewModel;
 
         tree.IconLookup = SchemaIconLookup.Resolve;
-        tree.RowTip = static node => (node.Tag as DbSchemaModel)?.Comment;
+        tree.RowTip = static node =>
+            (node.Tag as DbSchemaModel) is { Comment.Length: > 0 } model ? model.Comment : node.Name;
         tree.Columns =
         [
             new TreeGridColumn { Header = "Name", Text = static node => node.Name },

@@ -25,6 +25,29 @@ public sealed class BookmarkServiceTests
     }
 
     [Fact]
+    public void Bookmarks_follow_the_current_config_after_settings_replace_it()
+    {
+        var first = new AppOptions();
+        AppOptions current = first;
+        int saves = 0;
+        var service = new BookmarkService(() => current, () => saves++);
+        string path = Path.Combine(Path.GetTempPath(), "bookmarks", "replaced.sql");
+        string key = BookmarkService.NormalizeKey(path);
+
+        Assert.True(service.Toggle(path, 4));
+        Assert.True(first.Bookmarks!.ContainsKey(key));
+
+        // The settings dialog assigns a brand-new AppOptions instance.
+        current = new AppOptions();
+        Assert.True(service.Toggle(path, 5));
+
+        Assert.True(current.Bookmarks!.ContainsKey(key));
+        Assert.Contains(5, current.Bookmarks[key]);
+        Assert.DoesNotContain(5, first.Bookmarks[key]);
+        Assert.Equal(2, saves);
+    }
+
+    [Fact]
     public void Next_and_previous_wrap_around()
     {
         var service = new BookmarkService(new AppOptions());

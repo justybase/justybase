@@ -14,14 +14,29 @@ public sealed class BookmarkService
     /// <summary>Prefix for bookmarks of documents that have no file on disk yet.</summary>
     public const string UntitledKeyPrefix = "untitled:";
 
-    private readonly AppOptions _options;
+    private readonly Func<AppOptions> _optionsAccessor;
     private readonly Action? _persist;
     private readonly Lock _lock = new();
 
     public BookmarkService(AppOptions options, Action? persist = null)
+        : this(CreateOptionsAccessor(options), persist)
     {
-        _options = options ?? throw new ArgumentNullException(nameof(options));
+    }
+
+    /// <summary>
+    /// Uses an accessor because the settings dialog replaces the application config
+    /// wholesale; capturing the initial instance would make later bookmark edits persist nowhere.
+    /// </summary>
+    public BookmarkService(Func<AppOptions> optionsAccessor, Action? persist = null)
+    {
+        _optionsAccessor = optionsAccessor ?? throw new ArgumentNullException(nameof(optionsAccessor));
         _persist = persist;
+    }
+
+    private static Func<AppOptions> CreateOptionsAccessor(AppOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return () => options;
     }
 
     public event EventHandler? Changed;
@@ -202,7 +217,7 @@ public sealed class BookmarkService
         }
     }
 
-    private Dictionary<string, List<int>> Bookmarks => _options.Bookmarks ??= [];
+    private Dictionary<string, List<int>> Bookmarks => _optionsAccessor().Bookmarks ??= [];
 
     private void PersistAndNotify()
     {

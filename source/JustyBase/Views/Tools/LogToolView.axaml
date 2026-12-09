@@ -13,6 +13,24 @@
 	<UserControl.Resources>
 		<conv:LogTypeConverter x:Key="logConverter" />
 	</UserControl.Resources>
+	<UserControl.Styles>
+		<Style Selector="ListBox#logList ListBoxItem">
+			<Setter Property="MinHeight" Value="20"/>
+			<Setter Property="Padding" Value="2,0"/>
+			<Setter Property="Margin" Value="0"/>
+			<Setter Property="FontSize" Value="12"/>
+			<Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+			<Setter Property="BorderThickness" Value="0"/>
+		</Style>
+		<Style Selector="ListBox#logDetails ListBoxItem">
+			<Setter Property="MinHeight" Value="20"/>
+			<Setter Property="Padding" Value="2,0"/>
+			<Setter Property="Margin" Value="0"/>
+			<Setter Property="FontSize" Value="11"/>
+			<Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+			<Setter Property="BorderThickness" Value="0"/>
+		</Style>
+	</UserControl.Styles>
 	<Grid RowDefinitions="*,Auto">
 		<ListBox Name="logList" Grid.Row="0"
 				 ItemsSource="{Binding LogCollectionView}"
@@ -26,13 +44,16 @@
 			</ListBox.ContextMenu>
 			<ListBox.ItemTemplate>
 				<DataTemplate x:DataType="mt:LogMessage">
-					<Grid ColumnDefinitions="120,160,*" ColumnSpacing="6">
+					<Grid ColumnDefinitions="22,120,*" ColumnSpacing="4">
 						<TextBlock Text="{Binding MessageType, Converter={StaticResource logConverter}}"
+								   FontSize="11"
 								   VerticalAlignment="Center"/>
 						<TextBlock Grid.Column="1"
 								   Text="{Binding Timestamp, Converter={StaticResource logConverter}}"
+								   FontSize="11"
 								   VerticalAlignment="Center"/>
 						<TextBlock Grid.Column="2" Text="{Binding Message}"
+								   FontSize="12"
 								   TextTrimming="CharacterEllipsis"
 								   VerticalAlignment="Center"/>
 					</Grid>
@@ -42,14 +63,16 @@
 		<Border Grid.Row="1" BorderThickness="0,1,0,0"
 				BorderBrush="{DynamicResource ThemeBorderLowBrush}"
 				IsVisible="{Binding SelectedLogItem, Converter={x:Static ObjectConverters.IsNotNull}}">
-			<ListBox ItemsSource="{Binding SelectedLogItem.InnerMessages}"
+			<ListBox Name="logDetails" ItemsSource="{Binding SelectedLogItem.InnerMessages}"
 					 MaxHeight="150" Background="Transparent">
 				<ListBox.ItemTemplate>
 					<DataTemplate x:DataType="m:StringPair">
-						<Grid ColumnDefinitions="170,*" ColumnSpacing="6">
+						<Grid ColumnDefinitions="150,*" ColumnSpacing="4">
 							<TextBlock Text="{Binding PairTitle, Converter={StaticResource logConverter}}"
+									   FontSize="11"
 									   VerticalAlignment="Center"/>
 							<TextBlock Grid.Column="1" Text="{Binding PairMessage}"
+									   FontSize="11"
 									   TextWrapping="Wrap" VerticalAlignment="Center"/>
 						</Grid>
 					</DataTemplate>

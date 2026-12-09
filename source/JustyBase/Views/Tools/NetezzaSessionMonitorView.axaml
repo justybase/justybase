@@ -4,23 +4,33 @@
              xmlns:svc="using:JustyBase.Services"
              x:Class="JustyBase.Views.Tools.NetezzaSessionMonitorView"
              x:DataType="vm:NetezzaSessionMonitorViewModel">
-	<DockPanel Margin="8">
-		<StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
-			<ComboBox Width="180" ItemsSource="{Binding ConnectionNames}" SelectedItem="{Binding SelectedConnectionName}"/>
-			<Button Content="Refresh" Command="{Binding RefreshCommand}" IsEnabled="{Binding !IsBusy}"/>
-			<Button Content="Terminate selected" Command="{Binding KillSelectedCommand}" IsEnabled="{Binding !IsBusy}"/>
-			<CheckBox Content="Auto-refresh (5s)" IsChecked="{Binding AutoRefresh}" VerticalAlignment="Center"/>
-			<TextBlock Text="{Binding StatusMessage}" VerticalAlignment="Center" TextWrapping="Wrap"/>
-		</StackPanel>
+	<UserControl.Styles>
+		<Style Selector="ListBoxItem">
+			<Setter Property="MinHeight" Value="22"/>
+			<Setter Property="Padding" Value="2,0"/>
+			<Setter Property="Margin" Value="0"/>
+			<Setter Property="FontSize" Value="12"/>
+			<Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+			<Setter Property="BorderThickness" Value="0"/>
+		</Style>
+	</UserControl.Styles>
+	<DockPanel Margin="6">
+		<WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+			<ComboBox Width="160" Margin="0,0,6,4" ItemsSource="{Binding ConnectionNames}" SelectedItem="{Binding SelectedConnectionName}"/>
+			<Button Content="Refresh" Margin="0,0,6,4" Padding="8,2" Command="{Binding RefreshCommand}" IsEnabled="{Binding !IsBusy}"/>
+			<Button Content="Terminate selected" Margin="0,0,6,4" Padding="8,2" Command="{Binding KillSelectedCommand}" IsEnabled="{Binding !IsBusy}"/>
+			<CheckBox Content="Auto-refresh (5s)" Margin="0,0,6,4" IsChecked="{Binding AutoRefresh}" VerticalAlignment="Center"/>
+			<TextBlock Text="{Binding StatusMessage}" Margin="0,0,0,4" VerticalAlignment="Center" TextWrapping="Wrap"/>
+		</WrapPanel>
 		<Grid RowDefinitions="Auto,*">
-			<Grid ColumnDefinitions="70,100,100,90,100,110,*" Margin="4 2">
-				<TextBlock Text="ID" FontSize="11" FontWeight="SemiBold" Opacity="0.7" Margin="4 0"/>
-				<TextBlock Grid.Column="1" Text="User" FontSize="11" FontWeight="SemiBold" Opacity="0.7" Margin="4 0"/>
-				<TextBlock Grid.Column="2" Text="DB" FontSize="11" FontWeight="SemiBold" Opacity="0.7" Margin="4 0"/>
-				<TextBlock Grid.Column="3" Text="Status" FontSize="11" FontWeight="SemiBold" Opacity="0.7" Margin="4 0"/>
-				<TextBlock Grid.Column="4" Text="Command" FontSize="11" FontWeight="SemiBold" Opacity="0.7" Margin="4 0"/>
-				<TextBlock Grid.Column="5" Text="IP" FontSize="11" FontWeight="SemiBold" Opacity="0.7" Margin="4 0"/>
-				<TextBlock Grid.Column="6" Text="SQL" FontSize="11" FontWeight="SemiBold" Opacity="0.7" Margin="4 0"/>
+			<Grid ColumnDefinitions="70,100,100,90,100,110,*" Margin="4 1">
+				<TextBlock Text="ID" FontSize="10" FontWeight="SemiBold" Opacity="0.7" Margin="4 0"/>
+				<TextBlock Grid.Column="1" Text="User" FontSize="10" FontWeight="SemiBold" Opacity="0.7" Margin="4 0"/>
+				<TextBlock Grid.Column="2" Text="DB" FontSize="10" FontWeight="SemiBold" Opacity="0.7" Margin="4 0"/>
+				<TextBlock Grid.Column="3" Text="Status" FontSize="10" FontWeight="SemiBold" Opacity="0.7" Margin="4 0"/>
+				<TextBlock Grid.Column="4" Text="Command" FontSize="10" FontWeight="SemiBold" Opacity="0.7" Margin="4 0"/>
+				<TextBlock Grid.Column="5" Text="IP" FontSize="10" FontWeight="SemiBold" Opacity="0.7" Margin="4 0"/>
+				<TextBlock Grid.Column="6" Text="SQL" FontSize="10" FontWeight="SemiBold" Opacity="0.7" Margin="4 0"/>
 			</Grid>
 			<ListBox Grid.Row="1" ItemsSource="{Binding Sessions}" SelectedItem="{Binding SelectedSession}">
 				<ListBox.ItemTemplate>

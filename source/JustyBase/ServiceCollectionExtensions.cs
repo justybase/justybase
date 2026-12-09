@@ -175,7 +175,7 @@ public static class ServiceCollectionExtensions
         collection.AddSingleton<HistoryService>();
         collection.AddSingleton<BookmarkService>(sp =>
             new BookmarkService(
-                sp.GetRequiredService<IGeneralApplicationData>().Config,
+                () => sp.GetRequiredService<IGeneralApplicationData>().Config,
                 () => sp.GetRequiredService<IGeneralApplicationData>().SaveAppConfig()));
         collection.AddSingleton<JustyBase.Services.History.ILocalHistoryService, JustyBase.Services.History.LocalHistoryService>();
         collection.AddSingleton<Services.Dialogs.ILocalHistoryDialogService, Services.Dialogs.LocalHistoryDialogService>();

@@ -43,6 +43,12 @@ public sealed partial class SqlCodeEditor : CodeTextEditor
             return;
         }
 
+        // The tunnel handler sees every button; only a left click toggles a bookmark.
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
         Point position = e.GetPosition(this);
         Point marginOrigin = _bookmarkMargin.TranslatePoint(new Point(0, 0), this) ?? new Point(0, 0);
         if (position.X < marginOrigin.X || position.X >= marginOrigin.X + _bookmarkMargin.Bounds.Width)

@@ -55,6 +55,11 @@ public sealed class TerminalScreen
     private readonly List<TerminalLine> _scrollback = [];
     private readonly StringBuilder _csiParams = new();
 
+    // The PTY reader thread writes while the UI thread renders and resizes; every
+    // access to the grid goes through this lock so a resize can never be observed
+    // half-applied (new grid with old Columns/Rows).
+    private readonly Lock _sync = new();
+
     private TerminalCell[,] _cells;
     private TerminalCell[,]? _savedMainCells;
     private int _cursorRow;
@@ -87,68 +92,101 @@ public sealed class TerminalScreen
     public int CursorRow => _cursorRow;
     public int CursorColumn => _cursorCol;
     public bool CursorVisible => _cursorVisible;
-    public IReadOnlyList<TerminalLine> Scrollback => _scrollback;
+
+    public IReadOnlyList<TerminalLine> Scrollback
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _scrollback.ToArray();
+            }
+        }
+    }
+
     public IReadOnlyList<TerminalLine> Lines => Enumerable.Range(0, Rows).Select(GetLine).ToList();
 
     public TerminalLine GetLine(int row)
     {
-        var cells = new TerminalCell[Columns];
-        for (int col = 0; col < Columns; col++)
+        lock (_sync)
         {
-            cells[col] = _cells[row, col];
-        }
+            var cells = new TerminalCell[Columns];
+            if (row >= 0 && row < Rows)
+            {
+                for (int col = 0; col < Columns; col++)
+                {
+                    cells[col] = _cells[row, col];
+                }
+            }
 
-        return new TerminalLine { Cells = cells };
+            return new TerminalLine { Cells = cells };
+        }
     }
 
     public string GetText() => string.Join("\n", Lines.Select(static line => line.Text));
 
     public void Clear()
     {
+        lock (_sync)
+        {
+            ClearCore();
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ClearCore()
+    {
         _cells = BlankGrid(eraseWithStyle: true);
         _scrollback.Clear();
         _cursorRow = 0;
         _cursorCol = 0;
         _wrapPending = false;
-        Changed?.Invoke(this, EventArgs.Empty);
     }
 
     public void Resize(int columns, int rows)
     {
         columns = Math.Max(1, columns);
         rows = Math.Max(1, rows);
-        if (columns == Columns && rows == Rows)
+        lock (_sync)
         {
-            return;
-        }
-
-        var resized = new TerminalCell[rows, columns];
-        for (int r = 0; r < rows; r++)
-        {
-            for (int c = 0; c < columns; c++)
+            if (columns == Columns && rows == Rows)
             {
-                resized[r, c] = r < Rows && c < Columns ? _cells[r, c] : TerminalCell.Blank();
+                return;
             }
+
+            var resized = new TerminalCell[rows, columns];
+            for (int r = 0; r < rows; r++)
+            {
+                for (int c = 0; c < columns; c++)
+                {
+                    resized[r, c] = r < Rows && c < Columns ? _cells[r, c] : TerminalCell.Blank();
+                }
+            }
+
+            _cells = resized;
+            Columns = columns;
+            Rows = rows;
+            _cursorRow = Math.Clamp(_cursorRow, 0, Rows - 1);
+            _cursorCol = Math.Clamp(_cursorCol, 0, Columns - 1);
+            _scrollTop = 0;
+            _scrollBottom = Rows - 1;
+            _wrapPending = false;
         }
 
-        _cells = resized;
-        Columns = columns;
-        Rows = rows;
-        _cursorRow = Math.Clamp(_cursorRow, 0, Rows - 1);
-        _cursorCol = Math.Clamp(_cursorCol, 0, Columns - 1);
-        _scrollTop = 0;
-        _scrollBottom = Rows - 1;
-        _wrapPending = false;
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
     public void Write(ReadOnlySpan<byte> utf8)
     {
-        char[] charBuffer = new char[Math.Max(64, utf8.Length * 2)];
-        int decoded = _decoder.GetChars(utf8, charBuffer, flush: false);
-        for (int i = 0; i < decoded; i++)
+        lock (_sync)
         {
-            Feed(charBuffer[i]);
+            char[] charBuffer = new char[Math.Max(64, utf8.Length * 2)];
+            int decoded = _decoder.GetChars(utf8, charBuffer, flush: false);
+            for (int i = 0; i < decoded; i++)
+            {
+                Feed(charBuffer[i]);
+            }
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
@@ -905,8 +943,9 @@ public sealed class TerminalScreen
 
     private void EraseLine(int mode)
     {
-        int from = mode == 1 ? 0 : _cursorCol;
-        int to = mode == 2 ? Columns : mode == 1 ? _cursorCol + 1 : Columns;
+        // 0: cursor to end, 1: start to cursor, 2: whole line.
+        int from = mode is 1 or 2 ? 0 : _cursorCol;
+        int to = mode == 1 ? _cursorCol + 1 : Columns;
         for (int c = from; c < to; c++)
         {
             _cells[_cursorRow, c] = BlankCell();
@@ -950,7 +989,7 @@ public sealed class TerminalScreen
 
     private void ResetAll()
     {
-        Clear();
+        ClearCore();
         _style = default;
         _scrollTop = 0;
         _scrollBottom = Rows - 1;

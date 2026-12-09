@@ -46,15 +46,19 @@ public sealed class MySql : DatabaseService
         cb.Password = Password;
         if (!string.IsNullOrWhiteSpace(SslMode))
         {
-            cb.SslMode = SslMode.Trim().ToLowerInvariant() switch
+            MySqlSslMode? mapped = SslMode.Trim().ToLowerInvariant() switch
             {
                 "disable" => MySqlSslMode.Disabled,
                 "prefer" => MySqlSslMode.Preferred,
                 "require" => MySqlSslMode.Required,
                 "verifyca" => MySqlSslMode.VerifyCA,
                 "verifyfull" => MySqlSslMode.VerifyFull,
-                _ => cb.SslMode,
+                _ => null,
             };
+            if (mapped is { } sslMode)
+            {
+                cb.SslMode = sslMode;
+            }
         }
 
         Connection = new MySqlConnection(cb.ConnectionString);

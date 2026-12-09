@@ -4,12 +4,16 @@ namespace JustyBase.Services;
 
 /// <summary>
 /// Per-file editor line bookmarks persisted in <see cref="AppOptions.Bookmarks"/>.
-/// Keys are normalized absolute paths (case-insensitive on Windows); line lists are
-/// kept sorted and duplicate-free. Every mutation persists through the supplied
-/// callback and raises <see cref="Changed"/> so editor margins can refresh.
+/// Keys are normalized absolute paths, except for unsaved documents which use the
+/// session-only <see cref="UntitledKeyPrefix"/>; line lists are kept sorted and
+/// duplicate-free. Every mutation persists through the supplied callback and raises
+/// <see cref="Changed"/> so editor margins can refresh.
 /// </summary>
 public sealed class BookmarkService
 {
+    /// <summary>Prefix for bookmarks of documents that have no file on disk yet.</summary>
+    public const string UntitledKeyPrefix = "untitled:";
+
     private readonly AppOptions _options;
     private readonly Action? _persist;
     private readonly Lock _lock = new();
@@ -22,6 +26,10 @@ public sealed class BookmarkService
 
     public event EventHandler? Changed;
 
+    public static bool IsUntitledKey(string? key) =>
+        !string.IsNullOrEmpty(key)
+        && key.StartsWith(UntitledKeyPrefix, StringComparison.OrdinalIgnoreCase);
+
     public static string NormalizeKey(string? filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath))
@@ -29,13 +37,21 @@ public sealed class BookmarkService
             return string.Empty;
         }
 
+        string trimmed = filePath.Trim();
+        if (IsUntitledKey(trimmed))
+        {
+            // Session-only key, not a path: keep it verbatim so it cannot be mistaken
+            // for a file (GetFullPath would happily turn it into <cwd>\untitled:...).
+            return trimmed;
+        }
+
         try
         {
-            return Path.GetFullPath(filePath.Trim());
+            return Path.GetFullPath(trimmed);
         }
         catch (ArgumentException)
         {
-            return filePath.Trim();
+            return trimmed;
         }
     }
 
@@ -105,6 +121,32 @@ public sealed class BookmarkService
 
         PersistAndNotify();
         return bookmarked;
+    }
+
+    /// <summary>
+    /// Drops every bookmark stored under the key (used when an unsaved document closes,
+    /// since its session key can never be resolved again). Returns whether anything was removed.
+    /// </summary>
+    public bool RemoveAll(string? filePath)
+    {
+        string key = NormalizeKey(filePath);
+        if (key.Length == 0)
+        {
+            return false;
+        }
+
+        bool removed;
+        lock (_lock)
+        {
+            removed = Bookmarks.Remove(key);
+        }
+
+        if (removed)
+        {
+            PersistAndNotify();
+        }
+
+        return removed;
     }
 
     /// <summary>Smallest bookmarked line after <paramref name="currentLine"/> (wrapping), or -1.</summary>

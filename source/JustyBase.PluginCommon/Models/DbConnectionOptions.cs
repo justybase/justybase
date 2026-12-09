@@ -23,6 +23,8 @@ public sealed record DbConnectionOptions(
     /// <summary>
     /// Generic TLS mode label ("Disable", "Prefer", "Require", "VerifyCA", "VerifyFull");
     /// null/empty keeps the driver default. Each plugin maps it to its native setting.
+    /// With <see cref="SshOptions"/> enabled the driver connects to 127.0.0.1, so
+    /// name-checking modes (VerifyFull) validate the tunnel endpoint, not the real server.
     /// </summary>
     public string? SslMode { get; init; }
 }

@@ -220,6 +220,9 @@
                                 <ComboBox ItemsSource="{Binding SslModeOptions}"
                                           SelectedItem="{Binding SslMode}"
                                           MinWidth="180"/>
+                                <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap"
+                                           IsVisible="{Binding SshEnabled}"
+                                           Text="With an SSH tunnel the driver connects to 127.0.0.1, so VerifyFull validates the certificate against that address. Use VerifyCA when tunneling unless the server certificate includes 127.0.0.1."/>
                             </StackPanel>
                         </Border>
 

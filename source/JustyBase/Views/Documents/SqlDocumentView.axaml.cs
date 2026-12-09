@@ -29,6 +29,10 @@ public partial class SqlDocumentView : UserControl
             }
         };
         SqlEditor.DataContextChanged += TextEditor_DataContextChanged;
+        // BookmarkService is a singleton: subscribe only while this view is in the tree so
+        // closed documents (and their editors) are not kept alive by the shared event.
+        AttachedToVisualTree += (_, _) => SubscribeBookmarks();
+        DetachedFromVisualTree += (_, _) => UnsubscribeBookmarks();
         SqlEditor.KeyDown += TextEditor_KeyDownAsync;
         SqlEditor.AddHandler(PointerPressedEvent, Editor_PointerPressed, RoutingStrategies.Tunnel);
         SetupDnd();
@@ -191,9 +195,32 @@ public partial class SqlDocumentView : UserControl
     private bool _initialized;
     private SqlDocumentViewModel? _boundViewModel;
     private BookmarkService? _watchedBookmarks;
+    private bool _bookmarksSubscribed;
 
     private void OnBookmarksChanged(object? sender, EventArgs e) =>
         SqlEditor.RefreshBookmarkMargin();
+
+    private void SubscribeBookmarks()
+    {
+        if (_bookmarksSubscribed || _watchedBookmarks is null)
+        {
+            return;
+        }
+
+        _watchedBookmarks.Changed += OnBookmarksChanged;
+        _bookmarksSubscribed = true;
+    }
+
+    private void UnsubscribeBookmarks()
+    {
+        if (!_bookmarksSubscribed || _watchedBookmarks is null)
+        {
+            return;
+        }
+
+        _watchedBookmarks.Changed -= OnBookmarksChanged;
+        _bookmarksSubscribed = false;
+    }
 
     private void TextEditor_DataContextChanged(object? sender, EventArgs e)
     {
@@ -211,15 +238,12 @@ public partial class SqlDocumentView : UserControl
             _boundViewModel = viewModel;
             if (_watchedBookmarks is not null)
             {
-                _watchedBookmarks.Changed -= OnBookmarksChanged;
+                UnsubscribeBookmarks();
                 _watchedBookmarks = null;
             }
 
             _watchedBookmarks = viewModel.Bookmarks;
-            if (_watchedBookmarks is not null)
-            {
-                _watchedBookmarks.Changed += OnBookmarksChanged;
-            }
+            SubscribeBookmarks();
         }
 
         // Always bind this view's editor. Tab reorder recreates SqlDocumentView (Dock Remove+Insert);

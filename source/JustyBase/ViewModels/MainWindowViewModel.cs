@@ -636,6 +636,13 @@ public partial class MainWindowViewModel : ObservableObject
         var hits = new List<QuickOpenHit>();
         foreach ((string path, int line) in bookmarks.AllBookmarks())
         {
+            if (BookmarkService.IsUntitledKey(path))
+            {
+                // Unsaved documents have no file to open from the palette; their bookmarks
+                // stay session-local to the editor.
+                continue;
+            }
+
             string fileName = Path.GetFileName(path);
             if (query.Length == 0
                 || fileName.Contains(query, StringComparison.OrdinalIgnoreCase)

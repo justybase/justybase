@@ -4,6 +4,7 @@
 /// SSH port-forwarding settings stored beside the generic login data. When enabled,
 /// the database connection is made to 127.0.0.1 on a local port forwarded through
 /// the SSH jump host (key/agent authentication only; no SSH password is stored).
+/// Certificate name checks see 127.0.0.1, so prefer VerifyCA over VerifyFull with a tunnel.
 /// </summary>
 public sealed record SshTunnelOptions
 {

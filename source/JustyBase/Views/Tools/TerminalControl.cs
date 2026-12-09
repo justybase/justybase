@@ -47,11 +47,11 @@ public sealed class TerminalControl : Control
         base.OnPropertyChanged(change);
         if (change.Property == ScreenProperty)
         {
-            OnScreenReplaced(change.GetOldValue<TerminalScreen?>(), change.GetNewValue<TerminalScreen?>());
+            OnScreenReplaced(change.GetNewValue<TerminalScreen?>());
         }
     }
 
-    private void OnScreenReplaced(TerminalScreen? oldScreen, TerminalScreen? newScreen)
+    private void OnScreenReplaced(TerminalScreen? newScreen)
     {
         if (_subscribedScreen is not null)
         {
@@ -64,7 +64,6 @@ public sealed class TerminalControl : Control
             _subscribedScreen.Changed += OnScreenChanged;
         }
 
-        _ = oldScreen;
         InvalidateVisual();
     }
 
@@ -271,22 +270,6 @@ public sealed class TerminalControl : Control
         }
 
         _metricsReady = true;
-    }
-
-    private void OnScreenChanged(AvaloniaPropertyChangedEventArgs e)
-    {
-        if (_subscribedScreen is not null)
-        {
-            _subscribedScreen.Changed -= OnScreenChanged;
-        }
-
-        _subscribedScreen = e.NewValue as TerminalScreen;
-        if (_subscribedScreen is not null)
-        {
-            _subscribedScreen.Changed += OnScreenChanged;
-        }
-
-        InvalidateVisual();
     }
 
     private void OnScreenChanged(object? sender, EventArgs e)

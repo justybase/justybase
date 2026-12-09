@@ -1,5 +1,7 @@
-﻿using JustyBase.PluginCommon.Models;
+﻿using Avalonia;
+using JustyBase.PluginCommon.Models;
 using JustyBase.ViewModels.Documents;
+using JustyBase.Views.Documents;
 
 namespace JustyBase.Tests;
 
@@ -53,5 +55,44 @@ public sealed class SchemaDiagramLayoutTests
         Assert.Empty(tables);
         Assert.Equal(0, width);
         Assert.Equal(0, height);
+    }
+
+    private static SchemaDiagramTable DiagramTable(string name, double x, params string[] columns) => new()
+    {
+        Name = name,
+        Columns = columns,
+        PrimaryKeyColumns = [],
+        ForeignKeyColumns = [],
+        X = x,
+    };
+
+    [Fact]
+    public void Edge_anchors_face_each_other_when_the_parent_is_left()
+    {
+        SchemaDiagramTable customers = DiagramTable("CUSTOMERS", 0, "Id");
+        SchemaDiagramTable orders = DiagramTable("ORDERS", 320, "CustomerId");
+
+        (Point start, Point end, double elbowX) = SchemaDiagramControl.ComputeEdgeAnchors(
+            orders, childY: 50, customers, parentY: 40);
+
+        Assert.Equal(320, start.X);   // child's left edge
+        Assert.Equal(50, start.Y);
+        Assert.Equal(230, end.X);     // parent's right edge
+        Assert.Equal(40, end.Y);
+        Assert.True(elbowX > end.X && elbowX < start.X);
+    }
+
+    [Fact]
+    public void Edge_anchors_flip_when_a_table_was_dragged_past_its_parent()
+    {
+        SchemaDiagramTable orders = DiagramTable("ORDERS", 0, "CustomerId");
+        SchemaDiagramTable customers = DiagramTable("CUSTOMERS", 320, "Id");
+
+        (Point start, Point end, double elbowX) = SchemaDiagramControl.ComputeEdgeAnchors(
+            orders, childY: 50, customers, parentY: 40);
+
+        Assert.Equal(230, start.X);   // child's right edge
+        Assert.Equal(320, end.X);     // parent's left edge
+        Assert.True(elbowX > start.X && elbowX < end.X);
     }
 }

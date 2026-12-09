@@ -1045,9 +1045,26 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
     /// <summary>Bookmark storage key: the file path, or a session-only untitled key.</summary>
     public string? BookmarkKey => !string.IsNullOrWhiteSpace(FilePath)
         ? FilePath
-        : Id is { Length: > 0 } id ? $"untitled:{id}" : null;
+        : Id is { Length: > 0 } id ? BookmarkService.UntitledKeyPrefix + id : null;
 
     public BookmarkService? Bookmarks => _bookmarks;
+
+    public override bool OnClose()
+    {
+        if (!base.OnClose())
+        {
+            return false;
+        }
+
+        // An unsaved document's key cannot be resolved after close (or save), so drop
+        // its bookmarks instead of leaving entries that always fail to open.
+        if (BookmarkService.IsUntitledKey(BookmarkKey))
+        {
+            _bookmarks?.RemoveAll(BookmarkKey);
+        }
+
+        return true;
+    }
 
     public bool IsBookmarkedLine(int line) =>
         _bookmarks?.IsBookmarked(BookmarkKey, line) ?? false;

@@ -46,6 +46,16 @@ public sealed class TerminalScreenTests
     }
 
     [Fact]
+    public void Erase_line_mode_2_clears_the_whole_line()
+    {
+        // ESC[2K must clear from column 0 even with the cursor mid-line.
+        TerminalScreen screen = Feed("abcdef\r\x1b[3C\x1b[2K");
+
+        Assert.Equal(string.Empty, screen.GetLine(0).Text);
+        Assert.Equal(3, screen.CursorColumn);
+    }
+
+    [Fact]
     public void Sgr_basic_256_and_rgb_colors_apply()
     {
         TerminalScreen screen = Feed("\x1b[31mR\x1b[38;5;200mP\x1b[48;2;10;20;30mB\x1b[0mD");

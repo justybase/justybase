@@ -35,7 +35,7 @@ public sealed partial class TerminalViewModel : Tool, IDisposable
         }
 
         _started = true;
-        await StartCoreAsync().ConfigureAwait(false);
+        await StartCoreAsync();
     }
 
     public void Resize(int columns, int rows)
@@ -59,7 +59,7 @@ public sealed partial class TerminalViewModel : Tool, IDisposable
     private async Task RestartAsync()
     {
         StopSession();
-        await StartCoreAsync().ConfigureAwait(false);
+        await StartCoreAsync();
     }
 
     [RelayCommand]
@@ -70,7 +70,9 @@ public sealed partial class TerminalViewModel : Tool, IDisposable
         try
         {
             StatusText = "Starting shell…";
-            Session = await TerminalSession.StartAsync(Screen).ConfigureAwait(false);
+            // No ConfigureAwait(false): the session properties are bound by the view and
+            // must be updated on the UI thread (same pattern as other tool view models).
+            Session = await TerminalSession.StartAsync(Screen);
             Session.Exited += OnSessionExited;
             IsRunning = true;
             StatusText = TerminalSession.ResolveDefaultShell();

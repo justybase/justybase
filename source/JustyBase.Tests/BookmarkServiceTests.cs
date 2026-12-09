@@ -69,4 +69,26 @@ public sealed class BookmarkServiceTests
         Assert.False(service.Toggle("x.sql", 0));
         Assert.Empty(service.AllBookmarks());
     }
+
+    [Fact]
+    public void Untitled_keys_stay_session_keys_instead_of_becoming_paths()
+    {
+        var service = new BookmarkService(new AppOptions());
+        service.Toggle("untitled:doc-1", 4);
+
+        Assert.Equal("untitled:doc-1", Assert.Single(service.AllBookmarks()).FilePath);
+        Assert.True(service.IsBookmarked("untitled:doc-1", 4));
+    }
+
+    [Fact]
+    public void RemoveAll_drops_every_line_of_the_document()
+    {
+        var service = new BookmarkService(new AppOptions());
+        service.Toggle("untitled:doc-2", 1);
+        service.Toggle("untitled:doc-2", 2);
+
+        Assert.True(service.RemoveAll("untitled:doc-2"));
+        Assert.Empty(service.GetLines("untitled:doc-2"));
+        Assert.False(service.RemoveAll("untitled:doc-2"));
+    }
 }

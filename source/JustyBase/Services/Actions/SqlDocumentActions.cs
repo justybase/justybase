@@ -161,7 +161,7 @@ public static class SqlDocumentActions
             "Navigation",
             context => RunCommand(context, document => document.NextBookmarkCommand),
             HasEditor,
-            "Ctrl+B",
+            "F3",
             OpenEditorFirst));
 
         registry.Add(new IdeAction(
@@ -170,7 +170,7 @@ public static class SqlDocumentActions
             "Navigation",
             context => RunCommand(context, document => document.PreviousBookmarkCommand),
             HasEditor,
-            "Alt+B",
+            "Shift+F3",
             OpenEditorFirst));
     }
 

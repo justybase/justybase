@@ -251,6 +251,8 @@ public sealed class SshTunnelManager
 {
     private readonly ConcurrentDictionary<string, SshTunnel> _tunnels =
         new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, byte> _cancelledStarts =
+        new(StringComparer.OrdinalIgnoreCase);
 
     public SshTunnel StartCached(string connectionName, SshTunnelOptions options, string targetHost, int targetPort) =>
         Start("cached", connectionName, options, targetHost, targetPort);
@@ -260,17 +262,42 @@ public sealed class SshTunnelManager
 
     public void StopCached(string connectionName) => Stop("cached", connectionName);
 
-    public void StopTransient(string connectionName) => Stop("transient", connectionName);
+    public void StopTransient(string connectionName)
+    {
+        // A connection test can time out while ssh is still handshaking; remember the
+        // stop so a tunnel that finishes connecting afterwards is disposed, not leaked.
+        _cancelledStarts.TryAdd("transient:" + connectionName, 0);
+        Stop("transient", connectionName);
+    }
 
     private SshTunnel Start(string scope, string connectionName, SshTunnelOptions options, string targetHost, int targetPort)
     {
         string key = scope + ":" + connectionName;
-        if (_tunnels.TryGetValue(key, out SshTunnel? existing) && existing.IsAlive)
+        _cancelledStarts.TryRemove(key, out _);
+        if (_tunnels.TryGetValue(key, out SshTunnel? existing))
         {
-            return existing;
+            if (existing.IsAlive)
+            {
+                return existing;
+            }
+
+            // The ssh process died (network drop): drop the stale owner so its Process
+            // handle is released before a replacement is tracked.
+            if (_tunnels.TryRemove(key, out SshTunnel? dead))
+            {
+                dead.Dispose();
+            }
         }
 
         SshTunnel tunnel = SshTunnel.Start(options, targetHost, targetPort);
+        if (_cancelledStarts.TryRemove(key, out _))
+        {
+            // Cancelled while connecting (probe timeout): the caller already gave up, so
+            // keep nothing alive. Its connect attempt then fails with a normal refusal.
+            tunnel.Dispose();
+            return tunnel;
+        }
+
         _tunnels[key] = tunnel;
         return tunnel;
     }

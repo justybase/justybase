@@ -237,19 +237,29 @@ public sealed class Postgres : DatabaseService
         using var cmd = con.CreateCommand();
         string tableFilter = string.IsNullOrWhiteSpace(table)
             ? string.Empty
-            : $"AND tc.table_name = '{EscapeSqlLiteral(table)}'";
+            : $"AND child.relname = '{EscapeSqlLiteral(table)}'";
+        // conkey/confkey are positionally aligned, so unnesting both arrays together keeps
+        // composite foreign keys paired (information_schema constraint_column_usage cannot
+        // express that pairing and would cross-join the columns).
         cmd.CommandText =
             $$"""
-            SELECT tc.constraint_name, tc.table_name, kcu.column_name, ccu.table_name, ccu.column_name
-            FROM information_schema.table_constraints tc
-            JOIN information_schema.key_column_usage kcu
-              ON kcu.constraint_name = tc.constraint_name AND kcu.constraint_schema = tc.table_schema
-            JOIN information_schema.constraint_column_usage ccu
-              ON ccu.constraint_name = tc.constraint_name AND ccu.table_schema = tc.table_schema
-            WHERE tc.constraint_type = 'FOREIGN KEY'
-              AND tc.table_schema = '{{EscapeSqlLiteral(schema ?? string.Empty)}}'
+            SELECT con.conname,
+                   child.relname,
+                   att.attname,
+                   parent.relname,
+                   patt.attname
+            FROM pg_constraint con
+            JOIN pg_class child ON child.oid = con.conrelid
+            JOIN pg_namespace nsp ON nsp.oid = child.relnamespace
+            JOIN pg_class parent ON parent.oid = con.confrelid
+            JOIN LATERAL unnest(con.conkey, con.confkey) WITH ORDINALITY
+                 AS keys(child_attnum, parent_attnum, ord) ON TRUE
+            JOIN pg_attribute att ON att.attrelid = con.conrelid AND att.attnum = keys.child_attnum
+            JOIN pg_attribute patt ON patt.attrelid = con.confrelid AND patt.attnum = keys.parent_attnum
+            WHERE con.contype = 'f'
+              AND nsp.nspname = '{{EscapeSqlLiteral(schema ?? string.Empty)}}'
               {{tableFilter}}
-            ORDER BY tc.table_name, tc.constraint_name, kcu.ordinal_position;
+            ORDER BY child.relname, con.conname, keys.ord;
             """;
 
         using var rdr = cmd.ExecuteReader();

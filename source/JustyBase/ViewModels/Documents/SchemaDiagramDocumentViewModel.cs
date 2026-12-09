@@ -19,6 +19,7 @@ public sealed partial class SchemaDiagramDocumentViewModel : DocumentBaseVM
 
     private readonly IGeneralApplicationData _generalApplicationData;
     private readonly IDatabaseServiceResolver _resolver;
+    private int _loadGeneration;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasError))]
@@ -60,6 +61,9 @@ public sealed partial class SchemaDiagramDocumentViewModel : DocumentBaseVM
 
     public async Task LoadAsync(string connectionName, string database, string schema)
     {
+        // One document instance serves every schema, so a slow load must never overwrite
+        // the results of a newer request.
+        int generation = ++_loadGeneration;
         Title = $"Diagram: {database}.{schema}";
         ErrorMessage = string.Empty;
         IsLoading = true;
@@ -89,11 +93,21 @@ public sealed partial class SchemaDiagramDocumentViewModel : DocumentBaseVM
                 return (tableInputs, keys);
             });
 
+            if (generation != _loadGeneration)
+            {
+                return;
+            }
+
             (IReadOnlyList<SchemaDiagramTable> tables, double width, double height) =
                 SchemaDiagramLayout.Compute(inputs, foreignKeys);
 
             await UiThreadMarshal.InvokeAsync(() =>
             {
+                if (generation != _loadGeneration)
+                {
+                    return;
+                }
+
                 Tables = tables;
                 ForeignKeys = foreignKeys;
                 CanvasWidth = width;
@@ -106,11 +120,17 @@ public sealed partial class SchemaDiagramDocumentViewModel : DocumentBaseVM
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            await UiThreadMarshal.InvokeAsync(() => ErrorMessage = ex.Message);
+            if (generation == _loadGeneration)
+            {
+                await UiThreadMarshal.InvokeAsync(() => ErrorMessage = ex.Message);
+            }
         }
         finally
         {
-            await UiThreadMarshal.InvokeAsync(() => IsLoading = false);
+            if (generation == _loadGeneration)
+            {
+                await UiThreadMarshal.InvokeAsync(() => IsLoading = false);
+            }
         }
     }
 }

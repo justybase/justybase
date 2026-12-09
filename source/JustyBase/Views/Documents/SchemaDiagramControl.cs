@@ -23,7 +23,8 @@ public sealed class SchemaDiagramControl : Control
 
     private const double MinZoom = 0.15;
     private const double MaxZoom = 3.0;
-    private const double EdgeStub = 45;
+    private const double ArrowLength = 7;
+    private const double ArrowSpread = 4;
 
     private static readonly IBrush EdgeBrush = new SolidColorBrush(Color.Parse("#7A8699"));
     private static readonly Pen EdgePen = new(EdgeBrush, 1.5);
@@ -77,7 +78,7 @@ public sealed class SchemaDiagramControl : Control
         var transform = Matrix.CreateTranslation(_pan.X, _pan.Y) * Matrix.CreateScale(_zoom, _zoom);
         using (context.PushTransform(transform))
         {
-            DrawEdges(context, tables);
+            DrawEdges(context);
             foreach (SchemaDiagramTable table in tables)
             {
                 DrawTable(context, table);
@@ -156,7 +157,7 @@ public sealed class SchemaDiagramControl : Control
         e.Handled = true;
     }
 
-    private void DrawEdges(DrawingContext context, IReadOnlyList<SchemaDiagramTable> tables)
+    private void DrawEdges(DrawingContext context)
     {
         if (ForeignKeys is null || _tablesByName is null)
         {
@@ -172,11 +173,9 @@ public sealed class SchemaDiagramControl : Control
                 continue;
             }
 
-            int fromRow = RowOf(from, fk.Columns[0]);
-            int toRow = RowOf(to, fk.ReferencedColumns[0]);
-            var start = new Point(from.X + from.Width, from.Y + SchemaDiagramLayout.HeaderHeight + (fromRow * SchemaDiagramLayout.RowHeight) + (SchemaDiagramLayout.RowHeight / 2));
-            var end = new Point(to.X, to.Y + SchemaDiagramLayout.HeaderHeight + (toRow * SchemaDiagramLayout.RowHeight) + (SchemaDiagramLayout.RowHeight / 2));
-            double elbowX = Math.Min(start.X + EdgeStub, end.X - 12);
+            double fromY = RowCenter(from, fk.Columns[0]);
+            double toY = RowCenter(to, fk.ReferencedColumns[0]);
+            (Point start, Point end, double elbowX) = ComputeEdgeAnchors(from, fromY, to, toY);
 
             var geometry = new StreamGeometry();
             using (StreamGeometryContext ctx = geometry.Open())
@@ -189,19 +188,55 @@ public sealed class SchemaDiagramControl : Control
 
             context.DrawGeometry(null, EdgePen, geometry);
 
-            // Arrowhead at the referenced end.
+            // Arrowhead at the referenced end, pointing the way the connector travels.
+            double direction = Math.Sign(end.X - elbowX);
+            if (direction == 0)
+            {
+                direction = 1;
+            }
+
             var arrow = new StreamGeometry();
             using (StreamGeometryContext ctx = arrow.Open())
             {
                 ctx.BeginFigure(end, isFilled: false);
-                ctx.LineTo(new Point(end.X - 7, end.Y - 4));
+                ctx.LineTo(new Point(end.X - (ArrowLength * direction), end.Y - ArrowSpread));
                 ctx.BeginFigure(end, isFilled: false);
-                ctx.LineTo(new Point(end.X - 7, end.Y + 4));
+                ctx.LineTo(new Point(end.X - (ArrowLength * direction), end.Y + ArrowSpread));
             }
 
             context.DrawGeometry(null, EdgePen, arrow);
         }
     }
+
+    /// <summary>
+    /// Computes the connector path for one foreign key. The layout places referenced
+    /// tables left of the referencing ones, so the child is anchored on its left edge
+    /// and the parent on its right edge; the elbow sits in the gap between the boxes.
+    /// When a table was dragged across (parent on the right) the anchors flip.
+    /// </summary>
+    public static (Point Start, Point End, double ElbowX) ComputeEdgeAnchors(
+        SchemaDiagramTable child,
+        double childY,
+        SchemaDiagramTable parent,
+        double parentY)
+    {
+        ArgumentNullException.ThrowIfNull(child);
+        ArgumentNullException.ThrowIfNull(parent);
+
+        bool parentIsLeft = parent.X + parent.Width <= child.X;
+        Point start = parentIsLeft
+            ? new Point(child.X, childY)
+            : new Point(child.X + child.Width, childY);
+        Point end = parentIsLeft
+            ? new Point(parent.X + parent.Width, parentY)
+            : new Point(parent.X, parentY);
+        return (start, end, (start.X + end.X) / 2);
+    }
+
+    private static double RowCenter(SchemaDiagramTable table, string column) =>
+        table.Y + SchemaDiagramLayout.HeaderHeight
+        + (RowOf(table, column) * SchemaDiagramLayout.RowHeight)
+        + (SchemaDiagramLayout.RowHeight / 2);
 
     private void DrawTable(DrawingContext context, SchemaDiagramTable table)
     {

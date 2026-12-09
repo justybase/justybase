@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Avalonia.Input;
@@ -47,6 +47,10 @@ public sealed class KeymapService
         "Ctrl+Shift+Tab",
         "Ctrl+B",
     };
+
+    /// <summary>True when the shell owns the gesture; an action binding to it would never run.</summary>
+    public static bool IsReservedGesture(string? gesture) =>
+        !string.IsNullOrWhiteSpace(gesture) && ReservedGestures.Contains(gesture.Trim());
 
     public KeymapService(ActionRegistry registry)
         : this(registry, Path.Combine(IGeneralApplicationData.ConfigDirectoryEvo, "keymap.json"))
@@ -129,7 +133,7 @@ public sealed class KeymapService
             return KeymapUpdateResult.Failed(error!);
         }
 
-        if (normalized is not null && ReservedGestures.Contains(normalized))
+        if (normalized is not null && IsReservedGesture(normalized))
         {
             return KeymapUpdateResult.Failed($"{normalized} is reserved by the application.");
         }

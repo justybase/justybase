@@ -7,13 +7,13 @@ namespace JustyBase.Views.Tools;
 
 public partial class SchemaSearchView : UserControl, ISchemaSearchViewBridge
 {
+    private readonly SchemaSearchTreeAdapter _treeAdapter = new();
     private SchemaSearchViewModel? _boundViewModel;
 
     public SchemaSearchView()
     {
         InitializeComponent();
-        SchemaSearchTree.SelectionChanged += Dg_SelectionChanged;
-        SchemaSearchTree.DoubleTapped += Dg_DoubleTapped;
+        SchemaSearchTree.NodeActivated += Dg_NodeActivated;
         AddHandler(KeyDownEvent, OnRootKeyDown, RoutingStrategies.Tunnel);
         this.Initialized += SchemaSearchView_Initialized;
         DataContextChanged += SchemaSearchView_DataContextChanged;
@@ -70,41 +70,12 @@ public partial class SchemaSearchView : UserControl, ISchemaSearchViewBridge
         }
     }
 
-    private async void Dg_DoubleTapped(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    private async void Dg_NodeActivated(object? sender, EventArgs e)
     {
         if (ViewModel?.SelectedSearchItem is SchemaSearchItem searchItem)
         {
             await ViewModel.DoubleTappedAction(searchItem);
         }
-    }
-
-    private void Dg_SelectionChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        if (ViewModel is not { } viewModel)
-        {
-            return;
-        }
-
-        // Group headers are selectable in a TreeView, so only propagate real result rows
-        // to the details pane.
-        if (SchemaSearchTree.SelectedItem is not SchemaSearchItem selectedItem)
-        {
-            viewModel.SelectedSearchItem = null;
-            return;
-        }
-
-        viewModel.SelectedSearchItem = selectedItem;
-
-        // The details row becomes visible as a result of the selection binding. Defer
-        // the scroll until that row has been laid out, otherwise the last clicked row
-        // can end up underneath the details panel on the first click.
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (ReferenceEquals(SchemaSearchTree.SelectedItem, selectedItem))
-            {
-                SchemaSearchTree.ScrollIntoView(selectedItem);
-            }
-        }, DispatcherPriority.Loaded);
     }
 
     private async void SchemaSearchView_Initialized(object? sender, System.EventArgs e)
@@ -133,15 +104,18 @@ public partial class SchemaSearchView : UserControl, ISchemaSearchViewBridge
         if (DataContext is SchemaSearchViewModel vm)
         {
             BindViewBridge(vm);
+            _treeAdapter.Attach(SchemaSearchTree, vm);
         }
         else
         {
+            _treeAdapter.Detach();
             UnbindViewBridge();
         }
     }
 
     private void SchemaSearchView_DetachedFromVisualTree(object? sender, Avalonia.VisualTreeAttachmentEventArgs e)
     {
+        _treeAdapter.Detach();
         UnbindViewBridge();
     }
 

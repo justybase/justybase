@@ -177,6 +177,9 @@ public sealed class TreeGrid : Control
     /// <summary>Puts the first row at the top, as a host does when a search replaced the tree.</summary>
     public void ScrollToTop() => SetScroll(default);
 
+    /// <summary>Scrolls a node into view without changing the selection.</summary>
+    public void ScrollToNode(TreeGridNode node) => Reveal(node);
+
     private void SetExpanded(IEnumerable<TreeGridNode> items, bool expanded)
     {
         foreach (TreeGridNode node in items)

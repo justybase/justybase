@@ -1,4 +1,4 @@
-﻿<UserControl x:Class="JustyBase.Views.Tools.SchemaSearchView"
+<UserControl x:Class="JustyBase.Views.Tools.SchemaSearchView"
              xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -7,23 +7,13 @@
 			 xmlns:model="using:JustyBase.Common.Models"
 			 xmlns:m2="using:JustyBase.Common.Models"
 			 xmlns:controls="using:JustyBase.Controls"
+			 xmlns:grid="using:JustyBase.GridEngine.Avalonia"
 			 xmlns:sys="using:System"
              mc:Ignorable="d"
              d:DesignWidth="300" d:DesignHeight="400"
              x:DataType="vm:SchemaSearchViewModel" 
 			 x:CompileBindings="True"
 			 x:Name="searchControlRoot">
-	<UserControl.Resources>
-		<ResourceDictionary>
-			<ResourceDictionary.MergedDictionaries>
-				<ResourceInclude Source="avares://JustyBase/Themes/CompactTreeViewItemTheme.axaml" />
-			</ResourceDictionary.MergedDictionaries>
-			<!-- Keep grouped search rows just as shallow as the schema tree. The Fluent template
-			     reads this key as a DynamicResource; its chevron margin is StaticResource there,
-			     hence the compact TreeViewItem theme merged above. -->
-			<x:Double x:Key="TreeViewItemIndent">8</x:Double>
-		</ResourceDictionary>
-	</UserControl.Resources>
 	<Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Focusable="True">
 		<StackPanel Orientation="Horizontal" Grid.Row="0">
 			<TextBox Name="tb"
@@ -135,19 +125,8 @@ Data="M24 16.4999C19.8579 16.4999 16.5 19.8578 16.5 23.9999C16.5 28.1421 19.8579
 
 		<!-- Uniform-height rows + logical scroll. Details use their own layout row so
 		     they reduce the grid area instead of being drawn over a selected row. -->
-		<Grid Grid.Row="3" RowDefinitions="Auto,Auto,*" IsEnabled="{Binding GridEnabled}">
-			<Grid ColumnDefinitions="20,*,84,72" Margin="0 2 12 0">
-				<TextBlock Text="Type" FontWeight="SemiBold" FontSize="11" Margin="4 0"
-						   VerticalAlignment="Center"/>
-				<TextBlock Grid.Column="1" Text="Name" FontWeight="SemiBold" FontSize="11" Margin="4 0"
-						   VerticalAlignment="Center"/>
-				<TextBlock Grid.Column="2" Text="Parent" FontWeight="SemiBold" FontSize="11" Margin="4 0"
-						   VerticalAlignment="Center"
-						   ToolTip.Tip="Table or view that owns a column"/>
-				<TextBlock Grid.Column="3" Text="Schema" FontWeight="SemiBold" FontSize="11" Margin="4 0"
-						   VerticalAlignment="Center"/>
-			</Grid>
-			<Grid Grid.Row="1" RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,*,*"
+		<Grid Grid.Row="3" RowDefinitions="Auto,*" IsEnabled="{Binding GridEnabled}">
+			<Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,*,*"
 				  Margin="0 0 12 2"
 				  IsVisible="{Binding #showFilter.IsChecked}">
 				<TextBox PlaceholderText="type" Height="20" MinHeight="20" MinWidth="0"
@@ -195,67 +174,11 @@ Data="M24 16.4999C19.8579 16.4999 16.5 19.8578 16.5 23.9999C16.5 28.1421 19.8579
 						Command="{Binding ClearFiltersCommand}"
 						AutomationProperties.Name="SchemaSearchClearFilters"/>
 			</Grid>
-			<TreeView Name="SchemaSearchTree" Grid.Row="2"
-					  ItemsSource="{Binding SchemaSearchGroups}"
-					  AutoScrollToSelectedItem="False"
-					  FontSize="12"
-					  AutomationProperties.Name="SchemaSearchGrid"
-					  AutomationProperties.AutomationId="SchemaSearchGrid">
-				<TreeView.Styles>
-					<Style Selector="TreeViewItem">
-						<Setter Property="Theme" Value="{StaticResource CompactTreeViewItemTheme}"/>
-						<Setter Property="MinHeight" Value="22"/>
-						<Setter Property="Padding" Value="2,0,0,0"/>
-						<Setter Property="IsExpanded" Value="False"/>
-					</Style>
-				</TreeView.Styles>
-				<TreeView.DataTemplates>
-					<TreeDataTemplate DataType="model:SchemaSearchGroup"
-									  ItemsSource="{Binding Items}"
-									  x:DataType="model:SchemaSearchGroup">
-						<Border Padding="2,1">
-							<StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-								<Image Width="16" Height="16"
-									   VerticalAlignment="Center"
-									   HorizontalAlignment="Center"
-									   Stretch="Uniform"
-									   Source="{Binding Type, Converter={StaticResource databaseIconConverter}}"
-									   ToolTip.Tip="{Binding Type}" />
-								<TextBlock Text="{Binding Header}"
-										   FontSize="11"
-										   FontWeight="SemiBold"
-										   VerticalAlignment="Center" />
-							</StackPanel>
-						</Border>
-					</TreeDataTemplate>
-					<TreeDataTemplate DataType="model:SchemaSearchItem" x:DataType="model:SchemaSearchItem">
-						<Grid ColumnDefinitions="20,*,84,72" MinHeight="22" ToolTip.Tip="{Binding RowTip}">
-							<Image Width="16" Height="16"
-								   VerticalAlignment="Center"
-								   HorizontalAlignment="Center"
-								   Stretch="Uniform"
-								   Source="{Binding Type, Converter={StaticResource databaseIconConverter}}"
-								   ToolTip.Tip="{Binding Type}" />
-							<controls:HighlightTextBlock Grid.Column="1"
-													FullText="{Binding Name}"
-													Highlight="{Binding MatchQuery}"
-													Margin="4 0"
-													VerticalAlignment="Center"
-													TextTrimming="CharacterEllipsis"/>
-							<controls:HighlightTextBlock Grid.Column="2"
-													FullText="{Binding ParentName}"
-													Highlight="{Binding MatchQuery}"
-													Margin="4 0"
-													Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
-													VerticalAlignment="Center"
-													TextTrimming="CharacterEllipsis"/>
-							<TextBlock Grid.Column="3" Text="{Binding Schema}" Margin="4 0"
-									   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-						</Grid>
-					</TreeDataTemplate>
-				</TreeView.DataTemplates>
-			</TreeView>
-			<TextBlock Grid.Row="2"
+<grid:TreeGrid Name="SchemaSearchTree" Grid.Row="1"
+					   ShowHeader="True"
+					   AutomationProperties.Name="SchemaSearchGrid"
+					   AutomationProperties.AutomationId="SchemaSearchGrid" />
+			<TextBlock Grid.Row="1"
 					   IsVisible="{Binding HasNoResults}"
 					   Margin="12"
 					   TextWrapping="Wrap"

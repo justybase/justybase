@@ -1,9 +1,11 @@
-using System.Text;
+﻿using System.Text;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using JustyBase.Services.Terminal;
 using JustyBase.Views.Tools;
 
@@ -52,6 +54,47 @@ public sealed class TerminalScrollHeadlessTests : HeadlessSessionTestBase
         Assert.Equal(4, control.ScrollOffset);
         control.ScrollToBottom();
         Assert.Equal(0, control.ScrollOffset);
+
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+    });
+
+    [Fact]
+    public Task ScrollBar_AppearsWithHistory_AndStaysInSyncWithTheOffset() => RunOnUi(() =>
+    {
+        TerminalControl control = CreateLoadedTerminal(out TerminalScreen screen, out Window window);
+        var bar = control.GetVisualDescendants().OfType<ScrollBar>().First();
+
+        // No history yet: the bar stays hidden and text uses the full width.
+        Assert.False(bar.IsVisible);
+
+        for (int i = 0; i < 40; i++)
+        {
+            screen.Write(Encoding.UTF8.GetBytes($"line {i}\r\n"));
+        }
+
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.True(screen.ScrollbackCount > 20);
+        Assert.True(bar.IsVisible, "the vertical bar should appear once there is history to scroll");
+        Assert.Equal(screen.ScrollbackCount, bar.Maximum);
+
+        // At the live bottom the thumb sits at the end of the track.
+        Assert.Equal(screen.ScrollbackCount, bar.Value);
+
+        control.ScrollBy(3);
+        Assert.Equal(screen.ScrollbackCount - 3, bar.Value);
+
+        // Dragging the thumb to the top scrolls all the way back.
+        bar.Value = 0;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(screen.ScrollbackCount, control.ScrollOffset);
+
+        bar.Value = screen.ScrollbackCount - 5;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(5, control.ScrollOffset);
 
         window.Close();
         Dispatcher.UIThread.RunJobs();

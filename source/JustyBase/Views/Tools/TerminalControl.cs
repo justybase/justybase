@@ -1,5 +1,6 @@
 ﻿using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Media;
@@ -32,9 +33,14 @@ public sealed class TerminalControl : Control
 
     private const double TerminalFontSize = 13;
     private const int WheelScrollLines = 3;
+    private const double ScrollBarFallbackWidth = 12;
+
+    private readonly ScrollBar vertical = new() { Orientation = Orientation.Vertical, AllowAutoHide = false, IsVisible = false };
 
     private TerminalScreen? _subscribedScreen;
     private bool _invalidateQueued;
+    private bool _updatingBars;
+    private bool _scrollBarVisible;
     private double _charWidth = 7.2;
     private double _lineHeight = 16;
     private bool _metricsReady;
@@ -54,6 +60,11 @@ public sealed class TerminalControl : Control
         // must win so shells receive their own F3 escape sequence.
         KeyBindings.Add(CreateFunctionKeyBinding(Key.F3, "\x1bOR"));
         KeyBindings.Add(CreateFunctionKeyBinding(Key.F3, "\x1bOR", KeyModifiers.Shift));
+
+        VisualChildren.Add(vertical);
+        LogicalChildren.Add(vertical);
+        vertical.PropertyChanged += OnScrollBarChanged;
+        ActualThemeVariantChanged += (_, _) => InvalidateVisual();
     }
 
     private KeyBinding CreateFunctionKeyBinding(Key key, string sequence, KeyModifiers modifiers = KeyModifiers.None) =>
@@ -98,7 +109,10 @@ public sealed class TerminalControl : Control
 
         _scrollOffset = 0;
         _wheelRemainder = 0;
+        _scrollBarVisible = false;
+        vertical.IsVisible = false;
         _lastScrollbackCount = newScreen?.ScrollbackCount ?? 0;
+        UpdateScrollBars();
         InvalidateVisual();
     }
 
@@ -133,6 +147,7 @@ public sealed class TerminalControl : Control
         }
 
         _scrollOffset = next;
+        UpdateScrollBars();
         InvalidateVisual();
     }
 
@@ -145,6 +160,52 @@ public sealed class TerminalControl : Control
         }
 
         _scrollOffset = 0;
+        UpdateScrollBars();
+        InvalidateVisual();
+    }
+
+    private double BarWidth => _scrollBarVisible || (Screen?.ScrollbackCount ?? 0) > 0
+        ? (vertical.DesiredSize.Width > 0 ? vertical.DesiredSize.Width : ScrollBarFallbackWidth)
+        : 0;
+
+    private void UpdateScrollBars()
+    {
+        if (Screen is not { } screen)
+        {
+            vertical.IsVisible = false;
+            return;
+        }
+
+        _updatingBars = true;
+        try
+        {
+            vertical.Maximum = screen.ScrollbackCount;
+            vertical.ViewportSize = screen.Rows;
+            vertical.LargeChange = Math.Max(1, screen.Rows);
+            vertical.SmallChange = WheelScrollLines;
+            // ScrollBar value 0 is the top of the buffer; our offset 0 is the live bottom.
+            vertical.Value = Math.Clamp(screen.ScrollbackCount - _scrollOffset, 0, screen.ScrollbackCount);
+        }
+        finally
+        {
+            _updatingBars = false;
+        }
+    }
+
+    private void OnScrollBarChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (_updatingBars || e.Property != RangeBase.ValueProperty || Screen is not { } screen)
+        {
+            return;
+        }
+
+        int next = Math.Clamp(screen.ScrollbackCount - (int)Math.Round(vertical.Value), 0, screen.ScrollbackCount);
+        if (next == _scrollOffset)
+        {
+            return;
+        }
+
+        _scrollOffset = next;
         InvalidateVisual();
     }
 
@@ -231,13 +292,54 @@ public sealed class TerminalControl : Control
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
         base.OnSizeChanged(e);
+        SyncScreenSize();
+    }
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        vertical.Measure(availableSize);
+        return new Size(
+            double.IsInfinity(availableSize.Width) ? Math.Max(ContentWidth(), 160) : availableSize.Width,
+            double.IsInfinity(availableSize.Height) ? Math.Max(ContentHeight(), 120) : availableSize.Height);
+    }
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        bool shouldShow = (Screen?.ScrollbackCount ?? 0) > 0;
+        vertical.IsVisible = shouldShow;
+        if (shouldShow != _scrollBarVisible)
+        {
+            _scrollBarVisible = shouldShow;
+            vertical.IsVisible = shouldShow;
+            SyncScreenSize();
+        }
+
+        double barWidth = vertical.DesiredSize.Width > 0 ? vertical.DesiredSize.Width : ScrollBarFallbackWidth;
+        vertical.Arrange(new Rect(
+            Math.Max(0, finalSize.Width - barWidth), 0, barWidth, finalSize.Height));
+        UpdateScrollBars();
+        return finalSize;
+    }
+
+    private double ContentWidth() => Screen is { } screen
+        ? screen.Columns * _charWidth + BarWidth
+        : 160;
+
+    private double ContentHeight() => Screen is { } screen
+        ? screen.Rows * _lineHeight
+        : 120;
+
+    /// <summary>Resizes the screen (and PTY) to the text area, which excludes the scrollbar strip.</summary>
+    private void SyncScreenSize()
+    {
         EnsureMetrics();
         if (Screen is null || Bounds.Width <= 0 || Bounds.Height <= 0)
         {
             return;
         }
 
-        int columns = Math.Max(1, (int)(Bounds.Width / _charWidth));
+        double textWidth = Math.Max(0, Bounds.Width - BarWidth);
+        int columns = Math.Max(1, (int)(textWidth / _charWidth));
         int rows = Math.Max(1, (int)(Bounds.Height / _lineHeight));
         if (columns != Screen.Columns || rows != Screen.Rows)
         {
@@ -274,7 +376,8 @@ public sealed class TerminalControl : Control
         }
 
         int firstLine = scrollbackCount - _scrollOffset;
-        var clip = new Rect(Bounds.Size);
+        double textWidth = Math.Max(0, Bounds.Width - BarWidth);
+        var clip = new Rect(0, 0, textWidth, Bounds.Height);
         using (context.PushClip(clip))
         {
             for (int row = 0; row < Screen.Rows; row++)
@@ -336,9 +439,13 @@ public sealed class TerminalControl : Control
             return;
         }
 
+        // A pending-wrap cursor sits one past the last column; draw it on the last cell
+        // instead of half outside the right edge.
+        int column = Math.Clamp(Screen.CursorColumn, 0, Math.Max(0, Screen.Columns - 1));
+        int row = Math.Clamp(Screen.CursorRow, 0, Math.Max(0, Screen.Rows - 1));
         var rect = new Rect(
-            Screen.CursorColumn * _charWidth,
-            Screen.CursorRow * _lineHeight,
+            column * _charWidth,
+            row * _lineHeight,
             _charWidth,
             _lineHeight);
         IBrush accent = ResolveAccentBrush();
@@ -386,10 +493,17 @@ public sealed class TerminalControl : Control
         _ => RegularTypeface,
     };
 
-    private IBrush ResolveBrush(string resourceKey, Color fallbackColor) =>
-        this.TryFindResource(resourceKey, out object? value) && value is IBrush brush
-            ? brush
-            : new SolidColorBrush(fallbackColor);
+    private IBrush ResolveBrush(string resourceKey, Color fallbackColor)
+    {
+        // Without the theme variant this resolves the Light dictionary even in the dark theme,
+        // which painted a white terminal inside a dark window.
+        if (this.TryFindResource(resourceKey, ActualThemeVariant, out object? value) && value is IBrush brush)
+        {
+            return brush;
+        }
+
+        return new SolidColorBrush(fallbackColor);
+    }
 
     private IBrush ResolveAccentBrush()
     {
@@ -454,6 +568,15 @@ public sealed class TerminalControl : Control
                 }
 
                 _lastScrollbackCount = count;
+
+                bool shouldShowBar = count > 0;
+                if (shouldShowBar != _scrollBarVisible)
+                {
+                    // The text area gains/loses the scrollbar strip; re-arrange resizes the screen.
+                    InvalidateArrange();
+                }
+
+                UpdateScrollBars();
             }
 
             InvalidateVisual();

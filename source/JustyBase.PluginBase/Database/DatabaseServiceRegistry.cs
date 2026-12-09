@@ -1,6 +1,7 @@
 using JustyBase.PluginCommon.Contracts;
 using JustyBase.PluginCommon.Enums;
 using JustyBase.PluginCommon.Models;
+using System.Globalization;
 
 namespace JustyBase.PluginDatabaseBase.Database;
 
@@ -41,6 +42,7 @@ public sealed class DatabaseServiceRegistry
     private readonly Lock _lockCachedDbServices = new();
     private readonly Dictionary<DatabaseTypeEnum, DatabaseServiceFactory> _implementations = [];
     private readonly Lock _lockImplementations = new();
+    private readonly SshTunnelManager _sshTunnels = new();
 
     public event Action? SchemaCacheLoaded;
 
@@ -96,7 +98,12 @@ public sealed class DatabaseServiceRegistry
         }
 
         removedService?.ClearCachedData();
+        _sshTunnels.StopCached(normalized);
     }
+
+    /// <summary>Stops a transient (connection-test) SSH tunnel started for the connection.</summary>
+    public void StopTransientSshTunnel(string connectionName) =>
+        _sshTunnels.StopTransient(NormalizeConnectionName(connectionName));
 
     public IReadOnlyList<IDatabaseService> GetCachedServices()
     {
@@ -172,18 +179,38 @@ public sealed class DatabaseServiceRegistry
             loginDataModel.ConnectionName = connectionName;
 
             DatabaseTypeEnum typedDriver = DatabaseServiceHelpers.StringToDatabaseTypeEnum(driver);
+            var connectionOptions = new DbConnectionOptions(
+                Username: userName ?? string.Empty,
+                Password: password ?? string.Empty,
+                Port: port ?? string.Empty,
+                Ip: ip ?? string.Empty,
+                Database: db ?? string.Empty,
+                ConnectionTimeout: connectionTimeout)
+            {
+                Db2Options = loginDataModel.Db2Options,
+                SshOptions = loginDataModel.SshOptions,
+                SslMode = loginDataModel.SslMode,
+            };
+
+            if (loginDataModel.SshOptions is { Enabled: true } sshOptions)
+            {
+                try
+                {
+                    connectionOptions = ApplySshTunnel(
+                        cacheKey, sshOptions, ip ?? string.Empty,
+                        ResolveTargetPort(port, typedDriver), transient: false, connectionOptions);
+                }
+                catch (Exception ex)
+                {
+                    (databaseInfo?.GlobalLoggerObject ?? ISimpleLogger.EmptyLogger).TrackError(ex, isCrash: false);
+                    messageAction?.Invoke($"SSH tunnel failed: {ex.Message}");
+                    return null;
+                }
+            }
+
             databaseService = CreateDbInstanceService(
                 typedDriver,
-                new DbConnectionOptions(
-                    Username: userName ?? string.Empty,
-                    Password: password ?? string.Empty,
-                    Port: port ?? string.Empty,
-                    Ip: ip ?? string.Empty,
-                    Database: db ?? string.Empty,
-                    ConnectionTimeout: connectionTimeout)
-                {
-                    Db2Options = loginDataModel.Db2Options,
-                },
+                connectionOptions,
                 databaseInfo.GetDataDir());
             if (databaseService is ILoginDataAwareDatabaseService loginDataAwareDatabaseService)
             {
@@ -257,18 +284,33 @@ public sealed class DatabaseServiceRegistry
         ArgumentNullException.ThrowIfNull(loginData);
 
         DatabaseTypeEnum typedDriver = DatabaseServiceHelpers.StringToDatabaseTypeEnum(loginData.Driver);
+        var connectionOptions = new DbConnectionOptions(
+            Username: loginData.UserName ?? string.Empty,
+            Password: loginData.Password ?? string.Empty,
+            Port: loginData.Port ?? string.Empty,
+            Ip: loginData.Server ?? string.Empty,
+            Database: loginData.Database ?? string.Empty,
+            ConnectionTimeout: connectionTimeout > 0 ? connectionTimeout : 15)
+        {
+            Db2Options = loginData.Db2Options,
+            SshOptions = loginData.SshOptions,
+            SslMode = loginData.SslMode,
+        };
+
+        if (loginData.SshOptions is { Enabled: true } sshOptions)
+        {
+            connectionOptions = ApplySshTunnel(
+                NormalizeConnectionName(loginData.ConnectionName ?? string.Empty),
+                sshOptions,
+                loginData.Server ?? string.Empty,
+                ResolveTargetPort(loginData.Port, typedDriver),
+                transient: true,
+                connectionOptions);
+        }
+
         IDatabaseService databaseService = CreateDbInstanceService(
             typedDriver,
-            new DbConnectionOptions(
-                Username: loginData.UserName ?? string.Empty,
-                Password: loginData.Password ?? string.Empty,
-                Port: loginData.Port ?? string.Empty,
-                Ip: loginData.Server ?? string.Empty,
-                Database: loginData.Database ?? string.Empty,
-                ConnectionTimeout: connectionTimeout > 0 ? connectionTimeout : 15)
-            {
-                Db2Options = loginData.Db2Options,
-            },
+            connectionOptions,
             dataDirectory);
         if (databaseService is ILoginDataAwareDatabaseService loginDataAware)
         {
@@ -279,6 +321,43 @@ public sealed class DatabaseServiceRegistry
         databaseService.ConnectedLevel = DatabaseConnectedLevel.NotConnected;
         databaseService.Name = loginData.ConnectionName ?? string.Empty;
         return databaseService;
+    }
+
+    private DbConnectionOptions ApplySshTunnel(
+        string connectionName,
+        SshTunnelOptions sshOptions,
+        string targetHost,
+        int targetPort,
+        bool transient,
+        DbConnectionOptions options)
+    {
+        SshTunnel tunnel = transient
+            ? _sshTunnels.StartTransient(connectionName, sshOptions, targetHost, targetPort)
+            : _sshTunnels.StartCached(connectionName, sshOptions, targetHost, targetPort);
+        return options with
+        {
+            Ip = "127.0.0.1",
+            Port = tunnel.LocalPort.ToString(CultureInfo.InvariantCulture),
+        };
+    }
+
+    private static int ResolveTargetPort(string? port, DatabaseTypeEnum typedDriver)
+    {
+        if (int.TryParse(port, out int parsed) && parsed > 0)
+        {
+            return parsed;
+        }
+
+        return typedDriver switch
+        {
+            DatabaseTypeEnum.NetezzaSQL => 5480,
+            DatabaseTypeEnum.PostgreSql => 5432,
+            DatabaseTypeEnum.MySql => 3306,
+            DatabaseTypeEnum.DB2 => 50000,
+            DatabaseTypeEnum.Oracle => 1521,
+            DatabaseTypeEnum.MsSqlTrusted => 1433,
+            _ => 22,
+        };
     }
 
     private IDatabaseService CreateDbInstanceService(

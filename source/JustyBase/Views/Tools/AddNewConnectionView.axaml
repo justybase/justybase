@@ -182,6 +182,47 @@
                             </StackPanel>
                         </Border>
 
+                        <Border IsVisible="{Binding IsSshVisible}"
+                                BorderBrush="{DynamicResource ThemeBorderLowBrush}"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Padding="10"
+                                Margin="0,4,0,0">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="SSH tunnel" FontWeight="SemiBold"/>
+                                <TextBlock Text="Forwards a local port through the jump host (OpenSSH, key/agent auth). The database host above stays the final server."
+                                           Classes="muted" FontSize="11" TextWrapping="Wrap"/>
+                                <CheckBox Content="Connect via SSH tunnel" IsChecked="{Binding SshEnabled}"/>
+                                <StackPanel IsVisible="{Binding SshEnabled}" Spacing="4">
+                                    <TextBlock Text="SSH host" Classes="formLabel"/>
+                                    <TextBox Text="{Binding SshHost}" PlaceholderText="e.g. jump.example.com"/>
+                                    <TextBlock Text="SSH port" Classes="formLabel"/>
+                                    <TextBox Text="{Binding SshPort}" PlaceholderText="22"/>
+                                    <TextBlock Text="SSH user" Classes="formLabel"/>
+                                    <TextBox Text="{Binding SshUserName}" PlaceholderText="SSH login (defaults to OS user)"/>
+                                    <TextBlock Text="Identity file (optional)" Classes="formLabel"/>
+                                    <TextBox Text="{Binding SshIdentityFile}"
+                                             PlaceholderText="Path to private key, e.g. ~/.ssh/id_ed25519"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border IsVisible="{Binding SupportsSslMode}"
+                                BorderBrush="{DynamicResource ThemeBorderLowBrush}"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Padding="10"
+                                Margin="0,4,0,0">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="SSL mode" FontWeight="SemiBold"/>
+                                <TextBlock Text="TLS mode for this driver. Empty keeps the driver default."
+                                           Classes="muted" FontSize="11"/>
+                                <ComboBox ItemsSource="{Binding SslModeOptions}"
+                                          SelectedItem="{Binding SslMode}"
+                                          MinWidth="180"/>
+                            </StackPanel>
+                        </Border>
+
                         <Border IsVisible="{Binding IsSqliteSampleVisible}"
                                 BorderBrush="{DynamicResource SystemAccentColor}"
                                 BorderThickness="1"

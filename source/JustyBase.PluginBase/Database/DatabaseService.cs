@@ -14,6 +14,9 @@ public abstract partial class DatabaseService : IDatabaseService, IDatabaseWithS
     public string Port { get; set; } = string.Empty;
     public string Ip { get; set; } = string.Empty;
     public string Database { get; set; } = string.Empty;
+
+    /// <summary>Generic TLS mode label from <see cref="DbConnectionOptions.SslMode"/> (empty = driver default).</summary>
+    public string SslMode { get; set; } = string.Empty;
     public string TempDataDirectory { get; set; } = string.Empty;
     public ISimpleLogger Logger { get; set; } = ISimpleLogger.EmptyLogger;
     public CurrentAutoCompletDatabaseMode AutoCompletDatabaseMode { get; init; }
@@ -64,6 +67,7 @@ public abstract partial class DatabaseService : IDatabaseService, IDatabaseWithS
         Port = options.Port;
         Ip = options.Ip;
         Database = options.Database;
+        SslMode = options.SslMode ?? string.Empty;
         if (options.ConnectionTimeout > 0)
         {
             CONNECTION_TIMEOUT = options.ConnectionTimeout;

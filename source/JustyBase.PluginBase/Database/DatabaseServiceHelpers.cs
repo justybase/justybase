@@ -156,6 +156,10 @@ public static class DatabaseServiceHelpers
         ISimpleLogger? logger = null)
         => Registry.CreateTransientService(loginData, dataDirectory, connectionTimeout, logger);
 
+    /// <summary>Stops the transient SSH tunnel started for a connection test.</summary>
+    public static void StopTransientSshTunnel(string connectionName) =>
+        Registry.StopTransientSshTunnel(connectionName);
+
     public static bool IsDriverRegistered(IDatabaseInfo? databaseInfo, string connectionName)
         => Registry.IsDriverRegistered(databaseInfo, connectionName);
 

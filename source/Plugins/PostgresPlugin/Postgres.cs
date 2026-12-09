@@ -65,6 +65,12 @@ public sealed class Postgres : DatabaseService
             builder.Port = port;
         }
 
+        if (!string.IsNullOrWhiteSpace(SslMode) &&
+            Enum.TryParse<Npgsql.SslMode>(SslMode, ignoreCase: true, out Npgsql.SslMode sslMode))
+        {
+            builder.SslMode = sslMode;
+        }
+
         var conn = new NpgsqlConnection(builder.ConnectionString);
         conn.Notice += Conn_Notice;
         return conn;

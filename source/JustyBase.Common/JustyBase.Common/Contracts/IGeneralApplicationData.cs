@@ -29,6 +29,8 @@ public interface IGeneralApplicationData : IDatabaseInfo, ISomeEditorOptions, IR
     /// </summary>
     void SetAccessOptions(string name, JustyBase.PluginCommon.Models.AccessConnectionOptions? options);
     void SetDb2Options(string name, JustyBase.PluginCommon.Models.Db2ConnectionOptions? options);
+    void SetSshOptions(string name, JustyBase.PluginCommon.Models.SshTunnelOptions? options);
+    void SetSslMode(string name, string? sslMode);
 
     /// <summary>
     /// Persists only the application config (config.json.enc), without

@@ -16,4 +16,13 @@ public sealed record DbConnectionOptions(
 {
     /// <summary>Db2-only connection options; null when not configured.</summary>
     public Db2ConnectionOptions? Db2Options { get; init; }
+
+    /// <summary>SSH tunnel settings; null when not configured.</summary>
+    public SshTunnelOptions? SshOptions { get; init; }
+
+    /// <summary>
+    /// Generic TLS mode label ("Disable", "Prefer", "Require", "VerifyCA", "VerifyFull");
+    /// null/empty keeps the driver default. Each plugin maps it to its native setting.
+    /// </summary>
+    public string? SslMode { get; init; }
 }

@@ -38,6 +38,12 @@ public sealed class LoginDataModel
 
     [JsonPropertyName("db2Options")]
     public Db2ConnectionOptions? Db2Options { get; set; }
+
+    [JsonPropertyName("sshOptions")]
+    public SshTunnelOptions? SshOptions { get; set; }
+
+    /// <summary>Generic TLS mode label; see <see cref="DbConnectionOptions.SslMode"/>.</summary>
+    public string? SslMode { get; set; }
 }
 
 /// <summary>
@@ -62,6 +68,7 @@ public sealed class CredentialsFile
 [JsonSourceGenerationOptions(WriteIndented = true)]
 [JsonSerializable(typeof(List<LoginDataModel>))]
 [JsonSerializable(typeof(CredentialsFile))]
+[JsonSerializable(typeof(SshTunnelOptions))]
 public partial class MyJsonContextLoginDataModelList : JsonSerializerContext
 {
 }
@@ -71,6 +78,7 @@ public partial class MyJsonContextLoginDataModelList : JsonSerializerContext
 [JsonSerializable(typeof(SqliteAttachedDatabaseOptions))]
 [JsonSerializable(typeof(AccessConnectionOptions))]
 [JsonSerializable(typeof(Db2ConnectionOptions))]
+[JsonSerializable(typeof(SshTunnelOptions))]
 public partial class MyJsonContextLoginDataModel : JsonSerializerContext
 {
 }

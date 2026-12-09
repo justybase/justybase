@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Dock.Model.Core;
 using JustyBase.Common.Contracts;
@@ -139,7 +139,8 @@ public sealed partial class AddNewConnectionViewModel
             && (SelectedDriver.UsesFilePath || !string.IsNullOrWhiteSpace(Server))
             && (!IsPortVisible || int.TryParse(Port, out int port) && port is > 0 and <= 65535)
             && !string.IsNullOrWhiteSpace(Database)
-            && (!IsAuthenticationVisible || !string.IsNullOrWhiteSpace(UserName));
+            && (!IsAuthenticationVisible || !string.IsNullOrWhiteSpace(UserName))
+            && (!IsSshVisible || !SshEnabled || !string.IsNullOrWhiteSpace(SshHost));
 
     public Action? CloseWindowAction { get; set; }
 
@@ -236,6 +237,8 @@ public sealed partial class AddNewConnectionViewModel
                 ? new AccessConnectionOptions { ReadOnly = AccessReadOnly }
                 : null,
             Db2Options = BuildDb2Options(),
+            SshOptions = BuildSshOptions(),
+            SslMode = BuildSslMode(),
         };
 
         try
@@ -296,6 +299,11 @@ public sealed partial class AddNewConnectionViewModel
         }
         finally
         {
+            if (probe.SshOptions is { Enabled: true })
+            {
+                DatabaseServiceHelpers.StopTransientSshTunnel(connectionName);
+            }
+
             HasConnectionTestResult = true;
             IsTestingConnection = false;
             NotifyCommandState();
@@ -457,6 +465,12 @@ public sealed partial class AddNewConnectionViewModel
             Db2UseSsl = data.Db2Options?.UseSsl ?? false;
             Db2StatementTimeoutSeconds = data.Db2Options?.StatementTimeoutSeconds?.ToString(
                 System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
+            SshEnabled = data.SshOptions?.Enabled ?? false;
+            SshHost = data.SshOptions?.Host ?? string.Empty;
+            SshPort = (data.SshOptions?.Port ?? 22).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            SshUserName = data.SshOptions?.UserName ?? string.Empty;
+            SshIdentityFile = data.SshOptions?.IdentityFile ?? string.Empty;
+            SslMode = data.SslMode ?? string.Empty;
         }
     }
 
@@ -474,6 +488,8 @@ public sealed partial class AddNewConnectionViewModel
         OnPropertyChanged(nameof(IsAccess));
         OnPropertyChanged(nameof(IsExcel));
         OnPropertyChanged(nameof(IsDb2));
+        OnPropertyChanged(nameof(IsSshVisible));
+        OnPropertyChanged(nameof(SupportsSslMode));
         OnPropertyChanged(nameof(IsPortVisible));
         OnPropertyChanged(nameof(IsAuthenticationVisible));
         OnPropertyChanged(nameof(IsCredentialsVisible));
@@ -523,6 +539,12 @@ public sealed partial class AddNewConnectionViewModel
             Db2CurrentSchema = string.Empty;
             Db2UseSsl = false;
             Db2StatementTimeoutSeconds = string.Empty;
+            SshEnabled = false;
+            SshHost = string.Empty;
+            SshPort = "22";
+            SshUserName = string.Empty;
+            SshIdentityFile = string.Empty;
+            SslMode = string.Empty;
             HasConnectionTestResult = false;
             ConnectionTestStatus = string.Empty;
             ConnectionTestDetails = string.Empty;
@@ -569,6 +591,36 @@ public sealed partial class AddNewConnectionViewModel
 
     [ObservableProperty]
     public partial string Db2StatementTimeoutSeconds { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool SshEnabled { get; set; }
+
+    [ObservableProperty]
+    public partial string SshHost { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string SshPort { get; set; } = "22";
+
+    [ObservableProperty]
+    public partial string SshUserName { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string SshIdentityFile { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string SslMode { get; set; } = string.Empty;
+
+    public static IReadOnlyList<string> SslModeOptions { get; } =
+        ["", "Disable", "Prefer", "Require", "VerifyCA", "VerifyFull"];
+
+    public bool IsSshVisible => SelectedDriver is { UsesFilePath: false };
+
+    /// <summary>Generic SSL mode is plumbed currently for PostgreSQL and MySQL drivers.</summary>
+    public bool SupportsSslMode => SelectedDriver?.Id is "Postgres" or "MySQL";
+
+    partial void OnSshEnabledChanged(bool value) => ValidateForm();
+
+    partial void OnSshHostChanged(string value) => ValidateForm();
 
     private void ValidateForm(bool checkDuplicate = false)
     {
@@ -735,7 +787,33 @@ public sealed partial class AddNewConnectionViewModel
             connectionName,
             IsAccess ? new AccessConnectionOptions { ReadOnly = AccessReadOnly } : null);
         _generalApplicationData.SetDb2Options(connectionName, BuildDb2Options());
+        _generalApplicationData.SetSshOptions(connectionName, BuildSshOptions());
+        _generalApplicationData.SetSslMode(connectionName, BuildSslMode());
     }
+
+    private SshTunnelOptions? BuildSshOptions()
+    {
+        if (!IsSshVisible || !SshEnabled || string.IsNullOrWhiteSpace(SshHost))
+        {
+            return null;
+        }
+
+        int sshPort = int.TryParse(SshPort, out int parsed) && parsed is > 0 and <= 65535
+            ? parsed
+            : 22;
+
+        return new SshTunnelOptions
+        {
+            Enabled = true,
+            Host = SshHost.Trim(),
+            Port = sshPort,
+            UserName = string.IsNullOrWhiteSpace(SshUserName) ? null : SshUserName.Trim(),
+            IdentityFile = string.IsNullOrWhiteSpace(SshIdentityFile) ? null : SshIdentityFile.Trim(),
+        };
+    }
+
+    private string? BuildSslMode() =>
+        SupportsSslMode && !string.IsNullOrWhiteSpace(SslMode) ? SslMode.Trim() : null;
 
     private Db2ConnectionOptions? BuildDb2Options()
     {

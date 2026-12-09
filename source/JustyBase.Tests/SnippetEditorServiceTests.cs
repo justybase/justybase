@@ -76,6 +76,8 @@ public sealed class SnippetEditorServiceTests
         public bool DeleteFromLoginData(string name) => throw new NotImplementedException();
         public void SetAccessOptions(string name, AccessConnectionOptions? options) => throw new NotImplementedException();
         public void SetDb2Options(string name, Db2ConnectionOptions? options) => throw new NotImplementedException();
+        public void SetSshOptions(string name, SshTunnelOptions? options) => throw new NotImplementedException();
+        public void SetSslMode(string name, string? sslMode) => throw new NotImplementedException();
         public void SaveAppConfig() => throw new NotImplementedException();
         public void SaveConfig() => throw new NotImplementedException();
         public void SaveCredentials() => throw new NotImplementedException();

@@ -1,4 +1,4 @@
-using JustyBase.Common;
+﻿using JustyBase.Common;
 using JustyBase.Common.Contracts;
 using JustyBase.Common.Helpers;
 using JustyBase.Common.Models;
@@ -13,6 +13,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 
 namespace JustyBase;
+
 public sealed partial class GeneralApplicationData : IGeneralApplicationData
 {
     private readonly ISimpleLogger _simpleLogger;
@@ -237,6 +238,48 @@ public sealed partial class GeneralApplicationData : IGeneralApplicationData
             if (_loginTmp.TryGetValue(name.ToUpperInvariant(), out LoginDataModel? loginData))
             {
                 loginData.Db2Options = options;
+            }
+        }
+    }
+
+    public void SetSshOptions(string name, SshTunnelOptions? options)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return;
+        }
+
+        lock (_credentialsLock)
+        {
+            if (_loginTmp is null)
+            {
+                GenerateLoginDicLocked();
+            }
+
+            if (_loginTmp.TryGetValue(name.ToUpperInvariant(), out LoginDataModel? loginData))
+            {
+                loginData.SshOptions = options;
+            }
+        }
+    }
+
+    public void SetSslMode(string name, string? sslMode)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return;
+        }
+
+        lock (_credentialsLock)
+        {
+            if (_loginTmp is null)
+            {
+                GenerateLoginDicLocked();
+            }
+
+            if (_loginTmp.TryGetValue(name.ToUpperInvariant(), out LoginDataModel? loginData))
+            {
+                loginData.SslMode = sslMode;
             }
         }
     }

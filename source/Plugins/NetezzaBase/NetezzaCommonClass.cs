@@ -1,4 +1,4 @@
-using System.Data;
+﻿using System.Data;
 using System.Data.Common;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -350,37 +350,38 @@ public abstract class NetezzaCommonClass : DatabaseService, INetezza
             con.Open();
         }
 
-        IReadOnlyList<string> tables = string.IsNullOrWhiteSpace(table)
-            ? GetDbObjects(database, schema, "", TypeInDatabaseEnum.Table).Select(static obj => obj.Name).ToList()
-            : [table];
+        // One query for the whole schema: the schema diagram always asks per schema, so
+        // looping over tables would be N catalog round-trips on large databases.
+        using var cmd = CreateCommandFromConnection(con);
+        cmd.CommandText = string.IsNullOrWhiteSpace(table)
+            ? NetezzaCatalogSql.GetSchemaKeysSql(database, schema)
+            : NetezzaCatalogSql.GetTableKeysSql(database, schema, table);
 
         var rows = new List<(string, string, string, string, string)>();
-        foreach (string tableName in tables)
+        using var rdr = cmd.ExecuteReader();
+        while (rdr.Read())
         {
-            using var cmd = CreateCommandFromConnection(con);
-            cmd.CommandText = NetezzaCatalogSql.GetTableKeysSql(database, schema, tableName);
-            using var rdr = cmd.ExecuteReader();
-            while (rdr.Read())
+            // Columns: SCHEMA, RELATION, CONSTRAINTNAME, CONTYPE, ATTNAME,
+            // PKDATABASE, PKSCHEMA, PKRELATION, PKATTNAME, UPDT_TYPE, DEL_TYPE.
+            string? contype = rdr.GetValue(3) as string;
+            if (!string.Equals(contype, "f", StringComparison.OrdinalIgnoreCase))
             {
-                // Columns: SCHEMA, RELATION, CONSTRAINTNAME, CONTYPE, ATTNAME,
-                // PKDATABASE, PKSCHEMA, PKRELATION, PKATTNAME, UPDT_TYPE, DEL_TYPE.
-                string? contype = rdr.GetValue(3) as string;
-                if (!string.Equals(contype, "f", StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                string constraintName = rdr.GetString(2);
-                string? attName = rdr.GetValue(4) as string;
-                string? pkRelation = rdr.GetValue(7) as string;
-                string? pkAttName = rdr.GetValue(8) as string;
-                if (string.IsNullOrWhiteSpace(attName) || string.IsNullOrWhiteSpace(pkRelation))
-                {
-                    continue;
-                }
-
-                rows.Add((constraintName, tableName, attName, pkRelation, pkAttName ?? attName));
+                continue;
             }
+
+            string constraintName = rdr.GetString(2);
+            string? relation = rdr.GetValue(1) as string;
+            string? attName = rdr.GetValue(4) as string;
+            string? pkRelation = rdr.GetValue(7) as string;
+            string? pkAttName = rdr.GetValue(8) as string;
+            if (string.IsNullOrWhiteSpace(relation)
+                || string.IsNullOrWhiteSpace(attName)
+                || string.IsNullOrWhiteSpace(pkRelation))
+            {
+                continue;
+            }
+
+            rows.Add((constraintName, relation, attName, pkRelation, pkAttName ?? attName));
         }
 
         return BuildForeignKeys(rows);

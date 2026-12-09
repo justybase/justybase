@@ -16,6 +16,19 @@ namespace JustyBase.Views.Tools;
 /// </summary>
 public sealed class SchemaSearchTreeAdapter
 {
+    private static readonly TreeGridColumn[] ColumnsWithoutParent =
+    [
+        new TreeGridColumn { Header = "Name", Text = static node => node.Name },
+        new TreeGridColumn { Header = "Schema", Width = 64, Text = static node => node.Schema },
+    ];
+
+    private static readonly TreeGridColumn[] ColumnsWithParent =
+    [
+        new TreeGridColumn { Header = "Name", Text = static node => node.Name },
+        new TreeGridColumn { Header = "Parent", Width = 84, Text = static node => node.Parent },
+        new TreeGridColumn { Header = "Schema", Width = 64, Text = static node => node.Schema },
+    ];
+
     private readonly Dictionary<SchemaSearchGroup, TreeGridNode> _groups =
         new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<SchemaSearchItem, TreeGridNode> _items =
@@ -23,6 +36,7 @@ public sealed class SchemaSearchTreeAdapter
     private TreeGrid? _tree;
     private SchemaSearchViewModel? _viewModel;
     private bool _syncing;
+    private bool _showParent;
 
     public void Attach(TreeGrid tree, SchemaSearchViewModel viewModel)
     {
@@ -32,12 +46,8 @@ public sealed class SchemaSearchTreeAdapter
 
         tree.IconLookup = SchemaIconLookup.Resolve;
         tree.RowTip = static node => (node.Tag as SchemaSearchItem)?.RowTip;
-        tree.Columns =
-        [
-            new TreeGridColumn { Header = "Name", Text = static node => node.Name },
-            new TreeGridColumn { Header = "Parent", Width = 84, Text = static node => node.Parent },
-            new TreeGridColumn { Header = "Schema", Width = 64, Text = static node => node.Schema },
-        ];
+        _showParent = false;
+        tree.Columns = ColumnsWithoutParent;
 
         tree.SelectionChanged += OnSelectionChanged;
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
@@ -66,6 +76,7 @@ public sealed class SchemaSearchTreeAdapter
 
         _groups.Clear();
         _items.Clear();
+        _showParent = false;
         _tree = null;
         _viewModel = null;
     }
@@ -100,6 +111,8 @@ public sealed class SchemaSearchTreeAdapter
             return;
         }
 
+        UpdateColumns();
+
         var nodes = new List<TreeGridNode>(_viewModel.SchemaSearchGroups.Count);
         foreach (SchemaSearchGroup group in _viewModel.SchemaSearchGroups)
         {
@@ -108,6 +121,27 @@ public sealed class SchemaSearchTreeAdapter
 
         _tree.Nodes = nodes;
         _tree.ScrollToTop();
+    }
+
+    /// <summary>Parent only exists on column rows (the table they belong to); showing the column
+    /// for table/view-only results wastes a fixed slice of the narrow pane. The column appears
+    /// when the current results contain a parented item and disappears again when they do not.</summary>
+    private void UpdateColumns()
+    {
+        if (_tree is null || _viewModel is null)
+        {
+            return;
+        }
+
+        bool showParent = _viewModel.SchemaSearchGroups.Any(
+            static group => group.Items.Any(static item => item.HasParent));
+        if (showParent == _showParent)
+        {
+            return;
+        }
+
+        _showParent = showParent;
+        _tree.Columns = showParent ? ColumnsWithParent : ColumnsWithoutParent;
     }
 
     private TreeGridNode GroupNode(SchemaSearchGroup group)
@@ -169,6 +203,7 @@ public sealed class SchemaSearchTreeAdapter
             node.Children.Add(ItemNode(item));
         }
 
+        UpdateColumns();
         _tree?.Refresh();
     }
 

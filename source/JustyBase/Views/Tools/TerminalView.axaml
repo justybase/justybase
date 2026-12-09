@@ -1,0 +1,26 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:tools="using:JustyBase.Views.Tools"
+             xmlns:vm="using:JustyBase.ViewModels.Tools"
+             mc:Ignorable="d" d:DesignWidth="600" d:DesignHeight="400"
+             x:Class="JustyBase.Views.Tools.TerminalView"
+             x:DataType="vm:TerminalViewModel">
+  <Grid RowDefinitions="Auto,*">
+    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="6,4" Spacing="8">
+      <TextBlock Text="Terminal" FontWeight="SemiBold" VerticalAlignment="Center"/>
+      <TextBlock Text="{Binding StatusText}" FontSize="11" Opacity="0.7" VerticalAlignment="Center"
+                 TextTrimming="CharacterEllipsis"/>
+      <Button Content="Clear" Command="{Binding ClearCommand}" Padding="8,2" FontSize="11"
+              ToolTip.Tip="Clear the terminal screen"/>
+      <Button Content="Restart shell" Command="{Binding RestartCommand}" Padding="8,2" FontSize="11"
+              ToolTip.Tip="Kill and restart the shell process"/>
+    </StackPanel>
+    <Border Grid.Row="1" Margin="6,0,6,6"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"
+            BorderThickness="1">
+      <tools:TerminalControl Screen="{Binding Screen}" Session="{Binding Session}"/>
+    </Border>
+  </Grid>
+</UserControl>

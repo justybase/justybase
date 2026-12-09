@@ -116,6 +116,8 @@ public class ViewLocator : IDataTemplate, IRecyclingDataTemplate
                 return new Views.Documents.ImportView();
             case GitViewModel:
                 return new GitView();
+            case TerminalViewModel:
+                return new TerminalView();
             case FileExplorerViewModel:
                 return new FileExplorerView();
             case FileSearchViewModel:

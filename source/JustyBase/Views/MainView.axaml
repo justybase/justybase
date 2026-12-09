@@ -105,6 +105,12 @@
 					          IsChecked="{Binding IsGitPanelVisible, Mode=OneWay}"
 					          Command="{Binding ToggleToolPanelCommand}"
 					          CommandParameter="Git"/>
+					<MenuItem Header="Terminal"
+					          ToggleType="CheckBox"
+					          StaysOpenOnClick="True"
+					          IsChecked="{Binding IsTerminalPanelVisible, Mode=OneWay}"
+					          Command="{Binding ToggleToolPanelCommand}"
+					          CommandParameter="Terminal"/>
 					<MenuItem Header="Log"
 					          ToggleType="CheckBox"
 					          StaysOpenOnClick="True"

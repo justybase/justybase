@@ -73,6 +73,9 @@ public sealed class DockViewModelFactory : IDockViewModelFactory
     public SchemaDiagramDocumentViewModel CreateSchemaDiagramDocumentViewModel()
         => _serviceProvider.GetRequiredService<SchemaDiagramDocumentViewModel>();
 
+    public TerminalViewModel CreateTerminalViewModel()
+        => _serviceProvider.GetRequiredService<TerminalViewModel>();
+
     public NetezzaSessionMonitorViewModel CreateNetezzaSessionMonitorViewModel()
         => _serviceProvider.GetRequiredService<NetezzaSessionMonitorViewModel>();
 }

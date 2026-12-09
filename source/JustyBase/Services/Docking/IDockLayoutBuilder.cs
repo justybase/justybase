@@ -102,6 +102,9 @@ public sealed class DockLayoutBuilder : IDockLayoutBuilder
         var gitViewModel = _viewModelFactory.CreateGitViewModel();
         ConfigureDockable(gitViewModel, "Git", "Git");
 
+        var terminalViewModel = _viewModelFactory.CreateTerminalViewModel();
+        ConfigureDockable(terminalViewModel, "Terminal", "Terminal");
+
         var resultsViewModel = _viewModelFactory.CreateSqlResultsFastViewModel();
         ConfigureDockable(resultsViewModel, "FastViewModel", "Results");
 
@@ -124,6 +127,7 @@ public sealed class DockLayoutBuilder : IDockLayoutBuilder
             fileExplorerViewModel,
             fileSearchViewModel,
             gitViewModel,
+            terminalViewModel,
             logViewModel,
             sessionMonitorViewModel,
             resultsViewModel,
@@ -248,6 +252,7 @@ public sealed class DockLayoutBuilder : IDockLayoutBuilder
                     toolSet.FileExplorerViewModel,
                     toolSet.FileSearchViewModel,
                     toolSet.GitViewModel,
+                    toolSet.TerminalViewModel,
                     toolSet.LogViewModel,
                     toolSet.SessionMonitorViewModel))
         };
@@ -307,6 +312,7 @@ public sealed class DockLayoutBuilder : IDockLayoutBuilder
         FileExplorerViewModel FileExplorerViewModel,
         FileSearchViewModel FileSearchViewModel,
         GitViewModel GitViewModel,
+        TerminalViewModel TerminalViewModel,
         LogToolViewModel LogViewModel,
         NetezzaSessionMonitorViewModel SessionMonitorViewModel,
         SqlResultsFastViewModel ResultsViewModel,

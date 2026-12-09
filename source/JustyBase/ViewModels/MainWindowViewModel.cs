@@ -348,6 +348,9 @@ public partial class MainWindowViewModel : ObservableObject
         RefreshViewPanelStates();
     }
 
+    [RelayCommand]
+    private void ShowTerminal() => ToggleToolPanel("Terminal");
+
     public void RefreshViewPanelStates()
     {
         if (_dockFactory is null)
@@ -362,6 +365,7 @@ public partial class MainWindowViewModel : ObservableObject
         IsFilesPanelVisible = _dockFactory.IsToolPanelVisible("File explorer");
         IsFileSearchPanelVisible = _dockFactory.IsToolPanelVisible("FileSearch");
         IsGitPanelVisible = _dockFactory.IsToolPanelVisible("Git");
+        IsTerminalPanelVisible = _dockFactory.IsToolPanelVisible("Terminal");
         IsLogPanelVisible = _dockFactory.IsToolPanelVisible("LogTool");
         IsNzSessionsPanelVisible = _dockFactory.IsToolPanelVisible("NetezzaSessionMonitor");
         IsResultsPanelVisible = _dockFactory.IsToolPanelVisible("FastViewModel");
@@ -390,6 +394,9 @@ public partial class MainWindowViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool IsGitPanelVisible { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool IsTerminalPanelVisible { get; set; } = true;
 
     [ObservableProperty]
     public partial bool IsLogPanelVisible { get; set; } = true;

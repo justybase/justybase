@@ -212,6 +212,7 @@ public static class ServiceCollectionExtensions
         collection.AddSingleton<JustyBase.Ai.Git.IGitCommitMessageAiService, JustyBase.Ai.Git.UnavailableGitCommitMessageAiService>();
 #endif
         collection.AddTransient<GitViewModel>();
+        collection.AddTransient<TerminalViewModel>();
         collection.AddTransient<GitDiffDocumentViewModel>();
         collection.AddTransient<SchemaDiagramDocumentViewModel>();
         collection.AddTransient<SqlResultsFastViewModel>();

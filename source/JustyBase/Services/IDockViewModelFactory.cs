@@ -98,5 +98,10 @@ public interface IDockViewModelFactory
     /// </summary>
     SchemaDiagramDocumentViewModel CreateSchemaDiagramDocumentViewModel();
 
+    /// <summary>
+    /// Creates a new TerminalViewModel instance.
+    /// </summary>
+    TerminalViewModel CreateTerminalViewModel();
+
     NetezzaSessionMonitorViewModel CreateNetezzaSessionMonitorViewModel();
 }

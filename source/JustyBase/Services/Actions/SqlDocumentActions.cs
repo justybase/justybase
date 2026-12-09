@@ -216,6 +216,7 @@ public static class WorkspaceActions
     public const string QuickOpen = "workspace.quickOpen";
     public const string GoToEverything = "workspace.goToEverything";
     public const string FindAction = "workspace.findAction";
+    public const string Terminal = "workspace.terminal";
     public const string FocusFileSearch = "workspace.focusFileSearch";
     public const string History = "workspace.history";
     public const string Settings = "workspace.settings";
@@ -238,6 +239,8 @@ public static class WorkspaceActions
             main => main.ShowGoToEverythingCommand);
         Add(registry, FindAction, "Find Action…", "Navigation", "Ctrl+Shift+P",
             main => main.ShowActionPaletteCommand);
+        Add(registry, Terminal, "Terminal", "View", "Ctrl+Alt+T",
+            main => main.ShowTerminalCommand);
         Add(registry, FocusFileSearch, "Focus File Search", "Navigation", "Ctrl+Shift+F",
             main => main.FocusFilesSearchCommand);
         Add(registry, History, "Query History", "View", "Ctrl+H",

@@ -16,14 +16,41 @@ namespace JustyBase.ViewModels.Tools;
 public sealed partial class SchemaSearchViewModel : Tool, IDisposable
 {
     /// <summary>
-    /// Grouping is disabled for scroll performance (same idea as SQL Results:
-    /// uniform rows + logical scroll). Items are still sorted by Type then Name.
+    /// Objects are grouped by type in the tree. The order puts the objects developers reach
+    /// for first (tables, views, columns) above the more specialised object kinds.
     /// </summary>
+    private static readonly string[] TypeOrder =
+    [
+        "Table",
+        "View",
+        "Column",
+        "Procedure",
+        "Function",
+        "Trigger",
+        "Index",
+        "Partition",
+        "Synonym",
+        "Fluid",
+        "External table",
+    ];
+
+    private static readonly Dictionary<string, int> TypeRanks = TypeOrder
+        .Select((type, index) => (type, index))
+        .ToDictionary(pair => pair.type, pair => pair.index, StringComparer.OrdinalIgnoreCase);
+
+    private static int TypeRank(string type)
+        => TypeRanks.TryGetValue(type, out int rank) ? rank : TypeOrder.Length;
+
     private static void SortSchemaItemsByTypeAndName(List<SchemaSearchItem> items)
     {
         items.Sort(static (a, b) =>
         {
-            int typeOrder = string.Compare(a.Type, b.Type, StringComparison.OrdinalIgnoreCase);
+            int typeOrder = TypeRank(a.Type).CompareTo(TypeRank(b.Type));
+            if (typeOrder == 0)
+            {
+                typeOrder = string.Compare(a.Type, b.Type, StringComparison.OrdinalIgnoreCase);
+            }
+
             if (typeOrder != 0)
             {
                 return typeOrder;
@@ -50,32 +77,134 @@ public sealed partial class SchemaSearchViewModel : Tool, IDisposable
         RebuildGroups();
     }
 
+    private readonly Dictionary<string, SchemaSearchGroup> _groupsByType = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// Rebuilds the type buckets used by the grouped schema tree. The item list is already
-    /// sorted by type then name, so one pass is enough and the buckets stay cheap.
+    /// sorted by type then name, so one pass is enough. Existing group instances are updated
+    /// in place so the tree keeps the expansion state of a group across a new search.
     /// </summary>
     private void RebuildGroups()
     {
-        SchemaSearchGroups.Clear();
-
-        string? currentType = null;
-        var currentItems = new List<SchemaSearchItem>();
+        var buckets = new Dictionary<string, List<SchemaSearchItem>>(StringComparer.OrdinalIgnoreCase);
+        var orderedTypes = new List<string>();
         foreach (SchemaSearchItem item in SchemaSearchItemCollections)
         {
-            if (currentType is not null &&
-                !string.Equals(currentType, item.Type, StringComparison.OrdinalIgnoreCase))
+            if (!buckets.TryGetValue(item.Type, out List<SchemaSearchItem>? bucket))
             {
-                SchemaSearchGroups.Add(new SchemaSearchGroup(currentType, currentItems.ToArray()));
-                currentItems.Clear();
+                bucket = [];
+                buckets[item.Type] = bucket;
+                orderedTypes.Add(item.Type);
             }
 
-            currentType = item.Type;
-            currentItems.Add(item);
+            bucket.Add(item);
         }
 
-        if (currentType is not null && currentItems.Count > 0)
+        for (int i = SchemaSearchGroups.Count - 1; i >= 0; i--)
         {
-            SchemaSearchGroups.Add(new SchemaSearchGroup(currentType, currentItems.ToArray()));
+            if (!buckets.ContainsKey(SchemaSearchGroups[i].Type))
+            {
+                SchemaSearchGroups.RemoveAt(i);
+            }
+        }
+
+        for (int i = 0; i < orderedTypes.Count; i++)
+        {
+            string type = orderedTypes[i];
+            SchemaSearchItem[] items = buckets[type].ToArray();
+
+            if (!_groupsByType.TryGetValue(type, out SchemaSearchGroup? group))
+            {
+                group = new SchemaSearchGroup(type, items);
+                _groupsByType[type] = group;
+            }
+            else
+            {
+                group.UpdateItems(items);
+            }
+
+            int existingIndex = IndexOfGroup(type);
+            if (existingIndex < 0)
+            {
+                SchemaSearchGroups.Insert(Math.Min(i, SchemaSearchGroups.Count), group);
+            }
+            else if (existingIndex != i)
+            {
+                SchemaSearchGroups.Move(existingIndex, i);
+            }
+        }
+    }
+
+    private int IndexOfGroup(string type)
+    {
+        for (int i = 0; i < SchemaSearchGroups.Count; i++)
+        {
+            if (string.Equals(SchemaSearchGroups[i].Type, type, StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private string _statusText = "Refresh to load the schema";
+    private int _resultCount;
+    private int _totalCount;
+    private int _definitionMatchCount;
+    private bool _hasNoResults;
+
+    /// <summary>Result/status line under the search box.</summary>
+    public string StatusText
+    {
+        get => _statusText;
+        private set => SetProperty(ref _statusText, value);
+    }
+
+    public int ResultCount
+    {
+        get => _resultCount;
+        private set => SetProperty(ref _resultCount, value);
+    }
+
+    public int TotalCount
+    {
+        get => _totalCount;
+        private set => SetProperty(ref _totalCount, value);
+    }
+
+    public int DefinitionMatchCount
+    {
+        get => _definitionMatchCount;
+        private set => SetProperty(ref _definitionMatchCount, value);
+    }
+
+    /// <summary>True when a search produced no rows, used by the empty-state hint.</summary>
+    public bool HasNoResults
+    {
+        get => _hasNoResults;
+        private set => SetProperty(ref _hasNoResults, value);
+    }
+
+    public bool HasSearchText => !string.IsNullOrWhiteSpace(SearchText);
+
+    private void UpdateStatusText()
+    {
+        if (TotalCount == 0)
+        {
+            StatusText = "Refresh to load the schema";
+        }
+        else if (string.IsNullOrWhiteSpace(SearchText))
+        {
+            StatusText = $"{ResultCount:N0} objects · {TotalCount:N0} indexed · search to see columns";
+        }
+        else if (DefinitionMatchCount > 0)
+        {
+            StatusText = $"{ResultCount:N0} matches · {DefinitionMatchCount:N0} in definitions";
+        }
+        else
+        {
+            StatusText = $"{ResultCount:N0} matches · {TotalCount:N0} indexed";
         }
     }
 
@@ -157,12 +286,25 @@ public sealed partial class SchemaSearchViewModel : Tool, IDisposable
     public AsyncRelayCommand RefreshDbCmd { get; set; }
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RevealSelectedCommand))]
     public partial SchemaSearchItem? SelectedSearchItem { get; set; }
 
     [RelayCommand]
     private void CloseSearchDetails()
     {
         SelectedSearchItem = null;
+    }
+
+    private bool CanRevealSelected() => SelectedSearchItem is not null;
+
+    /// <summary>Opens the selected result in the schema tree (same action as double-click).</summary>
+    [RelayCommand(CanExecute = nameof(CanRevealSelected))]
+    private async Task RevealSelected()
+    {
+        if (SelectedSearchItem is { } item)
+        {
+            await DoubleTappedAction(item);
+        }
     }
 
     private async Task RefreshDb()
@@ -174,6 +316,8 @@ public sealed partial class SchemaSearchViewModel : Tool, IDisposable
         }
         RefreshEnabled = false;
         GridEnabled = false;
+        StatusText = "Refreshing schema…";
+        HasNoResults = false;
 
         try
         {
@@ -307,6 +451,10 @@ public sealed partial class SchemaSearchViewModel : Tool, IDisposable
         {
             RefreshEnabled = true;
             GridEnabled = true;
+            if (TotalCount == 0)
+            {
+                StatusText = "No schema loaded — check the connection and press Refresh";
+            }
         }
     }
 
@@ -325,6 +473,7 @@ public sealed partial class SchemaSearchViewModel : Tool, IDisposable
         set
         {
             SetProperty(ref field, value);
+            OnPropertyChanged(nameof(HasSearchText));
             if (searchTimer is null)
             {
                 searchTimer = new Avalonia.Threading.DispatcherTimer
@@ -336,6 +485,16 @@ public sealed partial class SchemaSearchViewModel : Tool, IDisposable
             searchTimer.Stop();
             searchTimer.Start();
         }
+    }
+
+    [RelayCommand]
+    private void ClearSearch()
+    {
+        SearchText = string.Empty;
+        // Clearing should restore the unfiltered list immediately, not after the debounce.
+        searchTimer?.Stop();
+        RefreshRegex();
+        AfterOptionsChange();
     }
 
     private Avalonia.Threading.DispatcherTimer? searchTimer;
@@ -372,12 +531,17 @@ public sealed partial class SchemaSearchViewModel : Tool, IDisposable
 
     private async Task ApplyFilter()
     {
-        // Cancel previous filter operation
+        // Cancel previous filter operation, but only the newest one may release the grid.
         _filterCancellationTokenSource?.Cancel();
-        _filterCancellationTokenSource = new CancellationTokenSource();
-        var token = _filterCancellationTokenSource.Token;
+        var filterCancellation = new CancellationTokenSource();
+        _filterCancellationTokenSource = filterCancellation;
+        var token = filterCancellation.Token;
 
         GridEnabled = false;
+        string query = SearchText?.Trim() ?? string.Empty;
+        string[] tokens = query.Length == 0 || WholeWord || RegexMode
+            ? []
+            : query.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
         try
         {
@@ -386,7 +550,7 @@ public sealed partial class SchemaSearchViewModel : Tool, IDisposable
                 && _sourceIndexService is not null
                 && _service is not null
                 && !string.IsNullOrWhiteSpace(ConnectionName)
-                && !string.IsNullOrWhiteSpace(SearchText))
+                && query.Length > 0)
             {
                 try
                 {
@@ -394,12 +558,12 @@ public sealed partial class SchemaSearchViewModel : Tool, IDisposable
                         ConnectionName,
                         new SourceTextQuery
                         {
-                            Term = SearchText,
+                            Term = query,
                             CaseSensitive = CaseSensitive,
                             WholeWord = WholeWord,
                             Regex = RegexMode,
                             IgnoreComments = false,
-                            ObjectTypes = ["PROCEDURE", "VIEW", "EXTERNAL TABLE"],
+                            ObjectTypes = ["PROCEDURE", "VIEW", "EXTERNAL TABLE", "FUNCTION", "TRIGGER"],
                             Limit = 2000,
                         },
                         refresh: false,
@@ -438,21 +602,29 @@ public sealed partial class SchemaSearchViewModel : Tool, IDisposable
                     if (token.IsCancellationRequested)
                         return null;
 
-                    if (IsFilterOk(item, matches))
+                    if (!IsFilterOk(item, matches, tokens))
                     {
-                        if (matches is not null && matches.TryGetValue(SourceMatchKey.Create(item), out var hit))
+                        continue;
+                    }
+
+                    if (matches is not null
+                        && matches.TryGetValue(SourceMatchKey.Create(item), out SourceTextHit? hit))
+                    {
+                        result.Add(item with
                         {
-                            result.Add(item with
-                            {
-                                SourceLine = hit.Line,
-                                SourceSnippet = hit.Snippet,
-                                SourceMatches = hit.Matches,
-                            });
-                        }
-                        else
-                        {
-                            result.Add(item);
-                        }
+                            MatchQuery = query,
+                            SourceLine = hit.Line,
+                            SourceSnippet = hit.Snippet,
+                            SourceMatches = hit.Matches,
+                        });
+                    }
+                    else if (query.Length > 0)
+                    {
+                        result.Add(item with { MatchQuery = query });
+                    }
+                    else
+                    {
+                        result.Add(item);
                     }
                 }
                 return result;
@@ -466,6 +638,12 @@ public sealed partial class SchemaSearchViewModel : Tool, IDisposable
             var newCollection = ToDisplayCollection(filteredItems);
             PublishGridItems(newCollection);
 
+            ResultCount = filteredItems.Count;
+            TotalCount = _allItems.Count;
+            DefinitionMatchCount = filteredItems.Count(static item => item.SourceLine is not null);
+            HasNoResults = filteredItems.Count == 0 && query.Length > 0;
+            UpdateStatusText();
+
             // Small delay to allow UI to render
             await Task.Delay(30);
 
@@ -477,7 +655,10 @@ public sealed partial class SchemaSearchViewModel : Tool, IDisposable
         }
         finally
         {
-            GridEnabled = true;
+            if (ReferenceEquals(_filterCancellationTokenSource, filterCancellation))
+            {
+                GridEnabled = true;
+            }
         }
     }
 
@@ -526,7 +707,10 @@ public sealed partial class SchemaSearchViewModel : Tool, IDisposable
     [ObservableProperty]
     public partial bool ShowSettings { get; set; }
 
-    private bool IsFilterOk(SchemaSearchItem item, IReadOnlyDictionary<SourceMatchKey, SourceTextHit>? sourceMatches)
+    private bool IsFilterOk(
+        SchemaSearchItem item,
+        IReadOnlyDictionary<SourceMatchKey, SourceTextHit>? sourceMatches,
+        IReadOnlyList<string> tokens)
     {
         // The type/name/schema boxes are filters in their own right: without this check
         // they only took effect while a free-text search was active, which made the list
@@ -536,36 +720,46 @@ public sealed partial class SchemaSearchViewModel : Tool, IDisposable
             return false;
         }
 
-        if (string.IsNullOrEmpty(SearchText))
+        if (string.IsNullOrWhiteSpace(SearchText))
         {
+            // Browsing without a query stays readable; columns are reached by searching.
             return item.Type != "Column";
         }
 
-        if (SearchText.Length <= 2 && item.Type == "Column")
-        {
-            return false;
-        }
+        return MatchesText(item, tokens) || SourceSearchMatches(item, sourceMatches);
+    }
 
+    /// <summary>
+    /// Free-text matching covers the object name, its parent object (a column's table or view),
+    /// comments and the extra schema hint. Multi-word queries require every word to match, so
+    /// "dim id" finds the ID column of DIMDATE.
+    /// </summary>
+    private bool MatchesText(SchemaSearchItem item, IReadOnlyList<string> tokens)
+    {
         if (WholeWord || RegexMode)
         {
-            if (RxWholeWorld is not null)
-            {
-                return
-                    item.Name is not null && RxWholeWorld.IsMatch(item.Name) ||
-                    item.Desc is not null && RxWholeWorld.IsMatch(item.Desc) ||
-                    SourceSearchMatches(item, sourceMatches);
-            }
-        }
-        else
-        {
-            return
-                item.Name is not null && item.Name.Contains(SearchText, _currentStringComparation) ||
-                item.Desc is not null && item.Desc.Contains(SearchText, _currentStringComparation) ||
-                SourceSearchMatches(item, sourceMatches);
+            return RxWholeWorld.IsMatch(item.Name ?? string.Empty)
+                || RxWholeWorld.IsMatch(item.Desc ?? string.Empty)
+                || RxWholeWorld.IsMatch(item.ParentName ?? string.Empty)
+                || RxWholeWorld.IsMatch(item.MoreInfo ?? string.Empty);
         }
 
-        return false;
+        foreach (string token in tokens)
+        {
+            if (!FieldContains(item.Name, token)
+                && !FieldContains(item.Desc, token)
+                && !FieldContains(item.ParentName, token)
+                && !FieldContains(item.MoreInfo, token))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
+
+    private bool FieldContains(string? value, string token)
+        => value is not null && value.Contains(token, _currentStringComparation);
 
     private bool SourceSearchMatches(
         SchemaSearchItem item,
@@ -582,7 +776,7 @@ public sealed partial class SchemaSearchViewModel : Tool, IDisposable
         }
 
         return SearchInSource
-            && item.Type is "Procedure" or "View" or "External table" or "Synonym"
+            && item.Type is "Procedure" or "View" or "External table" or "Function" or "Trigger" or "Synonym"
             && _service is not null
             && _service.IsItemSourceContains(
                 DatabaseServiceHelpers.FromStringEx(item.Type),
@@ -610,6 +804,7 @@ public sealed partial class SchemaSearchViewModel : Tool, IDisposable
     {
         return (string.IsNullOrEmpty(TypeFilterString) || item.Type?.Contains(TypeFilterString, _currentStringComparation) == true)
             && (string.IsNullOrEmpty(NameFilterString) || item.Name?.Contains(NameFilterString, _currentStringComparation) == true)
+            && (string.IsNullOrEmpty(ParentFilterString) || item.ParentName?.Contains(ParentFilterString, _currentStringComparation) == true)
             && (string.IsNullOrEmpty(DbFilterString) || item.Db?.Contains(DbFilterString, _currentStringComparation) == true)
             && (string.IsNullOrEmpty(DescFilterString) || item.Desc?.Contains(DescFilterString, _currentStringComparation) == true)
             && (string.IsNullOrEmpty(SchemaFilterString) || item.Schema?.Contains(SchemaFilterString, _currentStringComparation) == true)

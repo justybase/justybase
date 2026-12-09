@@ -1,4 +1,6 @@
-﻿using JustyBase.Common.Models;
+﻿using Avalonia.Input;
+using Avalonia.Interactivity;
+using JustyBase.Common.Models;
 using JustyBase.ViewModels.Tools;
 
 namespace JustyBase.Views.Tools;
@@ -12,12 +14,62 @@ public partial class SchemaSearchView : UserControl, ISchemaSearchViewBridge
         InitializeComponent();
         SchemaSearchTree.SelectionChanged += Dg_SelectionChanged;
         SchemaSearchTree.DoubleTapped += Dg_DoubleTapped;
+        AddHandler(KeyDownEvent, OnRootKeyDown, RoutingStrategies.Tunnel);
         this.Initialized += SchemaSearchView_Initialized;
         DataContextChanged += SchemaSearchView_DataContextChanged;
         DetachedFromVisualTree += SchemaSearchView_DetachedFromVisualTree;
     }
 
     private SchemaSearchViewModel? ViewModel => this.DataContext as SchemaSearchViewModel;
+
+    /// <summary>Ctrl+F focuses the query, Enter/F4 reveals the selection, Esc clears or closes.</summary>
+    private void OnRootKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (ViewModel is not { } viewModel)
+        {
+            return;
+        }
+
+        if (e.Key == Key.F && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        {
+            tb.Focus();
+            tb.SelectAll();
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key is Key.Enter or Key.F4)
+        {
+            if (viewModel.RevealSelectedCommand.CanExecute(null))
+            {
+                viewModel.RevealSelectedCommand.Execute(null);
+                e.Handled = true;
+            }
+
+            return;
+        }
+
+        if (e.Key == Key.Escape)
+        {
+            if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is TextBox)
+            {
+                // The search box clears its own query through its key binding.
+                return;
+            }
+
+            if (viewModel.HasSearchText)
+            {
+                viewModel.ClearSearchCommand.Execute(null);
+            }
+            else if (viewModel.SelectedSearchItem is not null)
+            {
+                viewModel.CloseSearchDetailsCommand.Execute(null);
+            }
+
+            e.Handled = true;
+        }
+    }
+
     private async void Dg_DoubleTapped(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         if (ViewModel?.SelectedSearchItem is SchemaSearchItem searchItem)

@@ -6,6 +6,7 @@
              xmlns:vm="using:JustyBase.ViewModels.Tools"
 			 xmlns:model="using:JustyBase.Common.Models"
 			 xmlns:m2="using:JustyBase.Common.Models"
+			 xmlns:controls="using:JustyBase.Controls"
 			 xmlns:sys="using:System"
              mc:Ignorable="d"
              d:DesignWidth="300" d:DesignHeight="400"
@@ -27,13 +28,31 @@
 			<TextBox Name="tb"
 					 Margin="0 2 0 0"
 					 Text="{Binding SearchText}"
-					 IsReadOnly="{Binding !GridEnabled}"
-					 PlaceholderText="Search..."
-					 TextAlignment="Center"
+					 PlaceholderText="Search names, columns, comments, code…"
+					 TextAlignment="Left"
 					 UseFloatingPlaceholder="False"
-					 MinWidth="100"
-					 MaxWidth="300"
-					 MaxLength="150" />
+					 MinWidth="120"
+					 MaxWidth="340"
+					 MaxLength="150"
+					 ToolTip.Tip="Search objects, columns (also by their table), comments and optionally definitions."
+					 AutomationProperties.Name="SchemaSearchSearchBox"
+					 AutomationProperties.AutomationId="SchemaSearchSearchBox">
+				<TextBox.KeyBindings>
+					<KeyBinding Gesture="Escape" Command="{Binding ClearSearchCommand}"/>
+					<KeyBinding Gesture="Return" Command="{Binding RevealSelectedCommand}"/>
+				</TextBox.KeyBindings>
+			</TextBox>
+			<Button Name="clearSearchBt"
+					Margin="0 2 2 0"
+					Padding="2"
+					Background="Transparent"
+					BorderThickness="0"
+					IsVisible="{Binding HasSearchText}"
+					Command="{Binding ClearSearchCommand}"
+					ToolTip.Tip="Clear search (Esc)"
+					AutomationProperties.Name="SchemaSearchClear">
+				<PathIcon Data="{StaticResource CloseX}" Height="12" Width="12"/>
+			</Button>
 			<ComboBox
 			  SelectedItem="{Binding ActualConnectionItem}"
 			  ItemsSource="{Binding ConnectionList}"
@@ -89,42 +108,91 @@ Data="M24 16.4999C19.8579 16.4999 16.5 19.8578 16.5 23.9999C16.5 28.1421 19.8579
 		</ToggleButton>
 		</StackPanel>
 		
+		<Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="2 0 2 2">
+			<TextBlock Text="{Binding StatusText}"
+					   FontSize="11"
+					   Opacity="0.75"
+					   TextTrimming="CharacterEllipsis"
+					   VerticalAlignment="Center"
+					   AutomationProperties.Name="SchemaSearchStatus"/>
+			<ProgressBar Grid.Column="1"
+						 Width="56" Height="3"
+						 IsIndeterminate="True"
+						 IsVisible="{Binding IsSearching}"
+						 VerticalAlignment="Center"/>
+		</Grid>
+
 		<StackPanel Orientation="Vertical" Grid.Row="2" IsVisible="{Binding #Options.IsChecked}">
-			<ToggleSwitch OnContent="Case sensitive on" OffContent="Case sensitive off" IsChecked="{Binding CaseSensitive}"/>
-			<ToggleSwitch OnContent="Source on" OffContent="Source off" IsChecked="{Binding SearchInSource}"/>
-			<ToggleSwitch OnContent="Whole word on" OffContent="Whole word off" IsChecked="{Binding WholeWord}" />
-			<ToggleSwitch OnContent="Regex mode on" OffContent="Regex mode off" IsChecked="{Binding RegexMode}" />
-			<ToggleSwitch OnContent="Refresh on startup on" OffContent="Refresh on startup off" IsChecked="{Binding RefreshStartup}" />
+			<ToggleSwitch OnContent="Case sensitive" OffContent="Case sensitive" IsChecked="{Binding CaseSensitive}"/>
+			<ToggleSwitch OnContent="Search definitions" OffContent="Search definitions"
+						  IsChecked="{Binding SearchInSource}"
+						  ToolTip.Tip="Also search procedure, view, function and trigger source. Tables, columns and comments are always searched."/>
+			<ToggleSwitch OnContent="Whole word" OffContent="Whole word" IsChecked="{Binding WholeWord}" />
+			<ToggleSwitch OnContent="Regex" OffContent="Regex" IsChecked="{Binding RegexMode}" />
+			<ToggleSwitch OnContent="Refresh on startup" OffContent="Refresh on startup" IsChecked="{Binding RefreshStartup}" />
 		</StackPanel>
 
 		<!-- Uniform-height rows + logical scroll. Details use their own layout row so
 		     they reduce the grid area instead of being drawn over a selected row. -->
 		<Grid Grid.Row="3" RowDefinitions="Auto,Auto,*" IsEnabled="{Binding GridEnabled}">
-			<Grid ColumnDefinitions="20,*,120" Margin="0 2 12 0">
+			<Grid ColumnDefinitions="20,*,84,72" Margin="0 2 12 0">
 				<TextBlock Text="Type" FontWeight="SemiBold" FontSize="11" Margin="4 0"
 						   VerticalAlignment="Center"/>
 				<TextBlock Grid.Column="1" Text="Name" FontWeight="SemiBold" FontSize="11" Margin="4 0"
 						   VerticalAlignment="Center"/>
-				<TextBlock Grid.Column="2" Text="Schema" FontWeight="SemiBold" FontSize="11" Margin="4 0"
+				<TextBlock Grid.Column="2" Text="Parent" FontWeight="SemiBold" FontSize="11" Margin="4 0"
+						   VerticalAlignment="Center"
+						   ToolTip.Tip="Table or view that owns a column"/>
+				<TextBlock Grid.Column="3" Text="Schema" FontWeight="SemiBold" FontSize="11" Margin="4 0"
 						   VerticalAlignment="Center"/>
 			</Grid>
-			<Grid Grid.Row="1" ColumnDefinitions="36,*,120" Margin="0 0 12 2"
+			<Grid Grid.Row="1" RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,*,*"
+				  Margin="0 0 12 2"
 				  IsVisible="{Binding #showFilter.IsChecked}">
-				<TextBox PlaceholderText="type.." Height="20" MinHeight="20" MinWidth="32"
+				<TextBox PlaceholderText="type" Height="20" MinHeight="20" MinWidth="0"
 						 HorizontalAlignment="Stretch" Padding="1 0 0 0" Margin="0 2"
+						 ToolTip.Tip="Filter by object type (table, view, column, procedure…)"
 						 AutomationProperties.Name="SchemaSearchFilterType"
 						 AutomationProperties.AutomationId="SchemaSearchFilterType"
 						 Text="{Binding TypeFilterString}" />
-				<TextBox Grid.Column="1" PlaceholderText="search.." Height="20" MinHeight="20" MinWidth="70"
+				<TextBox Grid.Column="1" PlaceholderText="name" Height="20" MinHeight="20" MinWidth="0"
 						 HorizontalAlignment="Stretch" Padding="1 0 0 0" Margin="0 2"
 						 AutomationProperties.Name="SchemaSearchFilterName"
 						 AutomationProperties.AutomationId="SchemaSearchFilterName"
 						 Text="{Binding NameFilterString}" />
-				<TextBox Grid.Column="2" PlaceholderText="search.." Height="20" MinHeight="20" MinWidth="70"
+				<TextBox Grid.Column="2" PlaceholderText="parent" Height="20" MinHeight="20" MinWidth="0"
+						 HorizontalAlignment="Stretch" Padding="1 0 0 0" Margin="0 2"
+						 AutomationProperties.Name="SchemaSearchFilterParent"
+						 AutomationProperties.AutomationId="SchemaSearchFilterParent"
+						 Text="{Binding ParentFilterString}" />
+				<TextBox Grid.Row="1" PlaceholderText="schema" Height="20" MinHeight="20" MinWidth="0"
 						 HorizontalAlignment="Stretch" Padding="1 0 0 0" Margin="0 2"
 						 AutomationProperties.Name="SchemaSearchFilterSchema"
 						 AutomationProperties.AutomationId="SchemaSearchFilterSchema"
 						 Text="{Binding SchemaFilterString}" />
+				<TextBox Grid.Row="1" Grid.Column="1" PlaceholderText="comment" Height="20" MinHeight="20" MinWidth="0"
+						 HorizontalAlignment="Stretch" Padding="1 0 0 0" Margin="0 2"
+						 AutomationProperties.Name="SchemaSearchFilterComment"
+						 AutomationProperties.AutomationId="SchemaSearchFilterComment"
+						 Text="{Binding DescFilterString}" />
+				<TextBox Grid.Row="1" Grid.Column="2" PlaceholderText="owner" Height="20" MinHeight="20" MinWidth="0"
+						 HorizontalAlignment="Stretch" Padding="1 0 0 0" Margin="0 2"
+						 AutomationProperties.Name="SchemaSearchFilterOwner"
+						 AutomationProperties.AutomationId="SchemaSearchFilterOwner"
+						 Text="{Binding OwnerFilterString}" />
+				<TextBox Grid.Row="2" PlaceholderText="database" Height="20" MinHeight="20" MinWidth="0"
+						 HorizontalAlignment="Stretch" Padding="1 0 0 0" Margin="0 2"
+						 AutomationProperties.Name="SchemaSearchFilterDatabase"
+						 AutomationProperties.AutomationId="SchemaSearchFilterDatabase"
+						 Text="{Binding DbFilterString}" />
+				<Button Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2"
+						Content="Clear filters"
+						FontSize="10"
+						Padding="6 1"
+						HorizontalAlignment="Right"
+						Background="Transparent"
+						Command="{Binding ClearFiltersCommand}"
+						AutomationProperties.Name="SchemaSearchClearFilters"/>
 			</Grid>
 			<TreeView Name="SchemaSearchTree" Grid.Row="2"
 					  ItemsSource="{Binding SchemaSearchGroups}"
@@ -160,21 +228,42 @@ Data="M24 16.4999C19.8579 16.4999 16.5 19.8578 16.5 23.9999C16.5 28.1421 19.8579
 						</Border>
 					</TreeDataTemplate>
 					<TreeDataTemplate DataType="model:SchemaSearchItem" x:DataType="model:SchemaSearchItem">
-						<Grid ColumnDefinitions="20,*,120" MinHeight="22">
+						<Grid ColumnDefinitions="20,*,84,72" MinHeight="22" ToolTip.Tip="{Binding RowTip}">
 							<Image Width="16" Height="16"
 								   VerticalAlignment="Center"
 								   HorizontalAlignment="Center"
 								   Stretch="Uniform"
 								   Source="{Binding Type, Converter={StaticResource databaseIconConverter}}"
 								   ToolTip.Tip="{Binding Type}" />
-							<TextBlock Grid.Column="1" Text="{Binding Name}" Margin="4 0"
-									   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-							<TextBlock Grid.Column="2" Text="{Binding Schema}" Margin="4 0"
+							<controls:HighlightTextBlock Grid.Column="1"
+													FullText="{Binding Name}"
+													Highlight="{Binding MatchQuery}"
+													Margin="4 0"
+													VerticalAlignment="Center"
+													TextTrimming="CharacterEllipsis"/>
+							<controls:HighlightTextBlock Grid.Column="2"
+													FullText="{Binding ParentName}"
+													Highlight="{Binding MatchQuery}"
+													Margin="4 0"
+													Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+													VerticalAlignment="Center"
+													TextTrimming="CharacterEllipsis"/>
+							<TextBlock Grid.Column="3" Text="{Binding Schema}" Margin="4 0"
 									   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
 						</Grid>
 					</TreeDataTemplate>
 				</TreeView.DataTemplates>
 			</TreeView>
+			<TextBlock Grid.Row="2"
+					   IsVisible="{Binding HasNoResults}"
+					   Margin="12"
+					   TextWrapping="Wrap"
+					   TextAlignment="Center"
+					   HorizontalAlignment="Center"
+					   VerticalAlignment="Center"
+					   Opacity="0.7"
+					   Text="No matches. Try fewer words, another connection, or turn on Search definitions."
+					   AutomationProperties.Name="SchemaSearchEmptyState"/>
 		</Grid>
 
 		<!-- Details are outside the grid and span the full narrow tool width. -->
@@ -183,7 +272,7 @@ Data="M24 16.4999C19.8579 16.4999 16.5 19.8578 16.5 23.9999C16.5 28.1421 19.8579
 				BorderThickness="0 1 0 0"
 				BorderBrush="{DynamicResource SystemAccentColor}"
 				Padding="6 4"
-				MaxHeight="160">
+				MaxHeight="200">
 			<DockPanel>
 				<Button DockPanel.Dock="Right"
 						Background="Transparent"
@@ -197,46 +286,44 @@ Data="M24 16.4999C19.8579 16.4999 16.5 19.8578 16.5 23.9999C16.5 28.1421 19.8579
 					<PathIcon Data="{StaticResource CloseX}" Height="14" Width="14"/>
 				</Button>
 				<ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-					<StackPanel Orientation="Vertical" Spacing="2"
+					<StackPanel Orientation="Vertical" Spacing="3"
 								DataContext="{Binding SelectedSearchItem}"
 								x:DataType="model:SchemaSearchItem">
-						<StackPanel Orientation="Horizontal">
-							<TextBlock FontWeight="Bold" Text="Type: "/>
-							<TextBlock Text="{Binding Type}" TextWrapping="Wrap"/>
+						<Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+							<TextBlock Text="{Binding Name}"
+									   FontWeight="Bold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+							<Border Grid.Column="1"
+									Background="{DynamicResource ResultGridLineBrush}"
+									CornerRadius="3" Padding="4,1" VerticalAlignment="Center">
+								<TextBlock Text="{Binding Type}" FontSize="10" Opacity="0.8"/>
+							</Border>
+						</Grid>
+						<TextBlock Text="{Binding Location}" FontSize="11" Opacity="0.75" TextWrapping="Wrap"/>
+						<StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasParent}">
+							<TextBlock FontSize="11" Opacity="0.75" Text="in"/>
+							<TextBlock FontSize="11" Text="{Binding ParentName}"/>
+							<TextBlock FontSize="11" Opacity="0.75" Text="{Binding ParentType}"/>
 						</StackPanel>
-						<StackPanel Orientation="Horizontal">
-							<TextBlock FontWeight="Bold" Text="Name: "/>
-							<TextBlock Text="{Binding Name}" TextWrapping="Wrap"/>
-						</StackPanel>
-						<StackPanel Orientation="Horizontal">
-							<TextBlock FontWeight="Bold" Text="Database: "/>
-							<TextBlock Text="{Binding Db}" TextWrapping="Wrap"/>
-						</StackPanel>
-						<StackPanel Orientation="Horizontal">
-							<TextBlock FontWeight="Bold" Text="Schema: "/>
-							<TextBlock Text="{Binding Schema}" TextWrapping="Wrap"/>
-						</StackPanel>
-						<StackPanel Orientation="Horizontal">
-							<TextBlock FontWeight="Bold" Text="Owner: "/>
-							<TextBlock Text="{Binding Owner}" TextWrapping="Wrap"/>
-						</StackPanel>
-						<StackPanel Orientation="Horizontal">
-							<TextBlock FontWeight="Bold" Text="Description: "/>
-							<TextBlock Text="{Binding Desc}" TextWrapping="Wrap"/>
-						</StackPanel>
-						<StackPanel Orientation="Horizontal">
-							<TextBlock FontWeight="Bold" Text="Created at: "/>
-							<TextBlock Text="{Binding CreationDateTime}" TextWrapping="Wrap"/>
-						</StackPanel>
-						<StackPanel Orientation="Horizontal">
-							<TextBlock FontWeight="Bold" Text="Info: "/>
-							<TextBlock Text="{Binding MoreInfo}" TextWrapping="Wrap"/>
-						</StackPanel>
-						<StackPanel Orientation="Horizontal"
-									IsVisible="{Binding SourceMatch, Converter={x:Static ObjectConverters.IsNotNull}}">
-							<TextBlock FontWeight="Bold" Text="Source: "/>
-							<TextBlock Text="{Binding SourceMatch}" TextWrapping="Wrap"/>
-						</StackPanel>
+						<TextBlock Text="{Binding Desc}"
+								   IsVisible="{Binding HasComment}"
+								   FontStyle="Italic"
+								   TextWrapping="Wrap"/>
+						<TextBlock Text="{Binding MetaLine}"
+								   IsVisible="{Binding HasMeta}"
+								   FontSize="11"
+								   Opacity="0.65"
+								   TextWrapping="Wrap"/>
+						<TextBlock Text="{Binding SourceMatch}"
+								   IsVisible="{Binding SourceMatch, Converter={x:Static ObjectConverters.IsNotNull}}"
+								   FontSize="11"
+								   TextWrapping="Wrap"/>
+						<Button Content="Go to object"
+								Margin="0,3,0,0"
+								Padding="8,2"
+								FontSize="11"
+								HorizontalAlignment="Left"
+								Command="{Binding $parent[UserControl].((vm:SchemaSearchViewModel)DataContext).RevealSelectedCommand}"
+								ToolTip.Tip="Select this object in the Schema tree"/>
 					</StackPanel>
 				</ScrollViewer>
 			</DockPanel>

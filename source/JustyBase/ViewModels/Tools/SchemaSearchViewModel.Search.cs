@@ -1,4 +1,5 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using JustyBase.Common.Contracts;
 using JustyBase.Common.Models;
 using JustyBase.PluginCommon.Contracts;
@@ -106,6 +107,12 @@ public sealed partial class SchemaSearchViewModel
 
     partial void OnNameFilterStringChanged(string value) => AfterOptionsChange();
 
+    /// <summary>Filters columns by the table or view that owns them.</summary>
+    [ObservableProperty]
+    public partial string ParentFilterString { get; set; }
+
+    partial void OnParentFilterStringChanged(string value) => AfterOptionsChange();
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SearchText))]
     public partial string DbFilterString { get; set; }
@@ -129,6 +136,18 @@ public sealed partial class SchemaSearchViewModel
     public partial string OwnerFilterString { get; set; }
 
     partial void OnOwnerFilterStringChanged(string value) => AfterOptionsChange();
+
+    [RelayCommand]
+    private void ClearFilters()
+    {
+        TypeFilterString = string.Empty;
+        NameFilterString = string.Empty;
+        ParentFilterString = string.Empty;
+        DbFilterString = string.Empty;
+        DescFilterString = string.Empty;
+        SchemaFilterString = string.Empty;
+        OwnerFilterString = string.Empty;
+    }
 
     private async Task SearchLoop(IEnumerable<string> databases)
     {
@@ -260,7 +279,11 @@ public sealed partial class SchemaSearchViewModel
     }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSearching))]
     public partial bool GridEnabled { get; set; }
+
+    /// <summary>True while a refresh/filter pass runs.</summary>
+    public bool IsSearching => !GridEnabled;
 
     private StringComparison _currentStringComparation = StringComparison.OrdinalIgnoreCase;
 

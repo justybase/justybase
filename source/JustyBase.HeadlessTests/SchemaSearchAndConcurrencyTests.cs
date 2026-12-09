@@ -1,6 +1,8 @@
 ﻿using JustyBase.Common.Contracts;
 using JustyBase.Common.Models;
 using JustyBase.PluginCommon.Contracts;
+using JustyBase.PluginCommon.Enums;
+using JustyBase.PluginCommon.Models;
 using JustyBase.PluginDatabaseBase.Database;
 using JustyBase.ViewModels.Tools;
 using Moq;
@@ -89,6 +91,81 @@ public sealed class SchemaSearchResponsivenessTests : HeadlessSessionTestBase
 
             DatabaseServiceHelpers.RemoveCachedConnection(connectionName);
         });
+    }
+
+    [Fact]
+    public async Task SchemaSearch_FindsColumnsByParentCommentAndMultipleWords()
+    {
+        Assert.NotNull(Session);
+
+        await RunOnUiAsync(async () =>
+        {
+            const string connectionName = "SCHEMA_SEARCH_COLUMN_CONNECTION";
+            var appData = HeadlessProductHost.CreateAppData(connectionName);
+            var fakeService = HeadlessProductHost.CreateLargeSchemaService(tablesPerSchema: 2, schemas: 1);
+            var t1 = new DatabaseObject(1, "T1", "orders", TypeInDatabaseEnum.Table, "TABLE", "owner", DateTime.UtcNow);
+            var t2 = new DatabaseObject(2, "T2", "customers", TypeInDatabaseEnum.Table, "TABLE", "owner", DateTime.UtcNow);
+            fakeService
+                .Setup(s => s.GetColumnsFromAllTablesAndSchemas(It.IsAny<string>(), It.IsAny<string>()))
+                .Returns(() =>
+                [
+                    (new DatabaseColumn("ID", "surrogate key", "INT", false, null), t1),
+                    (new DatabaseColumn("NAME", "customer name", "TEXT", false, null), t2),
+                ]);
+
+            DatabaseServiceHelpers.RemoveCachedConnection(connectionName);
+            _ = DatabaseServiceHelpers.GetDatabaseService(null, connectionName, ownDatabaseService: fakeService.Object);
+
+            var logVm = new LogToolViewModel(Mock.Of<IFactory>(), Mock.Of<IClipboardService>(), Mock.Of<IMessageForUserTools>());
+            var vm = new SchemaSearchViewModel(Mock.Of<IFactory>(), appData.Object, Mock.Of<IMessageForUserTools>(), logVm)
+            {
+                ConnectionName = connectionName
+            };
+
+            await vm.RefreshDbCmd.ExecuteAsync(null);
+
+            vm.SearchText = "T1";
+            await WaitForSearchAsync(vm);
+
+            var columnById = Assert.Single(vm.SchemaSearchItemCollections, item =>
+                item.Type == "Column" && item.Name == "ID");
+            Assert.Equal("T1", columnById.ParentName);
+            Assert.Equal("T1", columnById.MatchQuery);
+
+            vm.SearchText = "surrogate";
+            await WaitForSearchAsync(vm);
+            Assert.Contains(vm.SchemaSearchItemCollections, item =>
+                item.Type == "Column" && item.Name == "ID");
+
+            vm.SearchText = "T1 id";
+            await WaitForSearchAsync(vm);
+            Assert.Contains(vm.SchemaSearchItemCollections, item =>
+                item.Type == "Column" && item.Name == "ID");
+
+            vm.SearchText = "no-such-object-anywhere";
+            await WaitForSearchAsync(vm);
+            Assert.True(vm.HasNoResults);
+            Assert.Equal(0, vm.ResultCount);
+
+            DatabaseServiceHelpers.RemoveCachedConnection(connectionName);
+        });
+    }
+
+    private static async Task WaitForSearchAsync(SchemaSearchViewModel vm)
+    {
+        // The query box debounces for 300 ms and then runs the filter.
+        await Task.Delay(450);
+        for (int i = 0; i < 300; i++)
+        {
+            if (vm.GridEnabled)
+            {
+                return;
+            }
+
+            await Task.Delay(20);
+        }
+
+        Assert.Fail("Schema search did not finish filtering in time.");
     }
 
     [Fact]

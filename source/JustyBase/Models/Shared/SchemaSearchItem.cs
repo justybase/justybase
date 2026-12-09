@@ -14,6 +14,39 @@ public record class SchemaSearchItem
     public string ParentName { get; init; } = string.Empty;
     public bool FilterNotOk { get; set; }
 
+    /// <summary>Query emphasized inside the row when the row matched the current search.</summary>
+    public string MatchQuery { get; init; } = string.Empty;
+
+    public bool HasParent => !string.IsNullOrWhiteSpace(ParentName);
+
+    public bool HasComment => !string.IsNullOrWhiteSpace(Desc);
+
+    public string Location => string.IsNullOrWhiteSpace(Schema) ? Db : $"{Db}.{Schema}";
+
+    public string RowTip => HasComment ? Desc : $"{Type} · {Location}";
+
+    /// <summary>Owner and creation date on one line in the details pane.</summary>
+    public string MetaLine
+    {
+        get
+        {
+            var parts = new List<string>(2);
+            if (!string.IsNullOrWhiteSpace(Owner))
+            {
+                parts.Add($"Owner {Owner}");
+            }
+
+            if (CreationDateTime is { } created)
+            {
+                parts.Add($"Created {created:yyyy-MM-dd}");
+            }
+
+            return string.Join(" · ", parts);
+        }
+    }
+
+    public bool HasMeta => MetaLine.Length > 0;
+
     /// <summary>Best matching definition line when source search is active.</summary>
     public int? SourceLine { get; init; }
 

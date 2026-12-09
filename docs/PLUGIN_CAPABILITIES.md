@@ -107,7 +107,7 @@ The shared severity options `LintSeverityNz001`/`002`/`003` map by rule name ont
 - `Likely`: the name appears as an identifier but may point at another object;
 - `Text`: the name appears only inside a string literal or comment (including dynamic SQL).
 
-The schema menu exposes **Find usages** (direct references) and **Impact analysis** (three transitive levels, depth clamped to 1-6 and nodes capped at 500) with line numbers and snippets. The Schema Search "Source on" toggle uses the same index, so it reports the matching definition line instead of re-reading cached source text on every keystroke. Run `source/JustyBase.Tests/SourceIndexTests.cs` for the lexer/confidence contract.
+The schema menu exposes **Find usages** (direct references) and **Impact analysis** (three transitive levels, depth clamped to 1-6 and nodes capped at 500) with line numbers and snippets. The Schema Search "Search definitions" toggle uses the same index, so it reports the matching definition line instead of re-reading cached source text on every keystroke. Run `source/JustyBase.Tests/SourceIndexTests.cs` for the lexer/confidence contract.
 
 ### Db2 sessions, copy and export
 

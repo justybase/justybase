@@ -33,7 +33,8 @@ namespace JustyBase.GridEngine.Avalonia;
 /// </summary>
 public sealed class CellGrid : Control
 {
-    private const double RowHeight = 23;
+    /// <summary>The compact row metrics the result grid and history use.</summary>
+    public const double RowHeight = 23;
     private const double HeaderHeight = 24;
     private const double GroupingStripHeight = 34;
     private const double ChipHeight = 22;
@@ -131,6 +132,8 @@ public sealed class CellGrid : Control
 
     private double gutter;
     private bool showRowNumbers;
+    private bool showHeaderActions = true;
+    private bool showTypeBadges = true;
     private double charWidth;
     private Typeface plain = Typeface.Default;
     private Typeface medium = new(Typeface.Default.FontFamily, FontStyle.Normal, FontWeight.Medium);
@@ -1077,6 +1080,23 @@ public sealed class CellGrid : Control
     public double ColumnWidth(int tableColumn) =>
         tableColumn >= 0 && tableColumn < columnWidths.Length ? columnWidths[tableColumn] : 0;
 
+    /// <summary>Sets a table column's width after the table was applied. Hosts use it for compact
+    /// layouts that do not want the type-based planned widths, such as the history list.</summary>
+    public void SetColumnWidth(int tableColumn, double width)
+    {
+        if (table is null || tableColumn < 0 || tableColumn >= columnWidths.Length)
+        {
+            return;
+        }
+
+        columnWidths[tableColumn] = Math.Max(charWidth * 2 + Pad, width);
+        texts.Clear();
+        Place();
+        scroll = ClampScroll(scroll);
+        UpdateScrollBars();
+        InvalidateVisual();
+    }
+
     private double ContentWidth => lefts[^1];
 
     private double ContentHeight => viewRows.Count * RowHeight;
@@ -1295,7 +1315,7 @@ public sealed class CellGrid : Control
             }
 
             double fromRight = right - at.X;
-            if (fromRight <= HeaderActionsWidth)
+            if (ActionsWidth > 0 && fromRight <= ActionsWidth)
             {
                 if (fromRight <= ActionWidth)
                 {
@@ -1910,6 +1930,43 @@ public sealed class CellGrid : Control
     /// assigns its own <see cref="Control.ContextMenu"/> and routes the items itself.</summary>
     public bool UseBuiltInMenu { get; set; } = true;
 
+    /// <summary>Whether the pin/filter/group glyphs are drawn in every header. A compact host
+    /// such as the history list turns them off and keeps the header labels readable.</summary>
+    public bool ShowHeaderActions
+    {
+        get => showHeaderActions;
+        set
+        {
+            if (showHeaderActions == value)
+            {
+                return;
+            }
+
+            showHeaderActions = value;
+            InvalidateVisual();
+        }
+    }
+
+    /// <summary>Whether each header ends with its column's type badge (TXT, INT, DT…). A compact
+    /// host can drop it and give the label the width instead.</summary>
+    public bool ShowTypeBadges
+    {
+        get => showTypeBadges;
+        set
+        {
+            if (showTypeBadges == value)
+            {
+                return;
+            }
+
+            showTypeBadges = value;
+            InvalidateVisual();
+        }
+    }
+
+    private double ActionsWidth => showHeaderActions ? HeaderActionsWidth : 0;
+    private double BadgeWidth => showTypeBadges ? BadgeReserve : 0;
+
     private Rect HeaderRectOf(int displayPosition) => new(
         DisplayX(displayPosition), HeaderTop, columnWidths[displayColumns[displayPosition]], HeaderHeight);
 
@@ -2475,7 +2532,7 @@ public sealed class CellGrid : Control
                         context.DrawText(grip, new Point(place.X + 2, place.Y + Math.Round((HeaderHeight - grip.Height) / 2)));
                     }
 
-                    double labelRoom = place.Width - GripWidth - BadgeReserve - HeaderActionsWidth
+                    double labelRoom = place.Width - GripWidth - BadgeWidth - ActionsWidth
                         - (sorted ? SortArrowRoom : 0);
                     var name = new FormattedText(definition.Header.ToUpperInvariant(), CultureInfo.CurrentCulture,
                         FlowDirection.LeftToRight, sorted ? bold : medium, HeaderLabelSize, colours.Text)
@@ -2490,25 +2547,31 @@ public sealed class CellGrid : Control
                         // The label is drawn with the cell padding inside the header, so the arrow
                         // starts after that padding as well as the text; otherwise it sits on the Y.
                         double arrowX = Math.Min(place.X + GripWidth + Pad + name.WidthIncludingTrailingWhitespace + 5,
-                            place.Right - HeaderActionsWidth - BadgeReserve - ArrowSize - 2);
+                            place.Right - ActionsWidth - BadgeWidth - ArrowSize - 2);
                         DrawGlyph(context, state.SortDescending ? ArrowDownGlyph : ArrowUpGlyph,
                             colours.Accent, new Point(arrowX, HeaderTop + (HeaderHeight - ArrowSize) / 2), ArrowSize);
                     }
 
-                    string badge = definition.Badge;
-                    var badgeText = new FormattedText(badge, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, badgeTypeface, 8, colours.Badge(definition));
-                    double badgeX = place.Right - HeaderActionsWidth - BadgeReserve;
-                    double pillWidth = badgeText.WidthIncludingTrailingWhitespace + 6;
-                    Rect pill = new(badgeX + Math.Max(0, (BadgeReserve - pillWidth) / 2), HeaderTop + (HeaderHeight - 13) / 2, pillWidth, 13);
-                    context.DrawGeometry(colours.BadgeBackground(definition), null, RoundedRect(pill, 2));
-                    context.DrawText(badgeText, new Point(pill.X + 3, pill.Y + Math.Round((pill.Height - badgeText.Height) / 2)));
+                    if (showTypeBadges)
+                    {
+                        string badge = definition.Badge;
+                        var badgeText = new FormattedText(badge, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, badgeTypeface, 8, colours.Badge(definition));
+                        double badgeX = place.Right - ActionsWidth - BadgeReserve;
+                        double pillWidth = badgeText.WidthIncludingTrailingWhitespace + 6;
+                        Rect pill = new(badgeX + Math.Max(0, (BadgeReserve - pillWidth) / 2), HeaderTop + (HeaderHeight - 13) / 2, pillWidth, 13);
+                        context.DrawGeometry(colours.BadgeBackground(definition), null, RoundedRect(pill, 2));
+                        context.DrawText(badgeText, new Point(pill.X + 3, pill.Y + Math.Round((pill.Height - badgeText.Height) / 2)));
+                    }
 
-                    DrawAction(context, PinGlyph, place.Right - 3 * ActionWidth,
-                        frozenColumns.Contains(column), colours, HeaderTop);
-                    DrawAction(context, FilterGlyph, place.Right - 2 * ActionWidth,
-                        state.ColumnFilters.TryGetValue(column, out var filter) && filter.Count > 0, colours, HeaderTop);
-                    DrawAction(context, GroupGlyph, place.Right - ActionWidth,
-                        state.GroupColumns.Contains(column), colours, HeaderTop);
+                    if (showHeaderActions)
+                    {
+                        DrawAction(context, PinGlyph, place.Right - 3 * ActionWidth,
+                            frozenColumns.Contains(column), colours, HeaderTop);
+                        DrawAction(context, FilterGlyph, place.Right - 2 * ActionWidth,
+                            state.ColumnFilters.TryGetValue(column, out var filter) && filter.Count > 0, colours, HeaderTop);
+                        DrawAction(context, GroupGlyph, place.Right - ActionWidth,
+                            state.GroupColumns.Contains(column), colours, HeaderTop);
+                    }
 
                     context.FillRectangle(colours.Line, new Rect(place.Right - 1, place.Y, 1, HeaderHeight));
                 }

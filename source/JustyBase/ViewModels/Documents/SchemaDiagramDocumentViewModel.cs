@@ -1,5 +1,4 @@
-﻿using Avalonia.Threading;
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using JustyBase.Common.Contracts;
 using JustyBase.Helpers;
 using JustyBase.PluginCommon.Contracts;
@@ -93,7 +92,7 @@ public sealed partial class SchemaDiagramDocumentViewModel : DocumentBaseVM
             (IReadOnlyList<SchemaDiagramTable> tables, double width, double height) =
                 SchemaDiagramLayout.Compute(inputs, foreignKeys);
 
-            await Dispatcher.UIThread.InvokeAsync(() =>
+            await UiThreadMarshal.InvokeAsync(() =>
             {
                 Tables = tables;
                 ForeignKeys = foreignKeys;
@@ -105,13 +104,13 @@ public sealed partial class SchemaDiagramDocumentViewModel : DocumentBaseVM
                 }
             });
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            await Dispatcher.UIThread.InvokeAsync(() => ErrorMessage = ex.Message);
+            await UiThreadMarshal.InvokeAsync(() => ErrorMessage = ex.Message);
         }
         finally
         {
-            await Dispatcher.UIThread.InvokeAsync(() => IsLoading = false);
+            await UiThreadMarshal.InvokeAsync(() => IsLoading = false);
         }
     }
 }

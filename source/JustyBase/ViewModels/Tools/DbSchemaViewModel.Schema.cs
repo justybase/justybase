@@ -82,7 +82,6 @@ public sealed partial class DbSchemaViewModel
     private ObservableCollection<Control> MenuItemsForPartitionGroups { get; set; } = [];
     private ObservableCollection<Control> MenuItemsForTriggers { get; set; } = [];
     private ObservableCollection<Control> MenuItemsForTriggerGroups { get; set; } = [];
-    private ObservableCollection<Control> MenuItemsForSchema { get; set; } = [];
     private ObservableCollection<Control> FallbackMenuItems { get; set; } = [];
 
 
@@ -157,7 +156,7 @@ public sealed partial class DbSchemaViewModel
                 MenuItems = MenuItemsForTriggers;
                 break;
             case TypeInDatabaseEnum.Schema:
-                MenuItems = MenuItemsForSchema;
+                MenuItems = MenuItemsForTableGroup;
                 break;
             default:
                 MenuItems = FallbackMenuItems;
@@ -425,14 +424,9 @@ public sealed partial class DbSchemaViewModel
             _connectedMenuItem
         ];
 
-        MenuItemsForSchema =
-        [
-            new MenuItem() { Header = "Open diagram (ERD)", Command = ContextMenuActionCommand, CommandParameter = "OPEN_DIAGRAM" },
-        ];
-
         MenuItemsForTableGroup =
         [
-            new MenuItem() { Header = "Open diagram (ERD)", Command = ContextMenuActionCommand, CommandParameter = "OPEN_DIAGRAM" },
+            SchemaMenuItemFactory.Create("Open diagram (ERD)", ContextMenuActionCommand, "OPEN_DIAGRAM"),
             new MenuItem() { Header = "Create all code (ddl) tables", Command = ContextMenuActionCommand, CommandParameter = "DDL_ALL_TABLES" },
             new MenuItem() { Header = "Recreate all tables", Command = ContextMenuActionCommand, CommandParameter = "RECREATE_ALL_TABLES" },
             new MenuItem() { Header = "Search text in every table", Command = ContextMenuActionCommand, CommandParameter = "SELECT_ALL_SEARCH_TEXT" },

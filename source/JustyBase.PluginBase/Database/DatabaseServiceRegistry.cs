@@ -1,4 +1,4 @@
-using JustyBase.PluginCommon.Contracts;
+﻿using JustyBase.PluginCommon.Contracts;
 using JustyBase.PluginCommon.Enums;
 using JustyBase.PluginCommon.Models;
 using System.Globalization;
@@ -200,7 +200,7 @@ public sealed class DatabaseServiceRegistry
                         cacheKey, sshOptions, ip ?? string.Empty,
                         ResolveTargetPort(port, typedDriver), transient: false, connectionOptions);
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
                     (databaseInfo?.GlobalLoggerObject ?? ISimpleLogger.EmptyLogger).TrackError(ex, isCrash: false);
                     messageAction?.Invoke($"SSH tunnel failed: {ex.Message}");

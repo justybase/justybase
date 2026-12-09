@@ -1,4 +1,4 @@
-namespace JustyBase.PluginCommon.Models;
+﻿namespace JustyBase.PluginCommon.Models;
 
 /// <summary>
 /// SSH port-forwarding settings stored beside the generic login data. When enabled,

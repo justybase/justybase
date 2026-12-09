@@ -175,9 +175,11 @@
       <StackPanel Grid.Row="1" Spacing="4" Margin="0,4,0,0">
         <!-- VS Code style: single-line message, AI sparkles inside-right -->
         <TextBox AcceptsReturn="False"
-                 MinHeight="32"
+                 Height="26"
+                 MinHeight="26"
                  CornerRadius="4"
-                 Padding="8,6"
+                 Padding="8,0"
+                 FontSize="12"
                  VerticalContentAlignment="Center"
                  PlaceholderText="Message (Ctrl+Enter to commit ...)"
                  Text="{Binding CommitMessage}">
@@ -203,7 +205,7 @@
         <!-- VS Code style split button: smart Commit + chevron for explicit variants -->
         <SplitButton Command="{Binding CommitCommand}"
                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                     Classes="accent" MinHeight="34" CornerRadius="4"
+                     Classes="accent" Height="26" MinHeight="26" Padding="8,0" FontSize="12" CornerRadius="4"
                      ToolTip.Tip="{Binding CommitButtonToolTip}">
           <SplitButton.Flyout>
             <MenuFlyout Placement="Bottom">
@@ -221,7 +223,7 @@
           </SplitButton.Flyout>
           <StackPanel Orientation="Horizontal" Spacing="6"
                       HorizontalAlignment="Center" VerticalAlignment="Center">
-            <TextBlock Text="✓" FontSize="14" VerticalAlignment="Center"/>
+            <TextBlock Text="✓" FontSize="12" VerticalAlignment="Center"/>
             <TextBlock Text="Commit" VerticalAlignment="Center"/>
           </StackPanel>
         </SplitButton>

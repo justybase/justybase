@@ -15,11 +15,10 @@
 			 x:CompileBindings="True"
 			 x:Name="searchControlRoot">
 	<UserControl.Styles>
-		<!-- Dense switch rows: the default Fluent ToggleSwitch is 32 px tall, which made the
-		     settings block feel like a separate dialog inside the narrow tool pane. -->
+		<!-- Dense switch rows: only MinHeight tightens the row. Forcing Height=22 clipped the
+		     Fluent switch track, whose border and knob need ~28 px vertically. -->
 		<Style Selector="ToggleSwitch.compact">
-			<Setter Property="MinHeight" Value="22"/>
-			<Setter Property="Height" Value="22"/>
+			<Setter Property="MinHeight" Value="24"/>
 			<Setter Property="FontSize" Value="12"/>
 			<Setter Property="Margin" Value="0"/>
 			<Setter Property="Padding" Value="0"/>

@@ -70,7 +70,7 @@ public sealed class SchemaSearchToolbarHeadlessTests : HeadlessSessionTestBase
     });
 
     [Fact]
-    public Task SettingsToggles_UseTheCompactHeight() => RunOnUi(() =>
+    public Task SettingsToggles_KeepTheirFullTrackHeight() => RunOnUi(() =>
     {
         var view = new SchemaSearchView();
         var window = new Window { Width = 380, Height = 500, Content = view };
@@ -81,7 +81,9 @@ public sealed class SchemaSearchToolbarHeadlessTests : HeadlessSessionTestBase
 
         List<ToggleSwitch> toggles = view.GetVisualDescendants().OfType<ToggleSwitch>().ToList();
         Assert.NotEmpty(toggles);
-        Assert.All(toggles, toggle => Assert.Equal(22, toggle.Height));
+        // Forcing Height=22 clipped the Fluent switch track at the bottom.
+        Assert.All(toggles, toggle => Assert.True(toggle.Bounds.Height >= 27,
+            $"toggle bounds height {toggle.Bounds.Height:0} clips the switch track"));
 
         window.Close();
     });

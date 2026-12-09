@@ -8,36 +8,63 @@
              mc:Ignorable="d"
              d:DesignWidth="300" d:DesignHeight="400"
              x:DataType="vm:VariablesViewModel">
-  <Grid Focusable="True" RowDefinitions="Auto,Auto,*">
-      <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto" Margin="8,5,5,4" ColumnSpacing="3">
-          <TextBlock Text="VARIABLES" FontWeight="SemiBold" FontSize="11" Opacity="0.7" VerticalAlignment="Center"/>
-          <Button Grid.Column="1" Content="+" Padding="6,1" Click="Add_Click" ToolTip.Tip="Add variable"/>
-          <Button Grid.Column="2" Content="−" Padding="6,1" Click="Remove_Click" ToolTip.Tip="Remove selected variable"/>
-          <Button Grid.Column="3" Content="↻" Padding="6,1" Click="Refresh_Click" ToolTip.Tip="Refresh values"/>
-      </Grid>
-	  <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="6" Margin="8,0,5,2">
-		  <TextBlock Text="Variable" FontWeight="SemiBold" FontSize="11" Opacity="0.7"/>
-		  <TextBlock Grid.Column="1" Text="Value" FontWeight="SemiBold" FontSize="11" Opacity="0.7"/>
-	  </Grid>
-	  <ListBox Name="variablesList" Grid.Row="2"
-			   ItemsSource="{Binding VariableList}"
-			   SelectedItem="{Binding SelectedVariable, Mode=TwoWay}"
-			   ToolTip.Tip="'delete'/'+' key to remove/add new variable"
-			   KeyDown="VariablesDataGrid_KeyDown"
-			   DoubleTapped="VariablesDataGrid_DoubleTapped">
-		  <ListBox.ItemTemplate>
-			  <DataTemplate x:DataType="m:VariableModel">
-				  <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
-					  <StackPanel Orientation="Horizontal" Spacing="5" Margin="5,0" VerticalAlignment="Center">
-						  <TextBlock Text="◇" Foreground="{DynamicResource SystemAccentColorBrush}"/>
-						  <TextBlock Text="{Binding VariableName}" FontFamily="Consolas" FontSize="12" VerticalAlignment="Center"/>
-					  </StackPanel>
-					  <TextBox Grid.Column="1" Text="{Binding VariableComputedValue, Mode=TwoWay}"
-							   MinHeight="21" FontSize="12" Margin="3 0" Padding="2"
-							   FontFamily="Consolas"/>
-				  </Grid>
-			  </DataTemplate>
-		  </ListBox.ItemTemplate>
-	  </ListBox>
-  </Grid>
+	<UserControl.Styles>
+		<!-- Dense rows: the default ListBoxItem/TextBox heights (32/30 px) made a five-line
+		     variable list look like a form dialog inside the narrow tool pane. -->
+		<Style Selector="ListBox#variablesList">
+			<Setter Property="Padding" Value="0"/>
+			<Setter Property="BorderThickness" Value="0"/>
+			<Setter Property="Background" Value="Transparent"/>
+		</Style>
+		<Style Selector="ListBox#variablesList > ListBoxItem">
+			<Setter Property="MinHeight" Value="22"/>
+			<!-- Fluent ListBoxItem reserves 32px for its text baseline; keep the row compact but
+			     leave the text room it actually needs so the first row is not clipped. -->
+			<Setter Property="Height" Value="24"/>
+			<Setter Property="Padding" Value="0"/>
+			<Setter Property="Margin" Value="0"/>
+			<Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+		</Style>
+		<Style Selector="ListBox#variablesList ListBoxItem TextBox">
+			<Setter Property="MinHeight" Value="20"/>
+			<Setter Property="Height" Value="20"/>
+			<Setter Property="FontSize" Value="11"/>
+			<Setter Property="Padding" Value="2 0"/>
+			<Setter Property="VerticalContentAlignment" Value="Center"/>
+		</Style>
+	</UserControl.Styles>
+	<Grid Focusable="True" RowDefinitions="Auto,Auto,*">
+		<Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto" Margin="4,2,4,2" ColumnSpacing="2">
+			<TextBlock Text="VARIABLES" FontWeight="SemiBold" FontSize="10" Opacity="0.7" VerticalAlignment="Center"/>
+			<Button Grid.Column="1" Content="+" Width="24" Height="22" MinHeight="22"
+					Padding="0" FontSize="13" Click="Add_Click" ToolTip.Tip="Add variable"/>
+			<Button Grid.Column="2" Content="−" Width="24" Height="22" MinHeight="22"
+					Padding="0" FontSize="13" Click="Remove_Click" ToolTip.Tip="Remove selected variable"/>
+			<Button Grid.Column="3" Content="↻" Width="24" Height="22" MinHeight="22"
+					Padding="0" FontSize="13" Click="Refresh_Click" ToolTip.Tip="Refresh values"/>
+		</Grid>
+		<Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="6" Margin="4,0,4,1">
+			<TextBlock Text="Variable" FontWeight="SemiBold" FontSize="10" Opacity="0.7" Margin="4 0"/>
+			<TextBlock Grid.Column="1" Text="Value" FontWeight="SemiBold" FontSize="10" Opacity="0.7" Margin="2 0"/>
+		</Grid>
+		<ListBox Name="variablesList" Grid.Row="2"
+				 ItemsSource="{Binding VariableList}"
+				 SelectedItem="{Binding SelectedVariable, Mode=TwoWay}"
+				 ToolTip.Tip="'delete'/'+' key to remove/add new variable"
+				 KeyDown="VariablesDataGrid_KeyDown"
+				 DoubleTapped="VariablesDataGrid_DoubleTapped">
+			<ListBox.ItemTemplate>
+				<DataTemplate x:DataType="m:VariableModel">
+					<Grid ColumnDefinitions="*,*" ColumnSpacing="6" Height="22">
+						<StackPanel Orientation="Horizontal" Spacing="4" Margin="4,0" VerticalAlignment="Center">
+							<TextBlock Text="◇" FontSize="11" Foreground="{DynamicResource SystemAccentColorBrush}"/>
+							<TextBlock Text="{Binding VariableName}" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center"/>
+						</StackPanel>
+						<TextBox Grid.Column="1" Text="{Binding VariableComputedValue, Mode=TwoWay}"
+								 Margin="2 0" FontFamily="Consolas"/>
+					</Grid>
+				</DataTemplate>
+			</ListBox.ItemTemplate>
+		</ListBox>
+	</Grid>
 </UserControl>

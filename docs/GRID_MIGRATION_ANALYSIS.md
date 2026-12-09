@@ -70,7 +70,7 @@ include are removed. The README dependency table is updated and third-party noti
 | Type groups | `SchemaSearchGroup` instances reused across searches | plain nodes | Adapter reuses one node per group so expansion survives a refresh |
 | Highlight | `HighlightTextBlock` in Name/Parent | none | Not ported in this pass; documented follow-up |
 | Row tooltip | `RowTip` binding | none | Added `TreeGrid.RowTip` |
-| Columns | external Type/Name/Parent/Schema header | internal header | Internal header; type icon is drawn in the first column, so the separate Type column is gone |
+| Columns | external Type/Name/Parent/Schema header | internal header | Internal header; type icon is drawn in the first column, so the separate Type column is gone. The Parent column only appears while the results contain column rows (it is empty for tables/views) |
 | Double click | `DoubleTappedAction` | `NodeActivated` | Wired |
 | Empty state | overlay | unchanged overlay above the tree | Works |
 

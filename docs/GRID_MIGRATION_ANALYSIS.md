@@ -12,6 +12,7 @@ Migrated in this change:
 |---|---|---|
 | Result grid | `TreeDataGrid` + `ResultGridControl` partials | `ResultGridControl` facade over `CellGrid` |
 | Import preview | `TreeDataGrid` (`previewGrid`) | `CellGrid` |
+| History list | `ListBox` with a templated row per entry | `CellGrid` (compact headers, no per-column actions) |
 | Schema tree | `TreeView` | `TreeGrid` |
 | Schema search | `TreeView` | `TreeGrid` |
 | SQL outline | `TreeView` | `TreeGrid` |
@@ -72,6 +73,13 @@ include are removed. The README dependency table is updated and third-party noti
 | Columns | external Type/Name/Parent/Schema header | internal header | Internal header; type icon is drawn in the first column, so the separate Type column is gone |
 | Double click | `DoubleTappedAction` | `NodeActivated` | Wired |
 | Empty state | overlay | unchanged overlay above the tree | Works |
+
+The toolbar is a two-column grid: the search field takes the free width (max 240 px) and the
+connection picker plus the three 26 px actions stay on the right. Below roughly 300 px the
+actions move into a single right-edge `…` flyout, so the pane never clips a control. The
+settings block uses 22 px `ToggleSwitch.compact` rows. Header boundaries are draggable in
+`TreeGrid` (double-click restores the declared width), which lets the person narrow `Parent`
+and `Schema` and give the name column more room.
 
 ### SQL outline
 

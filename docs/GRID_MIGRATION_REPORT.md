@@ -17,14 +17,18 @@ Branch: `feature/cellgrid-treegrid-migration` (local, not pushed)
   `TreeDataGrid` anywhere.
 - `ResultGridControl` is now a facade over `CellGrid`; its public surface (columns, selection,
   find, filters, aggregates, pins, visibility, order, scroll, context menu, status) is unchanged.
-- Import preview is a `CellGrid`.
+- Import preview is a `CellGrid`; the history document uses the same grid with compact headers and
+  no per-column action glyphs.
 - Schema tree, schema search and SQL outline are `TreeGrid`s with adapters for lazy loading,
-  selection/reveal, context menu, tooltips and double-click activation.
+  selection/reveal, context menu, tooltips and double-click activation. Header boundaries are
+  draggable, so a narrow pane can give the name column more room.
 - Library additions (all additive): `TreeGridNode.ExpandedChanged`, `TreeGrid.NodeActivated`,
-  `TreeGrid.RowTip`, `TreeGrid.ScrollToNode`, `TreeGrid.ColumnWidth`, configurable
-  `TreeGridColumn.FontSize`/`Opacity`, `CellGrid.UpdateTable`, `CellGrid.FilterChanged`,
-  `CellGrid.SummaryLines`, `CellGrid.ScrollToColumn`, `CellGrid.ClearSelection`,
-  `CellGrid.HasSelection`, `CellGrid.UseBuiltInMenu`, edge auto-scroll, manual double-click
+  `TreeGrid.RowTip`, `TreeGrid.ScrollToNode`, `TreeGrid.ColumnWidth`, `TreeGrid.ResetColumnWidth`,
+  draggable header boundaries, configurable `TreeGridColumn.FontSize`/`Opacity`,
+  `CellGrid.UpdateTable`, `CellGrid.FilterChanged`, `CellGrid.SummaryLines`,
+  `CellGrid.ScrollToColumn`, `CellGrid.ClearSelection`, `CellGrid.HasSelection`,
+  `CellGrid.UseBuiltInMenu`, `CellGrid.SetColumnWidth`, `CellGrid.ShowHeaderActions`,
+  `CellGrid.ShowTypeBadges`, public `CellGrid.RowHeight`, edge auto-scroll, manual double-click
   fallback, public drag-ghost metrics, and public row metrics on `TreeGrid`.
 - `App.axaml` gained `TreeGridSelectionBrush`, `TreeGridSelectionTextBrush`,
   `TreeGridRowHoverBrush`.
@@ -37,7 +41,7 @@ Branch: `feature/cellgrid-treegrid-migration` (local, not pushed)
 | `dotnet build JustyBase.slnx -c Debug` | success |
 | `dotnet build source/JustyBase/JustyBase.csproj -p:EnableAi=false` (after a clean) | success |
 | `dotnet test source/JustyBase.Tests/JustyBase.Tests.csproj --filter "Category!=Integration&Category!=Live"` | 1179 passed |
-| `dotnet test source/JustyBase.HeadlessTests/JustyBase.HeadlessTests.csproj` | 122 passed |
+| `dotnet test source/JustyBase.HeadlessTests/JustyBase.HeadlessTests.csproj` | 130 passed |
 | `dotnet format whitespace/style` on the changed files | clean |
 
 The No-AI build must start from clean output when an AI build ran before it; otherwise the stale

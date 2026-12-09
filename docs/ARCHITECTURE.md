@@ -16,7 +16,7 @@ JustyBase (UI host: Views, ViewModels, app services)
 
 External:
 
-- **CellGrid/TreeGrid** - the owner-drawn renderer vendored under `source/JustyBase.Grid` (`JustyBase.Grid.Core` / `JustyBase.Grid.Avalonia`, namespace `JustyBase.GridEngine`) renders the result grid, the import preview, the schema tree, the schema search and the SQL outline. Settings and Git still use plain `TreeView`s until stage 2.
+- **CellGrid/TreeGrid** - the owner-drawn renderer vendored under `source/JustyBase.Grid` (`JustyBase.Grid.Core` / `JustyBase.Grid.Avalonia`, namespace `JustyBase.GridEngine`) renders the result grid, the import preview, the history list, the schema tree, the schema search and the SQL outline. Settings and Git still use plain `TreeView`s until stage 2.
  - **JustyBase.NetezzaSql** — required sibling projects for parser, DDL, catalog SQL, core, import/export, and AI
  - **JustyBase.UCanAccessCs** — required sibling provider used by `AccessPlugin`; it references the sibling Netezza parser project
 

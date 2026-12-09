@@ -267,6 +267,7 @@ public sealed partial class ResultGridControl : UserControl, IDisposable
         grid.AddHandler(PointerPressedEvent, OnCellPointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
         grid.AddHandler(PointerMovedEvent, OnCellPointerMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
         grid.AddHandler(PointerReleasedEvent, OnCellPointerReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
+        grid.AddHandler(PointerCaptureLostEvent, OnCellPointerCaptureLost, RoutingStrategies.Tunnel, handledEventsToo: true);
         grid.AddHandler(KeyDownEvent, OnCellKeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
         grid.DoubleTapped += OnCellDoubleTapped;
         grid.RowPrepared += OnRowPrepared;

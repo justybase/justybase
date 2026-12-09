@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
 using Avalonia;
 using Avalonia.Controls;
@@ -15,6 +15,13 @@ namespace JustyBase.Controls.ResultGrid;
 
 public sealed partial class ResultGridControl
 {
+    // Auto-scroll while a selection drag hugs the viewport edge: within this distance
+    // from an edge the grid keeps scrolling (faster the deeper the pointer presses past
+    // the zone) and the selection follows the cells scrolling underneath the pointer.
+    private const double DragScrollEdgeSize = 28;
+    private const double DragScrollMaxStep = 16;
+    private static readonly TimeSpan DragScrollInterval = TimeSpan.FromMilliseconds(16);
+
     private CellAddress? _activeCell;
     private CellAddress? _lastAnchor;
     private CellAddress? _contextCell;
@@ -22,6 +29,9 @@ public sealed partial class ResultGridControl
     private bool _dragSelecting;
     private Point _dragStart;
     private CellAddress? _dragAnchor;
+    private DispatcherTimer? _dragScrollTimer;
+    private Point _dragPointer;
+    private double _dragHeaderHeight;
     private TreeDataGridColumnHeader? _headerDragSource;
     private TreeDataGrid? _headerDragGrid;
     private TopLevel? _headerDragTop;
@@ -486,6 +496,8 @@ public sealed partial class ResultGridControl
         _dragStart = e.GetPosition(this);
         _dragSelecting = false;
         _dragAnchor = address;
+        _dragPointer = _dragStart;
+        _dragHeaderHeight = GetHeaderHeight(grid);
 
         cell?.Focus();
 
@@ -511,6 +523,7 @@ public sealed partial class ResultGridControl
             return;
         }
 
+        _dragPointer = e.GetPosition(this);
         Vector delta = e.GetPosition(this) - _dragStart;
         if (!_dragSelecting && Math.Abs(delta.X) < 4 && Math.Abs(delta.Y) < 4)
         {
@@ -523,6 +536,7 @@ public sealed partial class ResultGridControl
         }
 
         _dragSelecting = true;
+        EnsureDragScrollTimer();
         ApplyRange(anchor, current);
         _activeCell = current;
         e.Handled = true;
@@ -538,9 +552,24 @@ public sealed partial class ResultGridControl
         _pointerActive = false;
         _dragAnchor = null;
         _dragSelecting = false;
+        StopDragScroll();
         e.Pointer.Capture(null);
         e.Handled = true;
         owner.Focus();
+        RaiseSelectionChanged();
+    }
+
+    private void OnCellPointerCaptureLost(object? sender, PointerEventArgs e)
+    {
+        if (!_pointerActive)
+        {
+            return;
+        }
+
+        _pointerActive = false;
+        _dragAnchor = null;
+        _dragSelecting = false;
+        StopDragScroll();
         RaiseSelectionChanged();
     }
 
@@ -793,7 +822,10 @@ public sealed partial class ResultGridControl
         return false;
     }
 
-    private bool TryGetCellAddressAnywhere(PointerEventArgs e, out CellAddress address)
+    private bool TryGetCellAddressAnywhere(PointerEventArgs e, out CellAddress address) =>
+        TryGetCellAddressAt(e.GetPosition(this), clampToViewport: false, out address);
+
+    private bool TryGetCellAddressAt(Point pointInThis, bool clampToViewport, out CellAddress address)
     {
         foreach (TreeDataGrid? grid in new[] { _frozenGrid, _dataGrid })
         {
@@ -802,7 +834,16 @@ public sealed partial class ResultGridControl
                 continue;
             }
 
-            Point point = e.GetPosition(grid);
+            Point point = this.TranslatePoint(pointInThis, grid) ?? new Point(-1, -1);
+            if (clampToViewport)
+            {
+                // While auto-scrolling the held pointer may sit outside the grid; clamp it
+                // to the viewport (below the header) so the edge cell stays selected.
+                point = new Point(
+                    Math.Clamp(point.X, 0, grid.Bounds.Width),
+                    Math.Clamp(point.Y, _dragHeaderHeight, grid.Bounds.Height));
+            }
+
             if (point.X >= 0 && point.Y >= 0 &&
                 point.X <= grid.Bounds.Width && point.Y <= grid.Bounds.Height &&
                 grid.InputHitTest(point) is Control hit &&
@@ -816,6 +857,131 @@ public sealed partial class ResultGridControl
         address = default;
         return false;
     }
+
+    private static double GetHeaderHeight(TreeDataGrid grid) =>
+        grid.GetVisualDescendants().OfType<TreeDataGridColumnHeader>()
+            .Select(static header => header.Bounds.Height)
+            .DefaultIfEmpty(24)
+            .Max();
+
+    private void EnsureDragScrollTimer()
+    {
+        _dragScrollTimer ??= CreateDragScrollTimer();
+        if (!_dragScrollTimer.IsEnabled)
+        {
+            _dragScrollTimer.Start();
+        }
+    }
+
+    private DispatcherTimer CreateDragScrollTimer()
+    {
+        var timer = new DispatcherTimer { Interval = DragScrollInterval };
+        timer.Tick += OnDragScrollTimerTick;
+        return timer;
+    }
+
+    private void StopDragScroll() => _dragScrollTimer?.Stop();
+
+    private void OnDragScrollTimerTick(object? sender, EventArgs e)
+    {
+        if (!_pointerActive || _dragAnchor is not { } anchor || _dataScroll is null)
+        {
+            StopDragScroll();
+            return;
+        }
+
+        (double dx, double dy) = ComputeDragScrollDelta();
+        if (dx == 0 && dy == 0)
+        {
+            return;
+        }
+
+        Vector offset = _dataScroll.Offset;
+        var target = new Vector(
+            ClampScrollOffset(offset.X + dx, _dataScroll.Extent.Width - _dataScroll.Viewport.Width),
+            ClampScrollOffset(offset.Y + dy, _dataScroll.Extent.Height - _dataScroll.Viewport.Height));
+        if (target == offset)
+        {
+            return;
+        }
+
+        // Setting the data scroll offset syncs the frozen grid (Y) and summary (X)
+        // through their ScrollChanged handlers.
+        _dataScroll.Offset = target;
+        _frozenGrid?.UpdateLayout();
+        _dataGrid?.UpdateLayout();
+
+        if (TryGetCellAddressAt(_dragPointer, clampToViewport: true, out CellAddress current))
+        {
+            _dragSelecting = true;
+            ApplyRange(anchor, current);
+            _activeCell = current;
+        }
+    }
+
+    private (double X, double Y) ComputeDragScrollDelta()
+    {
+        double dx = 0;
+        double dy = 0;
+        foreach (TreeDataGrid? grid in new[] { _frozenGrid, _dataGrid })
+        {
+            if (grid is null || !grid.IsVisible || this.TranslatePoint(_dragPointer, grid) is not { } point)
+            {
+                continue;
+            }
+
+            double width = grid.Bounds.Width;
+            double height = grid.Bounds.Height;
+            if (point.X >= -DragScrollEdgeSize && point.X <= width + DragScrollEdgeSize)
+            {
+                double bottomSpeed = DragEdgeSpeed(height - point.Y);
+                if (bottomSpeed > 0)
+                {
+                    dy = Math.Max(dy, bottomSpeed);
+                }
+
+                double topSpeed = DragEdgeSpeed(point.Y - _dragHeaderHeight);
+                if (topSpeed > 0)
+                {
+                    dy = Math.Min(dy, -topSpeed);
+                }
+            }
+
+            // Only the data grid scrolls horizontally; the frozen grid is pinned.
+            if (grid == _dataGrid &&
+                point.Y >= -DragScrollEdgeSize && point.Y <= height + DragScrollEdgeSize)
+            {
+                double rightSpeed = DragEdgeSpeed(width - point.X);
+                if (rightSpeed > 0)
+                {
+                    dx = Math.Max(dx, rightSpeed);
+                }
+
+                double leftSpeed = DragEdgeSpeed(point.X);
+                if (leftSpeed > 0)
+                {
+                    dx = Math.Min(dx, -leftSpeed);
+                }
+            }
+        }
+
+        return (dx, dy);
+    }
+
+    private static double DragEdgeSpeed(double distanceFromEdge)
+    {
+        double penetration = DragScrollEdgeSize - distanceFromEdge;
+        if (penetration <= 0)
+        {
+            return 0;
+        }
+
+        double speed = Math.Min(penetration, DragScrollEdgeSize) / DragScrollEdgeSize * DragScrollMaxStep;
+        return Math.Max(speed, 1);
+    }
+
+    private static double ClampScrollOffset(double value, double max) =>
+        Math.Clamp(value, 0, Math.Max(0, max));
 
     private void ApplyRange(CellAddress anchor, CellAddress current)
     {

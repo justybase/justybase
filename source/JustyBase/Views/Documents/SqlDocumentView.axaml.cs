@@ -1,6 +1,7 @@
-using JustyBase.Common.Contracts;
+﻿using JustyBase.Common.Contracts;
 using JustyBase.Helpers;
 using JustyBase.PluginCommon.Contracts;
+using JustyBase.Services;
 using JustyBase.ViewModels;
 using JustyBase.ViewModels.Documents;
 using JustyBase.Views.ToolTipViews;
@@ -18,6 +19,15 @@ public partial class SqlDocumentView : UserControl
         _simpleLogger = simpleLogger;
         InitializeComponent();
         SqlEditor.TextArea.RightClickMovesCaret = true;
+        SqlEditor.IsBookmarkedLine = line => ViewModel?.IsBookmarkedLine(line) ?? false;
+        SqlEditor.BookmarkToggled = line =>
+        {
+            if (ViewModel is { Bookmarks: { } bookmarks })
+            {
+                bookmarks.Toggle(ViewModel.BookmarkKey, line);
+                SqlEditor.RefreshBookmarkMargin();
+            }
+        };
         SqlEditor.DataContextChanged += TextEditor_DataContextChanged;
         SqlEditor.KeyDown += TextEditor_KeyDownAsync;
         SqlEditor.AddHandler(PointerPressedEvent, Editor_PointerPressed, RoutingStrategies.Tunnel);
@@ -180,6 +190,10 @@ public partial class SqlDocumentView : UserControl
 
     private bool _initialized;
     private SqlDocumentViewModel? _boundViewModel;
+    private BookmarkService? _watchedBookmarks;
+
+    private void OnBookmarksChanged(object? sender, EventArgs e) =>
+        SqlEditor.RefreshBookmarkMargin();
 
     private void TextEditor_DataContextChanged(object? sender, EventArgs e)
     {
@@ -195,6 +209,17 @@ public partial class SqlDocumentView : UserControl
         {
             _initialized = false;
             _boundViewModel = viewModel;
+            if (_watchedBookmarks is not null)
+            {
+                _watchedBookmarks.Changed -= OnBookmarksChanged;
+                _watchedBookmarks = null;
+            }
+
+            _watchedBookmarks = viewModel.Bookmarks;
+            if (_watchedBookmarks is not null)
+            {
+                _watchedBookmarks.Changed += OnBookmarksChanged;
+            }
         }
 
         // Always bind this view's editor. Tab reorder recreates SqlDocumentView (Dock Remove+Insert);

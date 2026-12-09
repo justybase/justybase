@@ -1,4 +1,4 @@
-using System.Windows.Input;
+﻿using System.Windows.Input;
 using JustyBase.ViewModels;
 using JustyBase.ViewModels.Documents;
 
@@ -21,6 +21,9 @@ public static class SqlDocumentActions
     public const string CopyWithFormats = "document.copyWithFormats";
     public const string Rename = "document.rename";
     public const string OpenFile = "document.openFile";
+    public const string ToggleBookmark = "document.toggleBookmark";
+    public const string NextBookmark = "document.nextBookmark";
+    public const string PreviousBookmark = "document.previousBookmark";
 
     public static void Register(ActionRegistry registry)
     {
@@ -142,6 +145,33 @@ public static class SqlDocumentActions
             HasDocument,
             null,
             OpenDocumentFirst));
+
+        registry.Add(new IdeAction(
+            ToggleBookmark,
+            "Toggle Bookmark",
+            "Navigation",
+            context => RunCommand(context, document => document.ToggleBookmarkCommand),
+            HasEditor,
+            "Ctrl+Shift+B",
+            OpenEditorFirst));
+
+        registry.Add(new IdeAction(
+            NextBookmark,
+            "Next Bookmark",
+            "Navigation",
+            context => RunCommand(context, document => document.NextBookmarkCommand),
+            HasEditor,
+            "Ctrl+B",
+            OpenEditorFirst));
+
+        registry.Add(new IdeAction(
+            PreviousBookmark,
+            "Previous Bookmark",
+            "Navigation",
+            context => RunCommand(context, document => document.PreviousBookmarkCommand),
+            HasEditor,
+            "Alt+B",
+            OpenEditorFirst));
     }
 
     private static bool HasEditor(ActionContext context)

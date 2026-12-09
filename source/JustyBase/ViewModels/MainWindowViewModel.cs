@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Dock.Model.Controls;
 using Dock.Model.Core;
@@ -17,6 +17,7 @@ using JustyBase.Services.Updates;
 using JustyBase.ViewModels.Documents;
 using JustyBase.ViewModels.Tools;
 using JustyBase.Views.OtherDialogs;
+using Microsoft.Extensions.DependencyInjection;
 using System.Diagnostics;
 
 namespace JustyBase.ViewModels;
@@ -39,6 +40,7 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly KeymapService? _keymap;
     private readonly InMemorySchemaProvider? _schemaProvider;
     private readonly HistoryService? _historyService;
+    private readonly BookmarkService? _bookmarks;
     private readonly JustyBase.Ai.Ports.IUiDispatcher? _uiDispatcher;
     private SqlDocumentViewModel? _statusDocument;
     private int _automaticUpdateCheckStarted;
@@ -606,12 +608,47 @@ public partial class MainWindowViewModel : ObservableObject
                 : (query, _) => Task.FromResult(
                     QuickOpenSearchService.SearchHistory(_historyService.GetRecent(300), query));
 
+        Func<string, CancellationToken, Task<IReadOnlyList<QuickOpenHit>>>? bookmarkSearch = null;
+        if (_bookmarks is not null)
+        {
+            BookmarkService bookmarks = _bookmarks;
+            bookmarkSearch = (query, _) => Task.FromResult(SearchBookmarks(bookmarks, query));
+        }
+
         return new QuickOpenSearchProviders(
             Symbols: symbolSearch,
             Actions: actionSearch,
             Schema: schemaSearch,
             History: historySearch,
-            SearchEverything: searchEverything);
+            SearchEverything: searchEverything,
+            Bookmarks: bookmarkSearch);
+    }
+
+    private static IReadOnlyList<QuickOpenHit> SearchBookmarks(BookmarkService bookmarks, string query)
+    {
+        var hits = new List<QuickOpenHit>();
+        foreach ((string path, int line) in bookmarks.AllBookmarks())
+        {
+            string fileName = Path.GetFileName(path);
+            if (query.Length == 0
+                || fileName.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || path.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || line.ToString(System.Globalization.CultureInfo.InvariantCulture).Contains(query, StringComparison.Ordinal))
+            {
+                hits.Add(new QuickOpenHit(
+                    QuickOpenHitKind.Bookmark,
+                    $"{fileName}:{line}",
+                    path,
+                    FilePath: path,
+                    DocumentId: null,
+                    QuickOpenSource.Files,
+                    Score: 0,
+                    Query: query,
+                    LineNumber: line));
+            }
+        }
+
+        return hits;
     }
 
     private IReadOnlyList<QuickOpenSchemaObject> BuildSchemaObjects()
@@ -745,7 +782,8 @@ public partial class MainWindowViewModel : ObservableObject
             searchEverything: providers?.SearchEverything == true,
             actionSearch: providers?.Actions,
             schemaSearch: providers?.Schema,
-            historySearch: providers?.History);
+            historySearch: providers?.History,
+            bookmarkSearch: providers?.Bookmarks);
 
         dialog = new QuickOpenWindow(vm);
         if (owner is null)
@@ -799,6 +837,12 @@ public partial class MainWindowViewModel : ObservableObject
 
         // Always focus synchronously — do not rely only on the deferred Post inside AddNewDocumentFromFile.
         _dockFactory.FocusSqlDocument(document);
+
+        if (hit.Kind == QuickOpenHitKind.Bookmark && hit.LineNumber is int bookmarkLine && bookmarkLine > 0)
+        {
+            GotoQuickOpenPosition(new QuickOpenGotoTarget(bookmarkLine, 1));
+            return;
+        }
 
         if (hit.Kind is QuickOpenHitKind.Content or QuickOpenHitKind.Symbol
             && hit.LineNumber is int lineNumber
@@ -921,7 +965,8 @@ public partial class MainWindowViewModel : ObservableObject
         ActionRegistry? actions = null,
         KeymapService? keymap = null,
         InMemorySchemaProvider? schemaProvider = null,
-        HistoryService? historyService = null)
+        HistoryService? historyService = null,
+        BookmarkService? bookmarks = null)
     {
         _dockFactory = dockFactory;
         _avaloniaSpecificHelpers = avaloniaSpecificHelpers;
@@ -940,6 +985,7 @@ public partial class MainWindowViewModel : ObservableObject
         _keymap = keymap;
         _schemaProvider = schemaProvider;
         _historyService = historyService;
+        _bookmarks = bookmarks;
 
         if (_keymap is not null)
         {

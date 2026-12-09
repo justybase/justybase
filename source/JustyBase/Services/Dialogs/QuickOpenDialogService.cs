@@ -1,4 +1,4 @@
-using JustyBase.QuickOpen;
+﻿using JustyBase.QuickOpen;
 using JustyBase.Services;
 using JustyBase.ViewModels;
 using JustyBase.Views.OtherDialogs;
@@ -72,7 +72,8 @@ public sealed class QuickOpenDialogService : IQuickOpenDialogService
             searchEverything: providers?.SearchEverything == true,
             actionSearch: providers?.Actions,
             schemaSearch: providers?.Schema,
-            historySearch: providers?.History);
+            historySearch: providers?.History,
+            bookmarkSearch: providers?.Bookmarks);
 
         var owner = _windows.GetMainWindow();
         if (owner is null)

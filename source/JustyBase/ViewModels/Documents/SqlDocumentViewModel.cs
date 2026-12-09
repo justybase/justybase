@@ -1,4 +1,4 @@
-using Avalonia.Input.Platform;
+﻿using Avalonia.Input.Platform;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Dock.Model.Core;
@@ -70,6 +70,7 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
     private readonly DocumentParsingCoordinator? _parsingCoordinator;
     private readonly ISqlDbWordListProvider? _wordListProvider;
     private readonly ILocalHistoryService? _localHistoryService;
+    private readonly BookmarkService? _bookmarks;
     private readonly ILocalHistoryDialogService? _localHistoryDialogs;
     private readonly JustyBase.Services.Workspace.ISqlSymbolIndexService? _symbolIndex;
     private readonly ActionRegistry? _actions;
@@ -112,6 +113,7 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
            ISqlDbWordListProvider? wordListProvider = null,
            ILocalHistoryService? localHistoryService = null,
            ILocalHistoryDialogService? localHistoryDialogs = null,
+           BookmarkService? bookmarks = null,
            JustyBase.Services.Workspace.ISqlSymbolIndexService? symbolIndex = null,
            ActionRegistry? actions = null,
            KeymapService? keymap = null
@@ -142,6 +144,7 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
         _wordListProvider = wordListProvider;
         _localHistoryService = localHistoryService;
         _localHistoryDialogs = localHistoryDialogs;
+        _bookmarks = bookmarks;
         _symbolIndex = symbolIndex;
         _actions = actions;
         _keymap = keymap;
@@ -1039,6 +1042,75 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
         }
     }
 
+    /// <summary>Bookmark storage key: the file path, or a session-only untitled key.</summary>
+    public string? BookmarkKey => !string.IsNullOrWhiteSpace(FilePath)
+        ? FilePath
+        : Id is { Length: > 0 } id ? $"untitled:{id}" : null;
+
+    public BookmarkService? Bookmarks => _bookmarks;
+
+    public bool IsBookmarkedLine(int line) =>
+        _bookmarks?.IsBookmarked(BookmarkKey, line) ?? false;
+
+    [RelayCommand]
+    private void ToggleBookmark()
+    {
+        if (_bookmarks is null || SqlEditor?.TextArea is null)
+        {
+            return;
+        }
+
+        int line = SqlEditor.TextArea.Caret.Line;
+        if (line >= 1)
+        {
+            _bookmarks.Toggle(BookmarkKey, line);
+            SqlEditor.RefreshBookmarkMargin();
+        }
+    }
+
+    [RelayCommand]
+    private void NextBookmark()
+    {
+        if (_bookmarks is null || SqlEditor?.TextArea is null)
+        {
+            return;
+        }
+
+        int target = _bookmarks.NextLine(BookmarkKey, SqlEditor.TextArea.Caret.Line);
+        if (target > 0)
+        {
+            GotoBookmarkLine(target);
+        }
+    }
+
+    [RelayCommand]
+    private void PreviousBookmark()
+    {
+        if (_bookmarks is null || SqlEditor?.TextArea is null)
+        {
+            return;
+        }
+
+        int target = _bookmarks.PreviousLine(BookmarkKey, SqlEditor.TextArea.Caret.Line);
+        if (target > 0)
+        {
+            GotoBookmarkLine(target);
+        }
+    }
+
+    private void GotoBookmarkLine(int line)
+    {
+        if (SqlEditor?.TextArea is not { } textArea || line < 1 || line > SqlEditor.LineCount)
+        {
+            return;
+        }
+
+        textArea.Caret.Line = line;
+        textArea.Caret.Column = 1;
+        textArea.Caret.BringCaretToView();
+        SqlEditor.Focus();
+    }
+
     [RelayCommand]
     private async Task ShowLocalHistoryAsync()
     {
@@ -1300,10 +1372,10 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
         string tappedWord = this.SqlEditor.GetTappedWord();
 
         var result = await _interactionServices.ExecuteObjectActionAsync(
-            optionName, 
-            tappedWord, 
-            SelectedConnectionName, 
-            SelectedDatabase, 
+            optionName,
+            tappedWord,
+            SelectedConnectionName,
+            SelectedDatabase,
             _databaseService);
 
         if (result.ShowWarningNoConnection)

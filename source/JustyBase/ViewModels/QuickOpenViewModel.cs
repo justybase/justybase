@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using JustyBase.QuickOpen;
@@ -56,6 +56,7 @@ public sealed partial class QuickOpenViewModel : ObservableObject
     private readonly Func<string, CancellationToken, Task<IReadOnlyList<QuickOpenHit>>>? _actionSearch;
     private readonly Func<string, CancellationToken, Task<IReadOnlyList<QuickOpenHit>>>? _schemaSearch;
     private readonly Func<string, CancellationToken, Task<IReadOnlyList<QuickOpenHit>>>? _historySearch;
+    private readonly Func<string, CancellationToken, Task<IReadOnlyList<QuickOpenHit>>>? _bookmarkSearch;
     private readonly bool _searchEverything;
 
     private CancellationTokenSource? _contentCts;
@@ -63,6 +64,7 @@ public sealed partial class QuickOpenViewModel : ObservableObject
     private CancellationTokenSource? _actionCts;
     private CancellationTokenSource? _schemaCts;
     private CancellationTokenSource? _historyCts;
+    private CancellationTokenSource? _bookmarkCts;
     private CancellationTokenSource? _debounceCts;
     private IReadOnlyList<QuickOpenHit> _nameHits = [];
     private IReadOnlyList<QuickOpenHit> _contentHits = [];
@@ -70,6 +72,7 @@ public sealed partial class QuickOpenViewModel : ObservableObject
     private IReadOnlyList<QuickOpenHit> _actionHits = [];
     private IReadOnlyList<QuickOpenHit> _schemaHits = [];
     private IReadOnlyList<QuickOpenHit> _historyHits = [];
+    private IReadOnlyList<QuickOpenHit> _bookmarkHits = [];
 
     public string WindowTitle => _searchEverything ? "Go to Everything" : "Quick Open";
 
@@ -89,7 +92,8 @@ public sealed partial class QuickOpenViewModel : ObservableObject
         bool searchEverything = false,
         Func<string, CancellationToken, Task<IReadOnlyList<QuickOpenHit>>>? actionSearch = null,
         Func<string, CancellationToken, Task<IReadOnlyList<QuickOpenHit>>>? schemaSearch = null,
-        Func<string, CancellationToken, Task<IReadOnlyList<QuickOpenHit>>>? historySearch = null)
+        Func<string, CancellationToken, Task<IReadOnlyList<QuickOpenHit>>>? historySearch = null,
+        Func<string, CancellationToken, Task<IReadOnlyList<QuickOpenHit>>>? bookmarkSearch = null)
     {
         _searchService = searchService;
         _candidates = candidates;
@@ -102,6 +106,7 @@ public sealed partial class QuickOpenViewModel : ObservableObject
         _actionSearch = actionSearch;
         _schemaSearch = schemaSearch;
         _historySearch = historySearch;
+        _bookmarkSearch = bookmarkSearch;
         ApplyFilter(string.Empty);
         if (!string.IsNullOrWhiteSpace(initialQuery))
         {
@@ -180,9 +185,11 @@ public sealed partial class QuickOpenViewModel : ObservableObject
             _actionHits = [];
             _schemaHits = [];
             _historyHits = [];
+            _bookmarkHits = [];
             CancelActionSearch();
             CancelSchemaSearch();
             CancelHistorySearch();
+            CancelBookmarkSearch();
         }
 
         ApplyFilter(value ?? string.Empty);
@@ -205,6 +212,7 @@ public sealed partial class QuickOpenViewModel : ObservableObject
         _actionHits = [];
         _schemaHits = [];
         _historyHits = [];
+        _bookmarkHits = [];
     }
 
     private void CancelAllSearches()
@@ -215,6 +223,7 @@ public sealed partial class QuickOpenViewModel : ObservableObject
         CancelActionSearch();
         CancelSchemaSearch();
         CancelHistorySearch();
+        CancelBookmarkSearch();
     }
 
     private void CancelDebounce()
@@ -473,6 +482,24 @@ public sealed partial class QuickOpenViewModel : ObservableObject
         RebuildList();
     }
 
+    private async Task ScheduleBookmarkSearchAsync(string query)
+    {
+        _bookmarkCts?.Cancel();
+        _bookmarkCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _bookmarkCts = cts;
+
+        IReadOnlyList<QuickOpenHit>? hits = await RunProviderAsync(
+            _bookmarkSearch, query?.Trim() ?? string.Empty, cts, 120).ConfigureAwait(true);
+        if (hits is null)
+        {
+            return;
+        }
+
+        _bookmarkHits = hits;
+        RebuildList();
+    }
+
     private async Task ScheduleHistorySearchAsync(string query)
     {
         _historyCts?.Cancel();
@@ -529,6 +556,7 @@ public sealed partial class QuickOpenViewModel : ObservableObject
             ScheduleActionSearchAsync(query),
             ScheduleSchemaSearchAsync(query),
             ScheduleHistorySearchAsync(query),
+            ScheduleBookmarkSearchAsync(query),
         };
 
         if (query.Length > 0)
@@ -550,6 +578,8 @@ public sealed partial class QuickOpenViewModel : ObservableObject
     private void CancelSchemaSearch() => CancelProvider(ref _schemaCts);
 
     private void CancelHistorySearch() => CancelProvider(ref _historyCts);
+
+    private void CancelBookmarkSearch() => CancelProvider(ref _bookmarkCts);
 
     private static void CancelProvider(ref CancellationTokenSource? source)
     {
@@ -606,7 +636,8 @@ public sealed partial class QuickOpenViewModel : ObservableObject
             _symbolHits,
             _actionHits,
             _schemaHits,
-            _historyHits);
+            _historyHits,
+            _bookmarkHits);
         Entries.Clear();
         foreach (var entry in list)
             Entries.Add(new QuickOpenEntryViewModel(entry));

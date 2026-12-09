@@ -1,4 +1,4 @@
-namespace JustyBase.QuickOpen;
+﻿namespace JustyBase.QuickOpen;
 
 [Flags]
 public enum QuickOpenSource
@@ -17,6 +17,7 @@ public enum QuickOpenHitKind
     Action,
     SchemaObject,
     History,
+    Bookmark,
 }
 
 public sealed record QuickOpenCandidate(
@@ -77,4 +78,5 @@ public sealed record QuickOpenSearchProviders(
     Func<string, CancellationToken, Task<IReadOnlyList<QuickOpenHit>>>? Actions = null,
     Func<string, CancellationToken, Task<IReadOnlyList<QuickOpenHit>>>? Schema = null,
     Func<string, CancellationToken, Task<IReadOnlyList<QuickOpenHit>>>? History = null,
-    bool SearchEverything = false);
+    bool SearchEverything = false,
+    Func<string, CancellationToken, Task<IReadOnlyList<QuickOpenHit>>>? Bookmarks = null);

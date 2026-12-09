@@ -1,4 +1,4 @@
-using JustyBase.Ai.Models;
+﻿using JustyBase.Ai.Models;
 using JustyBase.Common.Models;
 using System.Text.Json.Serialization;
 
@@ -33,6 +33,9 @@ public sealed class AppOptions
     public int CommandTimeout { get; set; } = 3_600; //s = 3_600 = 1 hour
     //AllSnippets[name] = (snippetType, desc, text, keyword - not used)
     public Dictionary<string, (string snippetType, string? Description, string? Text, string? Keyword)> AllSnippets { get; set; } = [];
+
+    /// <summary>Editor line bookmarks keyed by normalized absolute file path (1-based lines, sorted).</summary>
+    public Dictionary<string, List<int>> Bookmarks { get; set; } = [];
     public string SepInExportedCsv { get; set; } = ";";
     public string SepRowsInExportedCsv { get; set; } = "windows";
     public string EncondingName { get; set; } = "UTF-8";
@@ -516,6 +519,7 @@ public sealed class AppOptions
 [JsonSerializable(typeof(ChatMessage))]
 [JsonSerializable(typeof(ChatAttachment))]
 [JsonSerializable(typeof(List<ChatAttachment>))]
+[JsonSerializable(typeof(Dictionary<string, List<int>>))]
 public partial class MyJsonContextAppOptions : JsonSerializerContext
 {
 }

@@ -1,4 +1,4 @@
-using JustyBase.Common.Models;
+﻿using JustyBase.Common.Models;
 using JustyBase.Services.Actions;
 using JustyBase.Services.Workspace;
 
@@ -299,18 +299,21 @@ public sealed class QuickOpenSearchService
         IReadOnlyList<QuickOpenHit>? symbolHits = null,
         IReadOnlyList<QuickOpenHit>? actionHits = null,
         IReadOnlyList<QuickOpenHit>? schemaHits = null,
-        IReadOnlyList<QuickOpenHit>? historyHits = null)
+        IReadOnlyList<QuickOpenHit>? historyHits = null,
+        IReadOnlyList<QuickOpenHit>? bookmarkHits = null)
     {
         symbolHits ??= [];
         actionHits ??= [];
         schemaHits ??= [];
         historyHits ??= [];
+        bookmarkHits ??= [];
         var list = new List<QuickOpenListEntry>(
             nameHits.Count + contentHits.Count + symbolHits.Count
-            + actionHits.Count + schemaHits.Count + historyHits.Count + 6);
+            + actionHits.Count + schemaHits.Count + historyHits.Count + bookmarkHits.Count + 7);
 
         AddSection(list, "actions", actionHits);
         AddSection(list, "files", nameHits);
+        AddSection(list, "bookmarks", bookmarkHits);
         AddSection(list, "symbols", symbolHits);
         AddSection(list, "tables and columns", schemaHits);
         AddSection(list, "query history", historyHits);

@@ -1,4 +1,4 @@
-using JustyBase.Helpers;
+﻿using JustyBase.Helpers;
 using JustyBase.Core.Database;
 using Avalonia.Input.Platform;
 using JustyBase.Editor.CompletionProviders;
@@ -17,9 +17,55 @@ public sealed partial class SqlCodeEditor : CodeTextEditor
 {
     private BraceMatcherHighlightRenderer? _braceMatcherHighlighter;
     private TextMarkerService _textMarkerService = null!;
+    private readonly BookmarkMargin _bookmarkMargin = new();
+
+    /// <summary>Reports whether a 1-based line carries a bookmark (host-provided).</summary>
+    public Func<int, bool>? IsBookmarkedLine
+    {
+        get => _bookmarkMargin.IsBookmarked;
+        set => _bookmarkMargin.IsBookmarked = value;
+    }
+
+    /// <summary>Invoked when the bookmark margin is clicked on a line (host toggles the bookmark).</summary>
+    public Action<int>? BookmarkToggled
+    {
+        get => _bookmarkMargin.Toggled;
+        set => _bookmarkMargin.Toggled = value;
+    }
+
+    /// <summary>Repaints bookmark ribbons after the bookmark set changed.</summary>
+    public void RefreshBookmarkMargin() => _bookmarkMargin.InvalidateVisual();
+
+    private void OnBookmarkMarginPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (BookmarkToggled is null || TextArea?.TextView is not { } textView)
+        {
+            return;
+        }
+
+        Point position = e.GetPosition(this);
+        Point marginOrigin = _bookmarkMargin.TranslatePoint(new Point(0, 0), this) ?? new Point(0, 0);
+        if (position.X < marginOrigin.X || position.X >= marginOrigin.X + _bookmarkMargin.Bounds.Width)
+        {
+            return;
+        }
+
+        double y = position.Y - marginOrigin.Y;
+        foreach (VisualLine visualLine in textView.VisualLines)
+        {
+            if (y >= visualLine.VisualTop && y < visualLine.VisualTop + visualLine.Height)
+            {
+                BookmarkToggled(visualLine.FirstDocumentLine.LineNumber);
+                e.Handled = true;
+                return;
+            }
+        }
+    }
 
     public SqlCodeEditor()
     {
+        TextArea.LeftMargins.Insert(0, _bookmarkMargin);
+        this.AddHandler(PointerPressedEvent, OnBookmarkMarginPointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
 
         this.TextArea.Caret.PositionChanged += CaretOnPositionChanged;
 

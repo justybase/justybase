@@ -324,6 +324,44 @@ public sealed class Sqlite : DatabaseService, ILoginDataAwareDatabaseService, ID
         }
     }
 
+    public override IEnumerable<DatabaseForeignKey> GetForeignKeys(string database, string schema, string? table)
+    {
+        if (string.IsNullOrWhiteSpace(database) || string.IsNullOrWhiteSpace(schema))
+        {
+            return [];
+        }
+
+        IReadOnlyList<string> tables = string.IsNullOrWhiteSpace(table)
+            ? GetDbObjects(database, schema, "", TypeInDatabaseEnum.Table).Select(static obj => obj.Name).ToList()
+            : [table];
+
+        using var con = GetConnection(database);
+        con.Open();
+
+        var rows = new List<(string, string, string, string, string)>();
+        foreach (string tableName in tables)
+        {
+            foreach (SqliteForeignKeyDefinition fk in ReadForeignKeys(con, schema, tableName)
+                .OrderBy(static definition => definition.Id)
+                .ThenBy(static definition => definition.Sequence))
+            {
+                if (fk.FromColumn is null || fk.ReferencedTable is null)
+                {
+                    continue;
+                }
+
+                rows.Add((
+                    $"fk_{fk.Id}",
+                    tableName,
+                    fk.FromColumn,
+                    fk.ReferencedTable,
+                    fk.ToColumn ?? fk.FromColumn));
+            }
+        }
+
+        return BuildForeignKeys(rows);
+    }
+
     public override void ClearCachedData()
     {
         base.ClearCachedData();

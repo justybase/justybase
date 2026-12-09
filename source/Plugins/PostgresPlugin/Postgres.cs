@@ -228,6 +228,39 @@ public sealed class Postgres : DatabaseService
         return databases;
     }
 
+    public override IEnumerable<DatabaseForeignKey> GetForeignKeys(string database, string schema, string? table)
+    {
+        var rows = new List<(string, string, string, string, string)>();
+        using var con = GetConnection(database);
+        con.Open();
+
+        using var cmd = con.CreateCommand();
+        string tableFilter = string.IsNullOrWhiteSpace(table)
+            ? string.Empty
+            : $"AND tc.table_name = '{EscapeSqlLiteral(table)}'";
+        cmd.CommandText =
+            $$"""
+            SELECT tc.constraint_name, tc.table_name, kcu.column_name, ccu.table_name, ccu.column_name
+            FROM information_schema.table_constraints tc
+            JOIN information_schema.key_column_usage kcu
+              ON kcu.constraint_name = tc.constraint_name AND kcu.constraint_schema = tc.table_schema
+            JOIN information_schema.constraint_column_usage ccu
+              ON ccu.constraint_name = tc.constraint_name AND ccu.table_schema = tc.table_schema
+            WHERE tc.constraint_type = 'FOREIGN KEY'
+              AND tc.table_schema = '{{EscapeSqlLiteral(schema ?? string.Empty)}}'
+              {{tableFilter}}
+            ORDER BY tc.table_name, tc.constraint_name, kcu.ordinal_position;
+            """;
+
+        using var rdr = cmd.ExecuteReader();
+        while (rdr.Read())
+        {
+            rows.Add((rdr.GetString(0), rdr.GetString(1), rdr.GetString(2), rdr.GetString(3), rdr.GetString(4)));
+        }
+
+        return BuildForeignKeys(rows);
+    }
+
     protected override string? GetExternalTableSql(string database)
     {
         // PostgreSQL FDW/external tables are not exposed by this driver.

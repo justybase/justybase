@@ -62,6 +62,39 @@ public sealed class MySql : DatabaseService
         return Connection;
     }
 
+    public override IEnumerable<DatabaseForeignKey> GetForeignKeys(string database, string schema, string? table)
+    {
+        var rows = new List<(string, string, string, string, string)>();
+        using var con = GetConnection(database);
+        con.Open();
+
+        using var cmd = con.CreateCommand();
+        string tableFilter = string.IsNullOrWhiteSpace(table)
+            ? string.Empty
+            : $"AND kcu.table_name = '{EscapeSqlLiteral(table)}'";
+        cmd.CommandText =
+            $"""
+            SELECT kcu.constraint_name, kcu.table_name, kcu.column_name,
+                   kcu.referenced_table_name, kcu.referenced_column_name
+            FROM information_schema.KEY_COLUMN_USAGE kcu
+            JOIN information_schema.REFERENTIAL_CONSTRAINTS rc
+              ON rc.constraint_name = kcu.constraint_name
+             AND rc.constraint_schema = kcu.constraint_schema
+            WHERE kcu.constraint_schema = '{EscapeSqlLiteral(schema ?? string.Empty)}'
+              AND kcu.referenced_table_name IS NOT NULL
+              {tableFilter}
+            ORDER BY kcu.table_name, kcu.constraint_name, kcu.ordinal_position;
+            """;
+
+        using var rdr = cmd.ExecuteReader();
+        while (rdr.Read())
+        {
+            rows.Add((rdr.GetString(0), rdr.GetString(1), rdr.GetString(2), rdr.GetString(3), rdr.GetString(4)));
+        }
+
+        return BuildForeignKeys(rows);
+    }
+
     public override ValueTask GetCreateTableTextStringBuilder(StringBuilder sb, string database, string schema, string tableName, string? overrideTableName = null, string? middleCode = null, string? endingCode = null, List<string>? distOverride = null)
     {
         // P4: implement SHOW CREATE TABLE. Until then the host hides DDL

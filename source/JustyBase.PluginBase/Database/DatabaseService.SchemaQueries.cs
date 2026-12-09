@@ -112,6 +112,53 @@ public abstract partial class DatabaseService
         return [];
     }
 
+    public virtual IEnumerable<DatabaseForeignKey> GetForeignKeys(string database, string schema, string? table)
+    {
+        _ = database;
+        _ = schema;
+        _ = table;
+        return [];
+    }
+
+    /// <summary>
+    /// Groups ordered (constraint, table, column, referenced table, referenced column)
+    /// rows into foreign keys, preserving first-seen constraint order.
+    /// </summary>
+    protected static List<DatabaseForeignKey> BuildForeignKeys(
+        IEnumerable<(string Name, string Table, string Column, string ReferencedTable, string ReferencedColumn)> rows)
+    {
+        var builders = new Dictionary<string, (string Name, string Table, string ReferencedTable, List<string> Columns, List<string> ReferencedColumns)>(StringComparer.OrdinalIgnoreCase);
+        var order = new List<string>();
+
+        foreach ((string name, string table, string column, string referencedTable, string referencedColumn) in rows)
+        {
+            string key = table + "\u0000" + name;
+            if (!builders.TryGetValue(key, out var builder))
+            {
+                builder = (name, table, referencedTable, [], []);
+                builders[key] = builder;
+                order.Add(key);
+            }
+
+            builder.Columns.Add(column);
+            builder.ReferencedColumns.Add(referencedColumn);
+        }
+
+        var result = new List<DatabaseForeignKey>(order.Count);
+        foreach (string key in order)
+        {
+            var builder = builders[key];
+            result.Add(new DatabaseForeignKey(
+                builder.Name,
+                builder.Table,
+                builder.Columns,
+                builder.ReferencedTable,
+                builder.ReferencedColumns));
+        }
+
+        return result;
+    }
+
     public virtual IEnumerable<DatabaseColumn> GetColumns(string? database, string? schema, string? table, string filter)
     {
         if (table is null)

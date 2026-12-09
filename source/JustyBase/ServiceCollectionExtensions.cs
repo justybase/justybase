@@ -209,6 +209,7 @@ public static class ServiceCollectionExtensions
 #endif
         collection.AddTransient<GitViewModel>();
         collection.AddTransient<GitDiffDocumentViewModel>();
+        collection.AddTransient<SchemaDiagramDocumentViewModel>();
         collection.AddTransient<SqlResultsFastViewModel>();
         collection.AddTransient<DbSchemaViewModel>();
         collection.AddTransient<AddNewConnectionViewModel>();

@@ -699,6 +699,21 @@ public sealed class DockFactory(IGeneralApplicationData generalApplicationData, 
         }
     }
 
+    public void OpenSchemaDiagramDocument(string? connectionName = null, string? database = null, string? schema = null)
+    {
+        SchemaDiagramDocumentViewModel diagramViewModel = _dockDocumentActivationService.EnsureDocument(
+            MainVisibleDockables,
+            _viewModelFactory.CreateSchemaDiagramDocumentViewModel);
+        RequiredMainDocumentDock.ActiveDockable = diagramViewModel;
+
+        if (!string.IsNullOrWhiteSpace(connectionName)
+            && !string.IsNullOrWhiteSpace(database)
+            && !string.IsNullOrWhiteSpace(schema))
+        {
+            _ = diagramViewModel.LoadAsync(connectionName, database, schema);
+        }
+    }
+
     public Task StartQuickImportAsync(string sourcePath, string? connectionName, string? database)
     {
         if (Dispatcher.UIThread.CheckAccess())

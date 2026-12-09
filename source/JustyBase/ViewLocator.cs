@@ -106,6 +106,8 @@ public class ViewLocator : IDataTemplate, IRecyclingDataTemplate
                 return new Views.ToolTipViews.DbObjectQuickMenu();
             case GitDiffDocumentViewModel:
                 return new Views.Documents.GitDiffDocumentView();
+            case SchemaDiagramDocumentViewModel:
+                return new Views.Documents.SchemaDiagramView();
             case HistoryViewModel:
                 return new Views.Documents.HistoryView();
             case EtlViewModel:

@@ -17,6 +17,12 @@ public interface IDatabaseSchemaQueryService
     /// tablespace concept return an empty sequence.
     /// </summary>
     IEnumerable<DatabaseObject> GetTablespaces(string database);
+
+    /// <summary>
+    /// Foreign keys of a schema (or of one table when <paramref name="table"/> is given)
+    /// for diagram rendering. Engines without catalog FK data return an empty sequence.
+    /// </summary>
+    IEnumerable<DatabaseForeignKey> GetForeignKeys(string database, string schema, string? table);
     ValueTask<List<ProcedureCachedInfo>> GetProceduresSignaturesFromName(string database, string schema, string procName);
     IEnumerable<string> GetSchemas(string database, string filter);
     /// <summary>

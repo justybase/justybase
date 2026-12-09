@@ -70,6 +70,9 @@ public sealed class DockViewModelFactory : IDockViewModelFactory
     public GitDiffDocumentViewModel CreateGitDiffDocumentViewModel()
         => _serviceProvider.GetRequiredService<GitDiffDocumentViewModel>();
 
+    public SchemaDiagramDocumentViewModel CreateSchemaDiagramDocumentViewModel()
+        => _serviceProvider.GetRequiredService<SchemaDiagramDocumentViewModel>();
+
     public NetezzaSessionMonitorViewModel CreateNetezzaSessionMonitorViewModel()
         => _serviceProvider.GetRequiredService<NetezzaSessionMonitorViewModel>();
 }

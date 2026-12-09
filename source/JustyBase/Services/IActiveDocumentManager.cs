@@ -34,6 +34,11 @@ public interface IActiveDocumentManager
     void OpenImportDocument(string? connectionName = null, string? database = null, string? schema = null, string? table = null);
 
     /// <summary>
+    /// Opens (or focuses) the schema diagram (ERD) document and loads the given schema.
+    /// </summary>
+    void OpenSchemaDiagramDocument(string? connectionName = null, string? database = null, string? schema = null);
+
+    /// <summary>
     /// Opens the Import document in quick-import mode for the given source and runs it to
     /// completion; completes when the import finishes.
     /// </summary>

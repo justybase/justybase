@@ -93,5 +93,10 @@ public interface IDockViewModelFactory
     /// </summary>
     GitDiffDocumentViewModel CreateGitDiffDocumentViewModel();
 
+    /// <summary>
+    /// Creates a new SchemaDiagramDocumentViewModel instance.
+    /// </summary>
+    SchemaDiagramDocumentViewModel CreateSchemaDiagramDocumentViewModel();
+
     NetezzaSessionMonitorViewModel CreateNetezzaSessionMonitorViewModel();
 }

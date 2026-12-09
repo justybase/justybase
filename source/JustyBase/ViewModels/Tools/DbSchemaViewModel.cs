@@ -330,6 +330,16 @@ public sealed partial class DbSchemaViewModel : Tool, IDisposable
             return;
         }
 
+        if (optionName == "OPEN_DIAGRAM")
+        {
+            var item = requestedItem;
+            string schemaName = item.ActualTypeInDatabase == TypeInDatabaseEnum.Schema
+                ? item.Name
+                : item.CurrentSchema;
+            ActiveDocumentManager.OpenSchemaDiagramDocument(CONNECTION_NAME, item.Database, schemaName);
+            return;
+        }
+
         if (optionName is "FIND_USAGES" or "IMPACT_ANALYSIS")
         {
             await FindUsagesAsync(CONNECTION_NAME, optionName == "IMPACT_ANALYSIS" ? 3 : 1);

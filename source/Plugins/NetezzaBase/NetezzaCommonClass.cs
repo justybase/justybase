@@ -336,6 +336,56 @@ public abstract class NetezzaCommonClass : DatabaseService, INetezza
         await Task.Run(() => FillKeysInfoForDatabase(databaseName, dbConnection));
     }
 
+    public override IEnumerable<DatabaseForeignKey> GetForeignKeys(string database, string schema, string? table)
+    {
+        var con = Connection;
+        if (con is null)
+        {
+            return [];
+        }
+
+        ChangeDatabaseSpecial(con, database);
+        if (con.State != ConnectionState.Open)
+        {
+            con.Open();
+        }
+
+        IReadOnlyList<string> tables = string.IsNullOrWhiteSpace(table)
+            ? GetDbObjects(database, schema, "", TypeInDatabaseEnum.Table).Select(static obj => obj.Name).ToList()
+            : [table];
+
+        var rows = new List<(string, string, string, string, string)>();
+        foreach (string tableName in tables)
+        {
+            using var cmd = CreateCommandFromConnection(con);
+            cmd.CommandText = NetezzaCatalogSql.GetTableKeysSql(database, schema, tableName);
+            using var rdr = cmd.ExecuteReader();
+            while (rdr.Read())
+            {
+                // Columns: SCHEMA, RELATION, CONSTRAINTNAME, CONTYPE, ATTNAME,
+                // PKDATABASE, PKSCHEMA, PKRELATION, PKATTNAME, UPDT_TYPE, DEL_TYPE.
+                string? contype = rdr.GetValue(3) as string;
+                if (!string.Equals(contype, "f", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                string constraintName = rdr.GetString(2);
+                string? attName = rdr.GetValue(4) as string;
+                string? pkRelation = rdr.GetValue(7) as string;
+                string? pkAttName = rdr.GetValue(8) as string;
+                if (string.IsNullOrWhiteSpace(attName) || string.IsNullOrWhiteSpace(pkRelation))
+                {
+                    continue;
+                }
+
+                rows.Add((constraintName, tableName, attName, pkRelation, pkAttName ?? attName));
+            }
+        }
+
+        return BuildForeignKeys(rows);
+    }
+
     public void FillDistInfoForDatabase(string databaseName, DbConnection? dbConnection = null)
     {
         lock (_lock2)

@@ -65,6 +65,11 @@ public interface IDockViewModelFactory
     /// Creates a new HistoryViewModel instance.
     /// </summary>
     HistoryViewModel CreateHistoryViewModel();
+
+    /// <summary>
+    /// Creates a new audit log document ViewModel instance.
+    /// </summary>
+    AuditDocumentViewModel CreateAuditDocumentViewModel();
     
     /// <summary>
     /// Creates a new SettingsViewModel instance.

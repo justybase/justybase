@@ -78,6 +78,7 @@ public sealed class SnippetEditorServiceTests
         public void SetDb2Options(string name, Db2ConnectionOptions? options) => throw new NotImplementedException();
         public void SetSshOptions(string name, SshTunnelOptions? options) => throw new NotImplementedException();
         public void SetSslMode(string name, string? sslMode) => throw new NotImplementedException();
+        public void SetSafetyOptions(string name, JustyBase.PluginCommon.Enums.ConnectionSafetyMode safetyMode, JustyBase.PluginCommon.Enums.ConnectionEnvironmentTag environmentTag, bool? requireWhereForMutations) => throw new NotImplementedException();
         public void SaveAppConfig() => throw new NotImplementedException();
         public void SaveConfig() => throw new NotImplementedException();
         public void SaveCredentials() => throw new NotImplementedException();

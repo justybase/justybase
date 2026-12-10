@@ -83,6 +83,7 @@ public partial class MainWindowViewModel : ObservableObject
     public ActionRegistry? Actions => _actions;
 
     public string HistoryActionToolTip => ToolTipFor(WorkspaceActions.History, "Query history");
+    public string AuditActionToolTip => ToolTipFor(WorkspaceActions.Audit, "Audit log");
     public string SettingsActionToolTip => ToolTipFor(WorkspaceActions.Settings, "Settings");
     public string ImportActionToolTip => ToolTipFor(WorkspaceActions.Import, "Import data");
     public string KeymapActionToolTip => ToolTipFor(WorkspaceActions.Keymap, "Edit keyboard shortcuts");
@@ -91,6 +92,7 @@ public partial class MainWindowViewModel : ObservableObject
     public string? QuickOpenShortcut => _keymap?.GetGesture(WorkspaceActions.QuickOpen);
     public string? FindActionShortcut => _keymap?.GetGesture(WorkspaceActions.FindAction);
     public string? HistoryShortcut => _keymap?.GetGesture(WorkspaceActions.History);
+    public string? AuditShortcut => _keymap?.GetGesture(WorkspaceActions.Audit);
     public string? SettingsShortcut => _keymap?.GetGesture(WorkspaceActions.Settings);
     public string? ImportShortcut => _keymap?.GetGesture(WorkspaceActions.Import);
 
@@ -118,9 +120,11 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(QuickOpenShortcut));
         OnPropertyChanged(nameof(FindActionShortcut));
         OnPropertyChanged(nameof(HistoryShortcut));
+        OnPropertyChanged(nameof(AuditShortcut));
         OnPropertyChanged(nameof(SettingsShortcut));
         OnPropertyChanged(nameof(ImportShortcut));
         OnPropertyChanged(nameof(HistoryActionToolTip));
+        OnPropertyChanged(nameof(AuditActionToolTip));
         OnPropertyChanged(nameof(SettingsActionToolTip));
         OnPropertyChanged(nameof(ImportActionToolTip));
         OnPropertyChanged(nameof(KeymapActionToolTip));
@@ -295,6 +299,12 @@ public partial class MainWindowViewModel : ObservableObject
     private void ShowHistory()
     {
         _dockFactory?.AddHistoryDocument();
+    }
+
+    [RelayCommand]
+    private void ShowAudit()
+    {
+        _dockFactory?.AddAuditDocument();
     }
 
     [RelayCommand]

@@ -226,6 +226,30 @@
                             </StackPanel>
                         </Border>
 
+                        <Border BorderBrush="{DynamicResource ThemeBorderLowBrush}"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Padding="10"
+                                Margin="0,4,0,0">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Safety" FontWeight="SemiBold"/>
+                                <TextBlock Text="Read-only connections reject anything above read statements. Production connections ask before every mutating statement. Every run is recorded in the audit log (fingerprint only, never the SQL text)."
+                                           Classes="muted" FontSize="11" TextWrapping="Wrap"/>
+                                <TextBlock Text="Safety mode" Classes="formLabel"/>
+                                <ComboBox ItemsSource="{Binding SafetyModeOptions}"
+                                          SelectedItem="{Binding SelectedSafetyMode}"
+                                          MinWidth="180"/>
+                                <TextBlock Text="Environment tag (display only)" Classes="formLabel"/>
+                                <ComboBox ItemsSource="{Binding EnvironmentTagOptions}"
+                                          SelectedItem="{Binding SelectedEnvironmentTag}"
+                                          MinWidth="180"/>
+                                <CheckBox Content="Require WHERE for UPDATE/DELETE/MERGE"
+                                          IsChecked="{Binding RequireWhereForMutations}"/>
+                                <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap"
+                                           Text="Unchecked keeps the automatic rule: required on production connections, optional elsewhere."/>
+                            </StackPanel>
+                        </Border>
+
                         <Border IsVisible="{Binding IsSqliteSampleVisible}"
                                 BorderBrush="{DynamicResource SystemAccentColor}"
                                 BorderThickness="1"

@@ -31,6 +31,12 @@ public static partial class SqlDocumentViewModelHelper
         /// but editor diagnostics still use offsets from the original text.
         /// </summary>
         public IReadOnlyList<int>? SourceStatementLengths { get; init; }
+
+        /// <summary>
+        /// Correlation id shared by every audit event of one run (set by the
+        /// orchestration layer; empty when a caller executes a plan directly).
+        /// </summary>
+        public string CorrelationId { get; init; } = string.Empty;
     }
 
     public const string CurrentOptionsListDROP = "Drop";
@@ -222,7 +228,9 @@ public static partial class SqlDocumentViewModelHelper
                 var conItem = new ConnectionItem(item, type)
                 {
                     DefaultDatabase = value.Database ?? string.Empty,
-                    DatabaseList = []
+                    DatabaseList = [],
+                    SafetyMode = value.SafetyMode,
+                    EnvironmentTag = value.EnvironmentTag
                 };
                 if (!string.IsNullOrWhiteSpace(value.Database))
                 {

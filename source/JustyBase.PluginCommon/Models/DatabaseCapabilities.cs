@@ -1,4 +1,4 @@
-using JustyBase.PluginCommon.Enums;
+﻿using JustyBase.PluginCommon.Enums;
 
 namespace JustyBase.PluginCommon.Models;
 
@@ -53,6 +53,15 @@ public sealed record DatabaseCapabilities
     public bool SupportsCreateTableFrom { get; init; }
     public bool SupportsDropObject { get; init; }
     public bool SupportsConstraints { get; init; }
+
+    /// <summary>
+    /// The driver session can be switched to a server-side read-only mode
+    /// (PostgreSQL <c>default_transaction_read_only</c>, SQLite
+    /// <c>PRAGMA query_only</c>) while a read-only connection runs. The host
+    /// only enables it where resetting the setting on the pooled connection is
+    /// well-defined.
+    /// </summary>
+    public bool SupportsReadOnlySession { get; init; }
 }
 
 /// <summary>
@@ -171,6 +180,7 @@ public static class DatabaseCapabilitiesCatalog
         SupportsRenameTable = true,
         SupportsDropObject = true,
         SupportsConstraints = true,
+        SupportsReadOnlySession = true,
     };
 
     /// <summary>
@@ -273,6 +283,7 @@ public static class DatabaseCapabilitiesCatalog
         SupportsRenameTable = true,
         SupportsCreateTableFrom = true,
         SupportsDropObject = true,
+        SupportsReadOnlySession = true,
     };
 
     /// <summary>

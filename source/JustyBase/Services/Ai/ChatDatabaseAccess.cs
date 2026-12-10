@@ -1,9 +1,12 @@
+﻿using System.Diagnostics;
 using JustyBase.Ai.Ports;
 using JustyBase.Common.Contracts;
 using JustyBase.PluginCommon.Contracts;
 using JustyBase.PluginCommon.Enums;
 using JustyBase.PluginCommon.Models;
+using JustyBase.PluginCommon.Safety;
 using JustyBase.PluginDatabaseBase.Database;
+using JustyBase.Services.Audit;
 using JustyBase.Services.Documents;
 
 namespace JustyBase.Services.Ai;
@@ -15,19 +18,25 @@ public sealed class ChatDatabaseAccessProvider : IChatDatabaseAccessProvider
 {
     private readonly IDatabaseServiceResolver _resolver;
     private readonly IGeneralApplicationData _generalApplicationData;
+    private readonly IAuditService? _auditService;
+    private readonly IMessageForUserTools? _messageForUserTools;
 
     public ChatDatabaseAccessProvider(
         IDatabaseServiceResolver resolver,
-        IGeneralApplicationData generalApplicationData)
+        IGeneralApplicationData generalApplicationData,
+        IAuditService? auditService = null,
+        IMessageForUserTools? messageForUserTools = null)
     {
         _resolver = resolver;
         _generalApplicationData = generalApplicationData;
+        _auditService = auditService;
+        _messageForUserTools = messageForUserTools;
     }
 
     public IChatDatabaseAccess? GetDatabaseAccess(string connectionName)
     {
         var service = _resolver.GetDatabaseService(_generalApplicationData, connectionName);
-        return service is null ? null : new ChatDatabaseAccess(service);
+        return service is null ? null : new ChatDatabaseAccess(service, _generalApplicationData, _auditService, _messageForUserTools);
     }
 }
 
@@ -35,10 +44,20 @@ public sealed class ChatDatabaseAccessProvider : IChatDatabaseAccessProvider
 public sealed class ChatDatabaseAccess : IChatDatabaseAccess
 {
     private readonly IDatabaseService _service;
+    private readonly IGeneralApplicationData? _generalApplicationData;
+    private readonly IAuditService? _auditService;
+    private readonly IMessageForUserTools? _messageForUserTools;
 
-    public ChatDatabaseAccess(IDatabaseService service)
+    public ChatDatabaseAccess(
+        IDatabaseService service,
+        IGeneralApplicationData? generalApplicationData = null,
+        IAuditService? auditService = null,
+        IMessageForUserTools? messageForUserTools = null)
     {
         _service = service;
+        _generalApplicationData = generalApplicationData;
+        _auditService = auditService;
+        _messageForUserTools = messageForUserTools;
     }
 
     public string Database => _service.Database;
@@ -97,15 +116,68 @@ public sealed class ChatDatabaseAccess : IChatDatabaseAccess
         string databaseName,
         CancellationToken cancellationToken = default)
     {
-        await using var connection = _service.GetConnection(databaseName, pooling: false);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-        if (_service is IDatabaseConnectionConfigurator configurator)
+        // AI executions obey the same connection safety gate as interactive
+        // runs. Without host wiring (unit tests) the connection resolves to
+        // Normal and the gate is a no-op.
+        var classification = SqlStatementClassifier.Classify(sql);
+        var settings = SqlSafetyGate.Resolve(_generalApplicationData, _service.Name);
+        var decision = SqlSafetyGate.Evaluate(settings, [classification]);
+        string correlationId = Guid.NewGuid().ToString("N");
+
+        void Audit(string outcome, long durationMs, long? rowsAffected, string? error)
+            => _auditService?.Record(new AuditEventDraft(
+                AuditActors.Ai,
+                _service.Name,
+                databaseName,
+                _service.DatabaseType.ToString(),
+                classification.Class,
+                sql,
+                durationMs,
+                outcome,
+                RowsAffected: rowsAffected,
+                ErrorMessage: error,
+                CorrelationId: correlationId));
+
+        if (decision.Kind == SqlSafetyDecisionKind.Blocked)
         {
-            configurator.ConfigureOpenConnection(connection);
+            Audit(AuditOutcomes.Blocked, 0, null, decision.Message);
+            throw new InvalidOperationException(decision.Message);
         }
-        await using var command = _service.CreateCommandFromConnection(connection);
-        command.CommandText = sql;
-        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+
+        if (decision.Kind == SqlSafetyDecisionKind.ConfirmationRequired)
+        {
+            bool confirmed = _messageForUserTools is not null
+                && await _messageForUserTools.ShowConfirmationDialogAsync(
+                    decision.Message,
+                    "Production connection — confirm execution").ConfigureAwait(false);
+            if (!confirmed)
+            {
+                Audit(AuditOutcomes.Blocked, 0, null, "User declined the production confirmation for an AI execution.");
+                throw new InvalidOperationException(
+                    "Execution blocked: the connection is marked as production and the mutating statement was not confirmed.");
+            }
+        }
+
+        var stopwatch = Stopwatch.StartNew();
+        try
+        {
+            await using var connection = _service.GetConnection(databaseName, pooling: false);
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            if (_service is IDatabaseConnectionConfigurator configurator)
+            {
+                configurator.ConfigureOpenConnection(connection);
+            }
+            await using var command = _service.CreateCommandFromConnection(connection);
+            command.CommandText = sql;
+            int affected = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            Audit(AuditOutcomes.Success, stopwatch.ElapsedMilliseconds, affected, null);
+            return affected;
+        }
+        catch (Exception ex)
+        {
+            Audit(AuditOutcomes.Failed, stopwatch.ElapsedMilliseconds, null, ex.Message);
+            throw;
+        }
     }
 
     public IReadOnlyList<string>? TryGetDistributionColumns(string database, string schema, string table)

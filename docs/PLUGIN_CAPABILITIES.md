@@ -89,6 +89,11 @@ The shared severity options `LintSeverityNz001`/`002`/`003` map by rule name ont
 
 `*` Excel DDL reads the materialized definition; write actions stay hidden.
 
+## Safety modes and capabilities
+
+Saved connections carry a safety mode (Normal / Read-only / Production) — see
+[SAFETY_AND_AUDIT.md](SAFETY_AND_AUDIT.md). `SupportsReadOnlySession` (PostgreSQL, SQLite) additionally enables a server-side read-only session for read-only connections; on every other engine the host-side statement gate is the only enforcement, with least-privilege database credentials as the real boundary.
+
 ## Known gaps
 
 - **DuckDB** uses the PostgreSQL intelligence surface until a dedicated `SqlDialect.DuckDb` exists. Its driver exposes only tables and views; procedures, synonyms, sequences and index/trigger catalogs are hidden.

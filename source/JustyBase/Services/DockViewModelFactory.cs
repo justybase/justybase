@@ -58,6 +58,9 @@ public sealed class DockViewModelFactory : IDockViewModelFactory
     public HistoryViewModel CreateHistoryViewModel()
         => _serviceProvider.GetRequiredService<HistoryViewModel>();
 
+    public AuditDocumentViewModel CreateAuditDocumentViewModel()
+        => _serviceProvider.GetRequiredService<AuditDocumentViewModel>();
+
     public SettingsViewModel CreateSettingsViewModel()
         => _serviceProvider.GetRequiredService<SettingsViewModel>();
 

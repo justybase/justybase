@@ -124,6 +124,17 @@
 						</DataTemplate>
 					</ComboBox.ItemTemplate>
 				</ComboBox>
+				<Border IsVisible="{Binding HasConnectionSafetyBadge}"
+						Background="{DynamicResource SystemControlErrorTextForegroundBrush}"
+						CornerRadius="3"
+						Margin="6,0,0,0"
+						VerticalAlignment="Center"
+						ToolTip.Tip="Connection safety guard (see Settings → connection Safety) and audit logging are active for this connection.">
+					<TextBlock Text="{Binding ConnectionSafetyBadgeText}"
+							   Foreground="{DynamicResource SystemAltHighColorBrush}"
+							   FontSize="11" FontWeight="SemiBold"
+							   Padding="6,2"/>
+				</Border>
 				<ComboBox SelectedItem="{Binding SelectedDatabase}"
 						  ItemsSource="{Binding DatabasesList}"
 						  ToolTip.Tip="please run any sql to refresh database list"

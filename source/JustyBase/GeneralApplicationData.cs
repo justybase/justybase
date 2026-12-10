@@ -284,6 +284,33 @@ public sealed partial class GeneralApplicationData : IGeneralApplicationData
         }
     }
 
+    public void SetSafetyOptions(
+        string name,
+        JustyBase.PluginCommon.Enums.ConnectionSafetyMode safetyMode,
+        JustyBase.PluginCommon.Enums.ConnectionEnvironmentTag environmentTag,
+        bool? requireWhereForMutations)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return;
+        }
+
+        lock (_credentialsLock)
+        {
+            if (_loginTmp is null)
+            {
+                GenerateLoginDicLocked();
+            }
+
+            if (_loginTmp.TryGetValue(name.ToUpperInvariant(), out LoginDataModel? loginData))
+            {
+                loginData.SafetyMode = safetyMode;
+                loginData.EnvironmentTag = environmentTag;
+                loginData.RequireWhereForMutations = requireWhereForMutations;
+            }
+        }
+    }
+
     public AppOptions Config { get; set; }
     public string SelectedTabIdFromStart { get; set; } = string.Empty;
 

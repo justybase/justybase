@@ -1,9 +1,12 @@
-using JustyBase.Common.Contracts;
+﻿using JustyBase.Common.Contracts;
 using JustyBase.Helpers;
 using JustyBase.Helpers.Shared;
 using JustyBase.Models.Tools;
 using JustyBase.PluginCommon.Contracts;
 using JustyBase.PluginCommon.Enums;
+using JustyBase.PluginCommon.Safety;
+using JustyBase.Services.Audit;
+using JustyBase.Services.Logging;
 
 namespace JustyBase.Services.Documents;
 
@@ -51,6 +54,8 @@ public sealed class SqlRunOrchestrationService : ISqlRunOrchestrationService
     private readonly ISqlRunLifecycleService _runLifecycleService;
     private readonly ISimpleLogger _simpleLogger;
     private readonly IMessageForUserTools _messageForUserTools;
+    private readonly IGeneralApplicationData? _generalApplicationData;
+    private readonly IAuditService _auditService;
 
     public SqlRunOrchestrationService(
         ISqlRunPreparationService runPreparationService,
@@ -60,7 +65,9 @@ public sealed class SqlRunOrchestrationService : ISqlRunOrchestrationService
         IDatabaseListSyncService databaseListSyncService,
         ISqlRunLifecycleService runLifecycleService,
         ISimpleLogger simpleLogger,
-        IMessageForUserTools messageForUserTools)
+        IMessageForUserTools messageForUserTools,
+        IGeneralApplicationData? generalApplicationData = null,
+        IAuditService? auditService = null)
     {
         _runPreparationService = runPreparationService;
         _executionService = executionService;
@@ -70,6 +77,8 @@ public sealed class SqlRunOrchestrationService : ISqlRunOrchestrationService
         _runLifecycleService = runLifecycleService;
         _simpleLogger = simpleLogger;
         _messageForUserTools = messageForUserTools;
+        _generalApplicationData = generalApplicationData;
+        _auditService = auditService ?? SqliteAuditService.Shared;
     }
 
     public async Task<SqlRunOrchestrationResult> ExecuteAsync(SqlRunOrchestrationRequest request)
@@ -85,20 +94,72 @@ public sealed class SqlRunOrchestrationService : ISqlRunOrchestrationService
                 return new(SqlRunOrchestrationStatus.MissingConnection);
             }
 
+            string correlationId = Guid.NewGuid().ToString("N");
+            var classifications = SqlStatementClassifier.ClassifyScript(request.ExecutionPlan.SqlStatements);
+            var safetySettings = SqlSafetyGate.Resolve(_generalApplicationData, request.SelectedConnectionName);
+            var safetyDecision = SqlSafetyGate.Evaluate(safetySettings, classifications);
+
+            void AuditBlocked(string reason)
+            {
+                _auditService.Record(new AuditEventDraft(
+                    AuditActors.User,
+                    request.SelectedConnectionName,
+                    request.SelectedDatabase,
+                    actualDatabaseService.DatabaseType.ToString(),
+                    SqlStatementClassifier.MaxClass(classifications),
+                    request.Query,
+                    DurationMs: 0,
+                    AuditOutcomes.Blocked,
+                    ErrorMessage: reason,
+                    CorrelationId: correlationId));
+            }
+
             // The orchestration layer owns the selected, resolved connection.
             // Running the shared policy here avoids stale/null VM service state.
             string? riskDriver = IsNetezza(actualDatabaseService)
                 ? "NetezzaSQL"
                 : null;
             var risks = new JustyBase.Core.Risk.SqlRiskAnalysisService().Analyze(request.Query, riskDriver);
-            if (risks.Count > 0)
+
+            if (safetyDecision.Kind == SqlSafetyDecisionKind.Blocked)
+            {
+                AuditBlocked(safetyDecision.Message);
+                _messageForUserTools.ShowSimpleMessageBoxInstance(safetyDecision.Message, "Execution blocked");
+                return new(SqlRunOrchestrationStatus.Skipped);
+            }
+
+            if (safetyDecision.Kind == SqlSafetyDecisionKind.ConfirmationRequired)
+            {
+                // One confirmation covers both the production guard and the
+                // dialect risk warnings, so a DROP on a production Netezza
+                // connection does not prompt twice.
+                string message = safetyDecision.Message;
+                if (risks.Count > 0)
+                {
+                    message += Environment.NewLine + string.Join(Environment.NewLine, risks.Select(risk => $"• {risk.Message}"));
+                }
+
+                message += Environment.NewLine + Environment.NewLine + BuildSqlPreview(request.Query);
+                bool confirmed = await _messageForUserTools.ShowConfirmationDialogAsync(
+                    message,
+                    "Production connection — confirm execution");
+                if (!confirmed)
+                {
+                    AuditBlocked("User declined the production confirmation.");
+                    return new(SqlRunOrchestrationStatus.Skipped);
+                }
+            }
+            else if (risks.Count > 0)
             {
                 string warning = string.Join(Environment.NewLine, risks.Select(risk => $"• {risk.Message}"));
                 bool confirmed = await _messageForUserTools.ShowConfirmationDialogAsync(
                     warning,
                     "SQL risk confirmation");
                 if (!confirmed)
+                {
+                    AuditBlocked("User declined the SQL risk confirmation.");
                     return new(SqlRunOrchestrationStatus.Skipped);
+                }
             }
 
             string selectedDatabase = request.SelectedDatabase;
@@ -118,7 +179,7 @@ public sealed class SqlRunOrchestrationService : ISqlRunOrchestrationService
 
             await _executionService.ExecuteSqlAsync(
                 request.ExecutionBridge,
-                request.ExecutionPlan,
+                request.ExecutionPlan with { CorrelationId = correlationId },
                 request.GlobalQueryNumber,
                 _executionStateService.GlobalAbortUpperBound,
                 request.ExecutionSettings.LocalTitle,
@@ -176,6 +237,17 @@ public sealed class SqlRunOrchestrationService : ISqlRunOrchestrationService
 
         var missingConnectionPlan = _runLifecycleService.CreateMissingConnectionPlan();
         request.CurrentLogMessage.AddInnerMessageInUiThread(missingConnectionPlan.InnerLogMessage, DateTime.Now);
+    }
+
+    private static string BuildSqlPreview(string? query)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return "(no SQL text)";
+        }
+
+        string preview = LogMessageRedactor.Redact(query.Trim());
+        return preview.Length <= 1000 ? preview : preview[..1000] + "…";
     }
 
     private static bool IsNetezza(IDatabaseService service)

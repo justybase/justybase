@@ -1039,6 +1039,7 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
         }
 
         Title = Path.GetFileName(fileFullPath);
+        RefreshTitleSafetyPrefix();
 
         if (!string.Equals(FilePath, fileFullPath, StringComparison.Ordinal))
         {
@@ -1567,6 +1568,8 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
             SetProperty(ref _selectedConnectionIndex, value1, nameof(SelectedConnectionIndex));
         }
         OnPropertyChanged(nameof(DatabasesList));
+        RefreshConnectionSafetyBadge();
+        RefreshTitleSafetyPrefix();
         if (SelectedConnectionIndex >= 0 && SelectedConnectionIndex < SqlDocumentViewModelHelper.ConnectionsList.Count)
         {
             SelectedDatabase = SqlDocumentViewModelHelper.ConnectionsList[SelectedConnectionIndex].DefaultDatabase;

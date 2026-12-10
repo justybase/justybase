@@ -1,7 +1,10 @@
 using JustyBase.Common.Contracts;
 using JustyBase.Helpers.Shared;
 using JustyBase.PluginCommon.Contracts;
+using JustyBase.PluginCommon.Enums;
+using JustyBase.PluginCommon.Models;
 using JustyBase.Services;
+using JustyBase.Services.Audit;
 using JustyBase.Services.Documents;
 using Moq;
 
@@ -163,6 +166,67 @@ public sealed class SqlRunOrchestrationServiceTests
                 ref It.Ref<int>.IsAny,
                 exception),
             Times.Once);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ReadOnlyConnection_BlocksMutatingStatementBeforeExecution()
+    {
+        var databaseService = new Mock<IDatabaseService>();
+        var runPreparationService = new Mock<ISqlRunPreparationService>();
+        runPreparationService
+            .Setup(x => x.InitializeDatabaseServiceAsync("main"))
+            .ReturnsAsync(databaseService.Object);
+
+        var executionService = new Mock<ISqlExecutionService>(MockBehavior.Strict);
+        var executionStateService = new Mock<ISqlExecutionStateService>();
+        executionStateService.SetupProperty(x => x.GlobalAbortUpperBound, 0);
+
+        var appData = new Mock<IGeneralApplicationData>();
+        appData.SetupGet(x => x.LoginDataDic).Returns(new Dictionary<string, LoginDataModel>
+        {
+            ["MAIN"] = new LoginDataModel
+            {
+                ConnectionName = "MAIN",
+                Driver = "NetezzaSQL",
+                SafetyMode = ConnectionSafetyMode.ReadOnly
+            }
+        });
+        var audit = new Mock<IAuditService>();
+        var messageForUserTools = new Mock<IMessageForUserTools>();
+
+        var sut = new SqlRunOrchestrationService(
+            runPreparationService.Object,
+            executionService.Object,
+            executionStateService.Object,
+            Mock.Of<ISqlResultDispatcherService>(),
+            new DatabaseListSyncService(),
+            new SqlRunLifecycleService(),
+            Mock.Of<ISimpleLogger>(),
+            messageForUserTools.Object,
+            appData.Object,
+            audit.Object);
+
+        SqlRunOrchestrationRequest request = CreateRequest() with
+        {
+            ExecutionPlan = new SqlDocumentViewModelHelper.SqlExecutionPlan(
+                SingleCommand: false,
+                TabsWithRows: true,
+                TimeoutOverride: false,
+                ForcedTimeout: 30,
+                ContinueOnError: false,
+                SqlStatements: ["DELETE FROM t WHERE id = 1"]),
+            Query = "DELETE FROM t WHERE id = 1"
+        };
+
+        SqlRunOrchestrationResult result = await sut.ExecuteAsync(request);
+
+        Assert.Equal(SqlRunOrchestrationStatus.Skipped, result.Status);
+        executionService.VerifyNoOtherCalls();
+        audit.Verify(a => a.Record(It.Is<AuditEventDraft>(d =>
+            d.Outcome == AuditOutcomes.Blocked && d.Actor == AuditActors.User)), Times.Once);
+        messageForUserTools.Verify(m => m.ShowSimpleMessageBoxInstance(
+            It.Is<string>(s => s.Contains("read-only", StringComparison.OrdinalIgnoreCase)),
+            "Execution blocked"), Times.Once);
     }
 
     private static SqlRunOrchestrationService CreateService(

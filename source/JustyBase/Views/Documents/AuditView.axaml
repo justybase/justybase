@@ -1,0 +1,80 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:JustyBase.ViewModels.Documents"
+             xmlns:ce="using:AvaloniaEdit"
+             xmlns:audit="using:JustyBase.Services.Audit"
+             mc:Ignorable="d" d:DesignWidth="850" d:DesignHeight="450"
+             x:Class="JustyBase.Views.Documents.AuditView"
+             x:DataType="vm:AuditDocumentViewModel">
+  <UserControl.Styles>
+    <Style Selector="WrapPanel#auditToolbar > TextBox">
+      <Setter Property="Height" Value="26"/>
+      <Setter Property="MinHeight" Value="26"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Margin" Value="0 0 6 2"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="WrapPanel#auditToolbar > Button">
+      <Setter Property="Height" Value="26"/>
+      <Setter Property="MinHeight" Value="26"/>
+      <Setter Property="Padding" Value="8 2"/>
+      <Setter Property="Margin" Value="0 0 6 2"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="Auto,2*,3,*">
+    <WrapPanel Name="auditToolbar" Grid.Row="0" Orientation="Horizontal" Margin="4 4 4 0">
+      <TextBox Width="240"
+               PlaceholderText="Search connection, actor, class, outcome…"
+               Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+               ToolTip.Tip="Free-text filter over the stored audit fields (SQL text is never stored)"/>
+      <TextBox Width="260"
+               PlaceholderText="Correlation id filter…"
+               Text="{Binding CorrelationFilter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+               ToolTip.Tip="Exact correlation id of one run"/>
+      <Button Content="Refresh" Command="{Binding RefreshCommand}"
+              ToolTip.Tip="Reload audit events"/>
+      <Button Content="Copy JSON" Command="{Binding CopySelectedJsonCommand}"
+              ToolTip.Tip="Copy the selected event as JSON"/>
+    </WrapPanel>
+
+    <ListBox Grid.Row="1" Margin="4 0 4 0"
+             ItemsSource="{Binding Entries}"
+             SelectedItem="{Binding SelectedEntry}"
+             AutomationProperties.Name="AuditEntries">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="audit:AuditEventRecord">
+          <Grid ColumnDefinitions="150,90,*,130,90" Margin="2,1">
+            <TextBlock Grid.Column="0" Text="{Binding LocalTimeText}" FontSize="12"/>
+            <TextBlock Grid.Column="1" Text="{Binding Outcome}" FontSize="12" FontWeight="SemiBold"/>
+            <TextBlock Grid.Column="2" FontSize="12">
+              <Run Text="{Binding ConnectionName}"/>
+              <Run Text="  "/>
+              <Run Text="{Binding Actor}"/>
+            </TextBlock>
+            <TextBlock Grid.Column="3" Text="{Binding StatementClass}" FontSize="12"/>
+            <TextBlock Grid.Column="4" FontSize="12" HorizontalAlignment="Right">
+              <Run Text="{Binding DurationMs}"/>
+              <Run Text=" ms"/>
+            </TextBlock>
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+
+    <GridSplitter Grid.Row="2" MinHeight="3" Height="3"
+                  Background="{DynamicResource SystemAccentColor}"
+                  ResizeDirection="Rows"/>
+
+    <ce:TextEditor Grid.Row="3"
+                   ShowLineNumbers="False"
+                   FontFamily="Cascadia Code,JetBrains Mono,Consolas,Menlo,Monospace"
+                   IsReadOnly="True"
+                   Background="Transparent"
+                   Document="{Binding Doc}"
+                   FontSize="12"
+                   Margin="4"/>
+  </Grid>
+</UserControl>

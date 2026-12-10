@@ -33,6 +33,17 @@ public interface IGeneralApplicationData : IDatabaseInfo, ISomeEditorOptions, IR
     void SetSslMode(string name, string? sslMode);
 
     /// <summary>
+    /// Updates the safety guard settings (mode, environment tag, WHERE
+    /// requirement) of a saved connection. No-op when the connection does not
+    /// exist.
+    /// </summary>
+    void SetSafetyOptions(
+        string name,
+        JustyBase.PluginCommon.Enums.ConnectionSafetyMode safetyMode,
+        JustyBase.PluginCommon.Enums.ConnectionEnvironmentTag environmentTag,
+        bool? requireWhereForMutations);
+
+    /// <summary>
     /// Persists only the application config (config.json.enc), without
     /// touching the credentials file. Use this when only <c>Config</c>
     /// changed — rewriting credentials on every settings change multiplies

@@ -153,6 +153,7 @@
 				</MenuItem>
 			</Menu>
 			<Button Content="_History" Command="{Binding RunActionCommand}" CommandParameter="workspace.history" ToolTip.Tip="{Binding HistoryActionToolTip}"/>
+			<Button Content="_Audit" Command="{Binding RunActionCommand}" CommandParameter="workspace.audit" ToolTip.Tip="{Binding AuditActionToolTip}"/>
 			<Button Content="_Settings" Command="{Binding RunActionCommand}" CommandParameter="workspace.settings" ToolTip.Tip="{Binding SettingsActionToolTip}"/>
 			<Button Content="_Import" Command="{Binding RunActionCommand}" CommandParameter="workspace.import" ToolTip.Tip="{Binding ImportActionToolTip}"/>
 			<Button Content="_Shortcuts" Command="{Binding ShowKeymapEditorCommand}" ToolTip.Tip="{Binding KeymapActionToolTip}"/>

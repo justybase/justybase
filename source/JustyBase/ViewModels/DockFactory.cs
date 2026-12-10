@@ -577,6 +577,22 @@ public sealed class DockFactory(IGeneralApplicationData generalApplicationData, 
         RequiredMainDocumentDock.ActiveDockable = historyViewModel;
     }
 
+    public void AddAuditDocument(string? correlationId = null)
+        => OpenAuditDocument(correlationId);
+
+    public void OpenAuditDocument(string? correlationId = null)
+    {
+        AuditDocumentViewModel auditViewModel = _dockDocumentActivationService.EnsureDocument(
+            MainVisibleDockables,
+            _viewModelFactory.CreateAuditDocumentViewModel);
+        RequiredMainDocumentDock.ActiveDockable = auditViewModel;
+
+        if (!string.IsNullOrWhiteSpace(correlationId))
+        {
+            auditViewModel.ApplyCorrelationFilter(correlationId);
+        }
+    }
+
     public void AddSettingsDocument()
     {
         SettingsViewModel settingsViewModel = _dockDocumentActivationService.EnsureDocument(

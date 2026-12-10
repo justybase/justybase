@@ -1,4 +1,4 @@
-using System.Data;
+﻿using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
 using JustyBase.Ai.Services;
@@ -9,7 +9,10 @@ using JustyBase.Helpers;
 using JustyBase.PluginCommon.Contracts;
 using JustyBase.Common.Tools;
 using JustyBase.PluginCommon.Enums;
+using JustyBase.PluginCommon.Safety;
 using JustyBase.PluginCommons;
+using JustyBase.Services.Audit;
+using JustyBase.Services.Logging;
 
 namespace JustyBase.Services.Documents;
 
@@ -21,6 +24,7 @@ public class SqlExecutionService : ISqlExecutionService
     private readonly ISqlVariableProcessor _sqlVariableProcessor;
     private readonly IDatabaseServiceResolver _databaseServiceResolver;
     private readonly SqlExecutionErrorStore _sqlExecutionErrorStore;
+    private readonly IAuditService _auditService;
 
     public SqlExecutionService(
         IGeneralApplicationData generalApplicationData,
@@ -28,7 +32,8 @@ public class SqlExecutionService : ISqlExecutionService
         IMessageForUserTools messageForUserTools,
         ISqlVariableProcessor sqlVariableProcessor,
         IDatabaseServiceResolver databaseServiceResolver,
-        SqlExecutionErrorStore sqlExecutionErrorStore)
+        SqlExecutionErrorStore sqlExecutionErrorStore,
+        IAuditService? auditService = null)
     {
         _generalApplicationData = generalApplicationData;
         _simpleLogger = simpleLogger;
@@ -36,6 +41,7 @@ public class SqlExecutionService : ISqlExecutionService
         _sqlVariableProcessor = sqlVariableProcessor;
         _databaseServiceResolver = databaseServiceResolver;
         _sqlExecutionErrorStore = sqlExecutionErrorStore;
+        _auditService = auditService ?? SqliteAuditService.Shared;
     }
 
     public async Task ExecuteSqlAsync(
@@ -58,6 +64,10 @@ public class SqlExecutionService : ISqlExecutionService
         await Task.Run(async () =>
         {
             _sqlExecutionErrorStore.Clear();
+            string correlationId = string.IsNullOrWhiteSpace(executionPlan.CorrelationId)
+                ? Guid.NewGuid().ToString("N")
+                : executionPlan.CorrelationId;
+            string? readOnlyDisableSql = null;
             DbConnection con = bridge.GetConToGo(localDoPooling, keepConnectionOpenLocal, actualDatabaseService);
             bridge.ResetReconnectCounter();
 
@@ -81,6 +91,39 @@ public class SqlExecutionService : ISqlExecutionService
                         continue;
                     }
 
+                    // Per-statement safety gate: re-evaluated here (not only in
+                    // the orchestration layer) because a script can switch the
+                    // active connection mid-run via @change_connection.
+                    var classification = SqlStatementClassifier.Classify(sql);
+                    var safetySettings = SqlSafetyGate.Resolve(_generalApplicationData, selectedConnectionName);
+                    var safetyDecision = SqlSafetyGate.Evaluate(safetySettings, [classification]);
+                    if (safetyDecision.Kind == SqlSafetyDecisionKind.Blocked)
+                    {
+                        AuditStatement(sql, AuditOutcomes.Blocked, 0, null, safetyDecision.Message);
+                        bridge.AddLogMessage(safetyDecision.Message, LogMessageType.error, DateTime.Now, localTitle);
+                        bridge.AddToHistory(actualDatabaseService.Name, con.Database, sql, HistoryRunStatus.Failed, 0, safetyDecision.Message);
+                        return;
+                    }
+
+                    if (safetyDecision.Kind == SqlSafetyDecisionKind.ConfirmationRequired)
+                    {
+                        string preview = LogMessageRedactor.Redact(sql.Trim());
+                        if (preview.Length > 1000)
+                        {
+                            preview = preview[..1000] + "…";
+                        }
+
+                        bool confirmed = await _messageForUserTools.ShowConfirmationDialogAsync(
+                            safetyDecision.Message + Environment.NewLine + Environment.NewLine + preview,
+                            "Production connection — confirm execution");
+                        if (!confirmed)
+                        {
+                            AuditStatement(sql, AuditOutcomes.Blocked, 0, null, "User declined the production confirmation.");
+                            bridge.AddLogMessage("Skipped by user (production confirmation declined).", LogMessageType.error, DateTime.Now, localTitle);
+                            return;
+                        }
+                    }
+
                     await ExecuteSingleStatementAsync(sql, currentLocalSqlNumber);
                 }
 
@@ -100,6 +143,7 @@ public class SqlExecutionService : ISqlExecutionService
             {
                 if (!keepConnectionOpenLocal)
                 {
+                    ResetReadOnlySession();
                     con.Close();
                 }
             }
@@ -129,9 +173,11 @@ public class SqlExecutionService : ISqlExecutionService
                     configurator.ConfigureOpenConnection(con);
                 }
 
+                ApplyReadOnlySession();
+
                 actualDatabaseService.DbMessageAction += o =>
                 {
-            if (o?.StartsWith("QUERY PLAN:", StringComparison.Ordinal) == true)
+                    if (o?.StartsWith("QUERY PLAN:", StringComparison.Ordinal) == true)
                     {
                         _messageForUserTools.ShowSimpleMessageBoxInstance(o);
                     }
@@ -199,6 +245,7 @@ public class SqlExecutionService : ISqlExecutionService
                     return;
                 }
 
+                ResetReadOnlySession();
                 con.Close();
                 selectedConnectionName = connectionToSwitch;
                 IDatabaseService switchedService = await Task.Run(() => _databaseServiceResolver.GetDatabaseService(_generalApplicationData, selectedConnectionName, delayCache: true))
@@ -210,6 +257,7 @@ public class SqlExecutionService : ISqlExecutionService
                     con.Open();
                 }
                 ConfigureConnectionForDriver();
+                ApplyReadOnlySession();
                 bridge.RefreshDatabaseList(actualDatabaseService);
             }
 
@@ -250,6 +298,7 @@ public class SqlExecutionService : ISqlExecutionService
                                     HistoryRunStatus.Cancelled,
                                     statementSw.ElapsedMilliseconds,
                                     errorMessage: null);
+                                AuditStatement(sql, AuditOutcomes.Cancelled, statementSw.ElapsedMilliseconds, null, null);
                                 return;
                             }
 
@@ -259,7 +308,7 @@ public class SqlExecutionService : ISqlExecutionService
                             string shortQuery = cmd.CommandText[..len].Trim().ReplaceLineEndings(" ");
                             bridge.AddLogMessage($"started {shortQuery}", LogMessageType.ok, DateTime.Now, localTitle);
 
-                            await HandleReaderResultsAsync(rdr, cmd, shortQuery, sql, currentLocalSqlNumber, forceAnotherOption, inlineExportMatch, exportUpFrontRowCount);
+                            long? rowsAffected = await HandleReaderResultsAsync(rdr, cmd, shortQuery, sql, currentLocalSqlNumber, forceAnotherOption, inlineExportMatch, exportUpFrontRowCount);
 
                             bridge.AddLogMessage($"finished [{cmd.CommandText[..len].Trim().Replace('\n', ' ').Replace('\r', ' ')} ...]", LogMessageType.ok, DateTime.Now, localTitle);
                             bridge.AddToHistory(
@@ -269,6 +318,7 @@ public class SqlExecutionService : ISqlExecutionService
                                 HistoryRunStatus.Success,
                                 statementSw.ElapsedMilliseconds,
                                 errorMessage: null);
+                            AuditStatement(sql, AuditOutcomes.Success, statementSw.ElapsedMilliseconds, rowsAffected, null);
                             return;
                         }
                         catch (Exception exx1)
@@ -309,6 +359,7 @@ public class SqlExecutionService : ISqlExecutionService
                                             HistoryRunStatus.Failed,
                                             statementSw.ElapsedMilliseconds,
                                             openEx.Message);
+                                        AuditStatement(sql, AuditOutcomes.Failed, statementSw.ElapsedMilliseconds, null, openEx.Message);
                                         return;
                                     }
 
@@ -325,6 +376,12 @@ public class SqlExecutionService : ISqlExecutionService
                                 cmd.CommandText,
                                 isCancelled ? HistoryRunStatus.Cancelled : HistoryRunStatus.Failed,
                                 statementSw.ElapsedMilliseconds,
+                                exx1.Message);
+                            AuditStatement(
+                                sql,
+                                isCancelled ? AuditOutcomes.Cancelled : AuditOutcomes.Failed,
+                                statementSw.ElapsedMilliseconds,
+                                null,
                                 exx1.Message);
                             if (!executionPlan.ContinueOnError && exx1.Message != "ERROR: Query was cancelled.")
                             {
@@ -366,7 +423,7 @@ public class SqlExecutionService : ISqlExecutionService
                 bridge.TrackQueryState(globalQueryNumber, cmd, SqlCommandState.started);
 
                 CommandBehavior cb = CommandBehavior.SequentialAccess;
-            if (option.StartsWith(".csv", StringComparison.Ordinal))
+                if (option.StartsWith(".csv", StringComparison.Ordinal))
                 {
                     cb = CommandBehavior.Default;
                 }
@@ -402,27 +459,29 @@ public class SqlExecutionService : ISqlExecutionService
                 }
             }
 
-            async Task HandleReaderResultsAsync(DbDataReader rdr, DbCommand cmd, string shortQuery, string sql, int currentLocalSqlNumber, string forceAnotherOption, System.Text.RegularExpressions.Match inlineExportMatch, long? exportUpFrontRowCount)
+            async Task<long?> HandleReaderResultsAsync(DbDataReader rdr, DbCommand cmd, string shortQuery, string sql, int currentLocalSqlNumber, string forceAnotherOption, System.Text.RegularExpressions.Match inlineExportMatch, long? exportUpFrontRowCount)
             {
+                long? rowsAffected = null;
                 while (true)
                 {
-            if (string.IsNullOrEmpty(forceAnotherOption) && option.StartsWith("Grid", StringComparison.Ordinal) && rdr.FieldCount > 0)
+                    if (string.IsNullOrEmpty(forceAnotherOption) && option.StartsWith("Grid", StringComparison.Ordinal) && rdr.FieldCount > 0)
                     {
                         bridge.HandleStandardGrid(actualDatabaseService, $"{localTitle}_{currentLocalSqlNumber}", query, null, executionPlan.TabsWithRows, globalQueryNumber, rdr, cmd, shortQuery);
                     }
-            else if ((forceAnotherOption == "@expXlsx"
-                || option.StartsWith(".xlsb", StringComparison.Ordinal)
-                || option.StartsWith(".xlsx", StringComparison.Ordinal)) && !string.IsNullOrWhiteSpace(filePathToExport))
+                    else if ((forceAnotherOption == "@expXlsx"
+                        || option.StartsWith(".xlsb", StringComparison.Ordinal)
+                        || option.StartsWith(".xlsx", StringComparison.Ordinal)) && !string.IsNullOrWhiteSpace(filePathToExport))
                     {
                         await HandleExcelExportAsync(rdr, sql);
                     }
-            else if ((forceAnotherOption == "@expCsv" || option.Contains(".csv", StringComparison.Ordinal) || option.StartsWith(".parquet", StringComparison.Ordinal)) && !string.IsNullOrWhiteSpace(filePathToExport))
+                    else if ((forceAnotherOption == "@expCsv" || option.Contains(".csv", StringComparison.Ordinal) || option.StartsWith(".parquet", StringComparison.Ordinal)) && !string.IsNullOrWhiteSpace(filePathToExport))
                     {
                         await HandleCsvParquetExportAsync(rdr, inlineExportMatch, exportUpFrontRowCount);
                     }
 
                     if (rdr.RecordsAffected != -1)
                     {
+                        rowsAffected = (rowsAffected ?? 0) + rdr.RecordsAffected;
                         bridge.HandleAnotherResult(null, rdr);
                     }
 
@@ -436,6 +495,8 @@ public class SqlExecutionService : ISqlExecutionService
                         break;
                     }
                 }
+
+                return rowsAffected;
             }
 
             Task HandleExcelExportAsync(DbDataReader rdr, string sql)
@@ -495,17 +556,17 @@ public class SqlExecutionService : ISqlExecutionService
                 }
 
                 await rdr.HandleCsvOrParquetOutput(filePathToExport, opt, ProgressAction2).ConfigureAwait(false);
-                }
+            }
 
-                void ConfigureConnectionForDriver()
+            void ConfigureConnectionForDriver()
+            {
+                if (actualDatabaseService is IDatabaseConnectionConfigurator configurator)
                 {
-                    if (actualDatabaseService is IDatabaseConnectionConfigurator configurator)
-                    {
-                        configurator.ConfigureOpenConnection(con);
-                    }
+                    configurator.ConfigureOpenConnection(con);
                 }
+            }
 
-                void HandleStatementError(Exception exx1, DbCommand cmd, string sql, int currentLocalSqlNumber)
+            void HandleStatementError(Exception exx1, DbCommand cmd, string sql, int currentLocalSqlNumber)
             {
                 _sqlExecutionErrorStore.Record(exx1, localTitle, selectedConnectionName, selectedDatabase);
                 if (exx1.Message is not null
@@ -561,6 +622,76 @@ public class SqlExecutionService : ISqlExecutionService
                 catch (Exception ex)
                 {
                     _simpleLogger.TrackError(ex, isCrash: false);
+                }
+            }
+
+            void AuditStatement(string sql, string outcome, long durationMs, long? rowsAffected, string? errorMessage)
+            {
+                var classification = SqlStatementClassifier.Classify(sql);
+                _auditService.Record(new AuditEventDraft(
+                    AuditActors.User,
+                    selectedConnectionName,
+                    con.Database,
+                    actualDatabaseService.DatabaseType.ToString(),
+                    classification.Class,
+                    sql,
+                    durationMs,
+                    outcome,
+                    RowsAffected: rowsAffected,
+                    ErrorMessage: errorMessage,
+                    CorrelationId: correlationId));
+            }
+
+            void ApplyReadOnlySession()
+            {
+                var settings = SqlSafetyGate.Resolve(_generalApplicationData, selectedConnectionName);
+                if (settings.Mode != ConnectionSafetyMode.ReadOnly
+                    || actualDatabaseService.Capabilities?.SupportsReadOnlySession != true)
+                {
+                    return;
+                }
+
+                var sessionSql = SqlSafetyGate.GetReadOnlySessionSql(actualDatabaseService.DatabaseType);
+                if (sessionSql is null)
+                {
+                    return;
+                }
+
+                try
+                {
+                    using var cmd = con.CreateCommand();
+                    cmd.CommandText = sessionSql.Value.EnableSql;
+                    cmd.ExecuteNonQuery();
+                    readOnlyDisableSql = sessionSql.Value.DisableSql;
+                    bridge.AddLogMessage("Read-only session enabled (server-side).", LogMessageType.ok, DateTime.Now, localTitle);
+                }
+                catch (Exception ex)
+                {
+                    _simpleLogger.TrackError(ex, isCrash: false);
+                    bridge.AddLogMessage($"Could not enable the server read-only session: {ex.Message}", LogMessageType.error, DateTime.Now, localTitle);
+                }
+            }
+
+            void ResetReadOnlySession()
+            {
+                if (readOnlyDisableSql is null)
+                {
+                    return;
+                }
+
+                try
+                {
+                    using var cmd = con.CreateCommand();
+                    cmd.CommandText = readOnlyDisableSql;
+                    cmd.ExecuteNonQuery();
+                }
+                catch (Exception ex)
+                {
+                    _simpleLogger.TrackError(ex, isCrash: false);
+                }
+                finally
+                {
+                    readOnlyDisableSql = null;
                 }
             }
         });

@@ -221,6 +221,8 @@ public static class ServiceCollectionExtensions
         collection.AddTransient<SqlDocumentViewModel>();
         collection.AddTransient<SqlResultsViewModel>();
         collection.AddTransient<HistoryViewModel>();
+        collection.AddSingleton<Services.Audit.IAuditService>(_ => Services.Audit.SqliteAuditService.Shared);
+        collection.AddTransient<AuditDocumentViewModel>();
 #if AI
         collection.AddSingleton<AiChatViewModel>();
         collection.AddSingleton<Services.Ai.IAiChatNavigator, Services.Ai.AiChatNavigator>();

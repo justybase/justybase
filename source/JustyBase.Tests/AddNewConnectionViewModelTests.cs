@@ -1,7 +1,9 @@
 using CommunityToolkit.Mvvm.Input;
 using Dock.Model.Core;
 using JustyBase.Common.Contracts;
+using JustyBase.Common.Models;
 using JustyBase.PluginCommon.Contracts;
+using JustyBase.PluginCommon.Enums;
 using JustyBase.PluginCommon.Models;
 using JustyBase.Services;
 using JustyBase.Services.Documents;
@@ -187,5 +189,63 @@ public class AddNewConnectionViewModelTests
         appData.Verify(x => x.SetAccessOptions(
             "MYACCESS_CLONE",
             It.Is<AccessConnectionOptions>(o => o.ReadOnly == true)), Times.Once);
+    }
+
+    [Fact]
+    public void SelectingSavedConnection_LoadsSafetyFields()
+    {
+        var saved = SavedConnection();
+        saved.SafetyMode = ConnectionSafetyMode.Production;
+        saved.EnvironmentTag = ConnectionEnvironmentTag.Prod;
+        saved.RequireWhereForMutations = true;
+        var loginDic = new Dictionary<string, LoginDataModel>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["SAVED"] = saved,
+        };
+        var resolver = new Mock<IDatabaseServiceResolver>();
+        AddNewConnectionViewModel vm = CreateViewModel(loginDic, resolver);
+
+        vm.SelectedConnection = new ConnectionItem("SAVED", DatabaseTypeEnum.NetezzaSQL)
+        {
+            DatabaseList = [],
+            DefaultDatabase = string.Empty
+        };
+
+        Assert.Equal(nameof(ConnectionSafetyMode.Production), vm.SelectedSafetyMode);
+        Assert.Equal(nameof(ConnectionEnvironmentTag.Prod), vm.SelectedEnvironmentTag);
+        Assert.True(vm.RequireWhereForMutations);
+    }
+
+    [Fact]
+    public async Task SavingConnection_PersistsSafetyFieldsThroughService()
+    {
+        var loginDic = new Dictionary<string, LoginDataModel>(StringComparer.OrdinalIgnoreCase);
+        var appData = new Mock<IGeneralApplicationData>();
+        appData.SetupGet(x => x.LoginDataDic).Returns(loginDic);
+        appData.Setup(x => x.AddToOrEditLoginData(
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+            .Returns(true);
+
+        var vm = new AddNewConnectionViewModel(
+            Mock.Of<IFactory>(),
+            appData.Object,
+            Mock.Of<IMessageForUserTools>(),
+            ISimpleLogger.EmptyLogger,
+            Mock.Of<IAvaloniaSpecificHelpers>(),
+            Mock.Of<IDatabaseServiceResolver>());
+        FillProbeForm(vm);
+        vm.SelectedSafetyMode = nameof(ConnectionSafetyMode.ReadOnly);
+        vm.SelectedEnvironmentTag = nameof(ConnectionEnvironmentTag.Test);
+        vm.RequireWhereForMutations = true;
+        Assert.True(vm.CanSave);
+
+        await ((AsyncRelayCommand)vm.AddNewCommand).ExecuteAsync(null);
+
+        appData.Verify(x => x.SetSafetyOptions(
+            "PROBE_NEW",
+            ConnectionSafetyMode.ReadOnly,
+            ConnectionEnvironmentTag.Test,
+            true), Times.Once);
     }
 }

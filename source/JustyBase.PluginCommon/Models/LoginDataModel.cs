@@ -1,4 +1,5 @@
 ﻿using System.Text.Json.Serialization;
+using JustyBase.PluginCommon.Enums;
 
 namespace JustyBase.PluginCommon.Models;
 
@@ -10,7 +11,7 @@ public sealed class LoginDataModel
     [JsonPropertyName("port")]
     public string? Port { get; set; }
     public string? UserName { get; set; }
-    
+
     /// <summary>
     /// CRITICAL SECURITY: This field contains sensitive credential data.
     /// NEVER expose this field to AI agents, logs, or any external output.
@@ -44,6 +45,28 @@ public sealed class LoginDataModel
 
     /// <summary>Generic TLS mode label; see <see cref="DbConnectionOptions.SslMode"/>.</summary>
     public string? SslMode { get; set; }
+
+    /// <summary>
+    /// Safety guard applied to statements executed over this connection
+    /// (normal / read-only / production). Older credential files deserialize
+    /// to <see cref="ConnectionSafetyMode.Normal"/>.
+    /// </summary>
+    public ConnectionSafetyMode SafetyMode { get; set; } = ConnectionSafetyMode.Normal;
+
+    /// <summary>Optional environment display tag (Dev/Test/Prod) shown next to the connection.</summary>
+    public ConnectionEnvironmentTag EnvironmentTag { get; set; } = ConnectionEnvironmentTag.Unspecified;
+
+    /// <summary>
+    /// When set, UPDATE/DELETE/MERGE without a WHERE clause is rejected on this
+    /// connection. Null means automatic: required on production connections,
+    /// optional elsewhere.
+    /// </summary>
+    public bool? RequireWhereForMutations { get; set; }
+
+    /// <summary>Effective WHERE requirement after applying the production default.</summary>
+    [JsonIgnore]
+    public bool RequireWhereForMutationsEffective
+        => RequireWhereForMutations ?? SafetyMode == ConnectionSafetyMode.Production;
 }
 
 /// <summary>

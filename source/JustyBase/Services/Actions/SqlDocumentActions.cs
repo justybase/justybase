@@ -219,6 +219,7 @@ public static class WorkspaceActions
     public const string Terminal = "workspace.terminal";
     public const string FocusFileSearch = "workspace.focusFileSearch";
     public const string History = "workspace.history";
+    public const string Audit = "workspace.audit";
     public const string Settings = "workspace.settings";
     public const string Import = "workspace.import";
     public const string Keymap = "workspace.keymap";
@@ -245,6 +246,8 @@ public static class WorkspaceActions
             main => main.FocusFilesSearchCommand);
         Add(registry, History, "Query History", "View", "Ctrl+H",
             main => main.ShowHistoryCommand);
+        Add(registry, Audit, "Audit Log", "View", "Ctrl+Shift+A",
+            main => main.ShowAuditCommand);
         Add(registry, Settings, "Settings", "View", "Ctrl+Alt+S",
             main => main.ShowSettingsCommand);
         Add(registry, Import, "Import Data…", "Data", "Ctrl+Shift+I",

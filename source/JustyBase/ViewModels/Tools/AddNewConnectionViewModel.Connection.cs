@@ -5,6 +5,7 @@ using JustyBase.Common.Contracts;
 using JustyBase.Common.Models;
 using JustyBase.Helpers.Shared;
 using JustyBase.PluginCommon.Contracts;
+using JustyBase.PluginCommon.Enums;
 using JustyBase.PluginCommon.Models;
 using JustyBase.PluginDatabaseBase.Database;
 using JustyBase.Services;
@@ -239,6 +240,9 @@ public sealed partial class AddNewConnectionViewModel
             Db2Options = BuildDb2Options(),
             SshOptions = BuildSshOptions(),
             SslMode = BuildSslMode(),
+            SafetyMode = BuildSafetyMode(),
+            EnvironmentTag = BuildEnvironmentTag(),
+            RequireWhereForMutations = RequireWhereForMutations ? true : null,
         };
 
         try
@@ -472,6 +476,9 @@ public sealed partial class AddNewConnectionViewModel
             SshUserName = data.SshOptions?.UserName ?? string.Empty;
             SshIdentityFile = data.SshOptions?.IdentityFile ?? string.Empty;
             SslMode = data.SslMode ?? string.Empty;
+            SelectedSafetyMode = data.SafetyMode.ToString();
+            SelectedEnvironmentTag = data.EnvironmentTag.ToString();
+            RequireWhereForMutations = data.RequireWhereForMutations ?? false;
         }
     }
 
@@ -546,6 +553,9 @@ public sealed partial class AddNewConnectionViewModel
             SshUserName = string.Empty;
             SshIdentityFile = string.Empty;
             SslMode = string.Empty;
+            SelectedSafetyMode = nameof(ConnectionSafetyMode.Normal);
+            SelectedEnvironmentTag = nameof(ConnectionEnvironmentTag.Unspecified);
+            RequireWhereForMutations = false;
             HasConnectionTestResult = false;
             ConnectionTestStatus = string.Empty;
             ConnectionTestDetails = string.Empty;
@@ -613,6 +623,21 @@ public sealed partial class AddNewConnectionViewModel
 
     public static IReadOnlyList<string> SslModeOptions { get; } =
         ["", "Disable", "Prefer", "Require", "VerifyCA", "VerifyFull"];
+
+    [ObservableProperty]
+    public partial string SelectedSafetyMode { get; set; } = nameof(ConnectionSafetyMode.Normal);
+
+    [ObservableProperty]
+    public partial string SelectedEnvironmentTag { get; set; } = nameof(ConnectionEnvironmentTag.Unspecified);
+
+    [ObservableProperty]
+    public partial bool RequireWhereForMutations { get; set; }
+
+    public static IReadOnlyList<string> SafetyModeOptions { get; } =
+        [nameof(ConnectionSafetyMode.Normal), nameof(ConnectionSafetyMode.ReadOnly), nameof(ConnectionSafetyMode.Production)];
+
+    public static IReadOnlyList<string> EnvironmentTagOptions { get; } =
+        [nameof(ConnectionEnvironmentTag.Unspecified), nameof(ConnectionEnvironmentTag.Dev), nameof(ConnectionEnvironmentTag.Test), nameof(ConnectionEnvironmentTag.Prod)];
 
     public bool IsSshVisible => SelectedDriver is { UsesFilePath: false };
 
@@ -790,6 +815,11 @@ public sealed partial class AddNewConnectionViewModel
         _generalApplicationData.SetDb2Options(connectionName, BuildDb2Options());
         _generalApplicationData.SetSshOptions(connectionName, BuildSshOptions());
         _generalApplicationData.SetSslMode(connectionName, BuildSslMode());
+        _generalApplicationData.SetSafetyOptions(
+            connectionName,
+            BuildSafetyMode(),
+            BuildEnvironmentTag(),
+            RequireWhereForMutations ? true : null);
     }
 
     private SshTunnelOptions? BuildSshOptions()
@@ -815,6 +845,16 @@ public sealed partial class AddNewConnectionViewModel
 
     private string? BuildSslMode() =>
         SupportsSslMode && !string.IsNullOrWhiteSpace(SslMode) ? SslMode.Trim() : null;
+
+    private ConnectionSafetyMode BuildSafetyMode()
+        => Enum.TryParse<ConnectionSafetyMode>(SelectedSafetyMode, ignoreCase: true, out ConnectionSafetyMode mode)
+            ? mode
+            : ConnectionSafetyMode.Normal;
+
+    private ConnectionEnvironmentTag BuildEnvironmentTag()
+        => Enum.TryParse<ConnectionEnvironmentTag>(SelectedEnvironmentTag, ignoreCase: true, out ConnectionEnvironmentTag tag)
+            ? tag
+            : ConnectionEnvironmentTag.Unspecified;
 
     private Db2ConnectionOptions? BuildDb2Options()
     {

@@ -39,6 +39,11 @@ public interface IActiveDocumentManager
     void OpenSchemaDiagramDocument(string? connectionName = null, string? database = null, string? schema = null);
 
     /// <summary>
+    /// Opens (or focuses) the audit log document, optionally filtered to one run correlation id.
+    /// </summary>
+    void OpenAuditDocument(string? correlationId = null);
+
+    /// <summary>
     /// Opens the Import document in quick-import mode for the given source and runs it to
     /// completion; completes when the import finishes.
     /// </summary>

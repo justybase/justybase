@@ -78,6 +78,19 @@ processes are removed at startup.
 
 Details and settings: [RESULT_STORE.md](RESULT_STORE.md).
 
+## Connection safety and audit
+
+Each saved connection has a safety mode (Normal / Read-only / Production), an
+environment tag and a WHERE requirement. `SqlStatementClassifier` ranks every
+statement (metadata/read/write/destructive/admin) and `SqlSafetyGate` enforces
+the mode twice per run — in `SqlRunOrchestrationService` for the whole script
+and per-statement in `SqlExecutionService` (which also covers
+`@change_connection` switches) — with a server-side read-only session where
+the driver declares `SupportsReadOnlySession`. Every executed or blocked
+statement is appended to the SQLite audit log (`audit.db`, fingerprint only,
+never SQL text, per-run correlation id); the Audit Log document
+(`Ctrl+Shift+A`) browses it. Details: [SAFETY_AND_AUDIT.md](SAFETY_AND_AUDIT.md).
+
 ## Plugins
 
 Each engine plugin:

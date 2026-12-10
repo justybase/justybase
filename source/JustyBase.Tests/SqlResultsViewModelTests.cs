@@ -133,7 +133,86 @@ public sealed class SqlResultsViewModelTests
         Assert.Equal("", vm.FindResultSummary);
     }
 
-    private static SqlResultsViewModel CreateViewModel()
+    [Fact]
+    public void ShowExplainPlanTree_WithMultiColumnResult_ShowsHintInsteadOfOpeningDocument()
+    {
+        var messages = new Mock<IMessageForUserTools>();
+        var documents = new Mock<IActiveDocumentManager>();
+        using var vm = CreateViewModel(messages, documents);
+        vm.Title = "Document7_0";
+        vm.CurrentResultsTable.Headers.Add("QUANTITY");
+        vm.CurrentResultsTable.Headers.Add("CUSTOMER_ID");
+        vm.CurrentResultsTable.Headers.Add("EVENT_TS");
+        vm.CurrentResultsTable.TypeCodes.Add(TypeCode.Int32);
+        vm.CurrentResultsTable.TypeCodes.Add(TypeCode.Int32);
+        vm.CurrentResultsTable.TypeCodes.Add(TypeCode.DateTime);
+
+        vm.ShowExplainPlanTreeCommand.Execute(null);
+
+        documents.Verify(
+            x => x.OpenExplainPlanDocument(It.IsAny<IReadOnlyList<string>>(), It.IsAny<string?>()),
+            Times.Never);
+        messages.Verify(
+            x => x.ShowSimpleMessageBoxInstance(
+                It.Is<string>(message => message.Contains("EXPLAIN", StringComparison.Ordinal)),
+                "Explain plan tree"),
+            Times.Once);
+    }
+
+    [Fact]
+    public void ShowExplainPlanTree_WithSingleNumericColumn_ShowsHint()
+    {
+        var messages = new Mock<IMessageForUserTools>();
+        var documents = new Mock<IActiveDocumentManager>();
+        using var vm = CreateViewModel(messages, documents);
+        vm.CurrentResultsTable.Headers.Add("QUANTITY");
+        vm.CurrentResultsTable.TypeCodes.Add(TypeCode.Int32);
+        vm.CurrentResultsTable.DataTypeNames.Add("INTEGER");
+        vm.CurrentResultsTable.FilteredRows.Add(new TableRow { Fields = [5] });
+
+        vm.ShowExplainPlanTreeCommand.Execute(null);
+
+        documents.Verify(
+            x => x.OpenExplainPlanDocument(It.IsAny<IReadOnlyList<string>>(), It.IsAny<string?>()),
+            Times.Never);
+        messages.Verify(
+            x => x.ShowSimpleMessageBoxInstance(
+                It.Is<string>(message => message.Contains("EXPLAIN", StringComparison.Ordinal)),
+                "Explain plan tree"),
+            Times.Once);
+    }
+
+    [Fact]
+    public void ShowExplainPlanTree_WithSingleTextColumn_OpensPlanDocument()
+    {
+        var messages = new Mock<IMessageForUserTools>();
+        var documents = new Mock<IActiveDocumentManager>();
+        using var vm = CreateViewModel(messages, documents);
+        vm.Title = "PLAN";
+        vm.CurrentResultsTable.Headers.Add("QUERY PLAN");
+        vm.CurrentResultsTable.TypeCodes.Add(TypeCode.String);
+        vm.CurrentResultsTable.DataTypeNames.Add("VARCHAR");
+        vm.CurrentResultsTable.FilteredRows.Add(new TableRow { Fields = ["Seq Scan on orders"] });
+        vm.CurrentResultsTable.FilteredRows.Add(new TableRow { Fields = ["  ->  Hash Join"] });
+
+        vm.ShowExplainPlanTreeCommand.Execute(null);
+
+        documents.Verify(
+            x => x.OpenExplainPlanDocument(
+                It.Is<IReadOnlyList<string>>(lines =>
+                    lines.Count == 2
+                    && lines[0] == "Seq Scan on orders"
+                    && lines[1] == "  ->  Hash Join"),
+                "PLAN"),
+            Times.Once);
+        messages.Verify(
+            x => x.ShowSimpleMessageBoxInstance(It.IsAny<string>(), It.IsAny<string>()),
+            Times.Never);
+    }
+
+    private static SqlResultsViewModel CreateViewModel(
+        Mock<IMessageForUserTools>? messages = null,
+        Mock<IActiveDocumentManager>? documents = null)
     {
         var appData = new Mock<IGeneralApplicationData>();
         appData.SetupProperty(x => x.Config, new AppOptions());
@@ -142,10 +221,10 @@ public sealed class SqlResultsViewModelTests
             Mock.Of<IAvaloniaSpecificHelpers>(),
             Mock.Of<IClipboardService>(),
             appData.Object,
-            Mock.Of<IMessageForUserTools>(),
+            messages?.Object ?? Mock.Of<IMessageForUserTools>(),
             ISimpleLogger.EmptyLogger,
             Mock.Of<IResultGridActionRoutingService>(),
-            Mock.Of<IActiveDocumentManager>(),
+            documents?.Object ?? Mock.Of<IActiveDocumentManager>(),
             new ResultGridClipboardService());
     }
 }

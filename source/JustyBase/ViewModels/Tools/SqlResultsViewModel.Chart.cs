@@ -16,7 +16,7 @@ public sealed partial class SqlResultsViewModel
     [RelayCommand]
     private void ShowChart()
     {
-        var snapshot = ReadResultSnapshot(ChartSnapshotMaxRows);
+        var snapshot = ReadResultSnapshot(ChartSnapshotMaxRows, "Chart");
         if (snapshot is null)
         {
             _messageForUserTools.ShowSimpleMessageBoxInstance(
@@ -32,12 +32,20 @@ public sealed partial class SqlResultsViewModel
     [RelayCommand]
     private void ShowExplainPlanTree()
     {
-        var snapshot = ReadResultSnapshot(ChartSnapshotMaxRows);
-        if (snapshot is null)
+        // EXPLAIN output is a single text column. Taking column 0 of a normal result
+        // (for example QUANTITY) renders meaningless "plan" lines, so reject that shape
+        // before opening a document.
+        if (HasError || CurrentResultsTable.Headers.Count != 1)
         {
-            _messageForUserTools.ShowSimpleMessageBoxInstance(
-                "Explain tree needs a result holding EXPLAIN output (run an EXPLAIN query first).",
-                "Explain plan tree");
+            ShowExplainPlanTreeHint();
+            return;
+        }
+
+        var snapshot = ReadResultSnapshot(ChartSnapshotMaxRows, "Explain plan tree");
+        if (snapshot is null
+            || snapshot.Value.TypeCodes[0] is not (TypeCode.String or TypeCode.Object))
+        {
+            ShowExplainPlanTreeHint();
             return;
         }
 
@@ -47,7 +55,15 @@ public sealed partial class SqlResultsViewModel
         _activeDocumentManager.OpenExplainPlanDocument(lines, Title);
     }
 
-    private (List<string> Headers, List<TypeCode> TypeCodes, List<object?[]> Rows)? ReadResultSnapshot(int maxRows)
+    private void ShowExplainPlanTreeHint()
+        => _messageForUserTools.ShowSimpleMessageBoxInstance(
+            "Explain tree needs the text output of an EXPLAIN query (a single text column). " +
+            "Run EXPLAIN <query> first, then press Explain tree on that result.",
+            "Explain plan tree");
+
+    private (List<string> Headers, List<TypeCode> TypeCodes, List<object?[]> Rows)? ReadResultSnapshot(
+        int maxRows,
+        string actionTitle)
     {
         if (HasError || CurrentResultsTable.Headers.Count == 0)
         {
@@ -89,7 +105,7 @@ public sealed partial class SqlResultsViewModel
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _simpleLogger.TrackError(ex, isCrash: false);
-            _messageForUserTools.ShowSimpleMessageBoxInstance(ex.Message, "Chart");
+            _messageForUserTools.ShowSimpleMessageBoxInstance(ex.Message, actionTitle);
             return null;
         }
         finally

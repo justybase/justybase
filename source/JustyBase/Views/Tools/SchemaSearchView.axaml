@@ -59,7 +59,9 @@
 	</UserControl.Resources>
 	<Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Focusable="True">
 		<Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0 2 2 0">
-			<Grid Grid.Column="0" ColumnDefinitions="*,Auto" MaxWidth="240">
+			<!-- No MaxWidth here: a stretched box with MaxWidth is centred inside the
+			     star column and leaves a gap left of the search box at tool widths. -->
+			<Grid Grid.Column="0" ColumnDefinitions="*,Auto">
 				<TextBox Name="tb"
 						 Margin="0 2 0 0"
 						 Text="{Binding SearchText}"
@@ -67,7 +69,6 @@
 						 TextAlignment="Left"
 						 UseFloatingPlaceholder="False"
 						 MinWidth="48"
-						 MaxWidth="240"
 						 MaxLength="150"
 						 HorizontalAlignment="Stretch"
 						 ToolTip.Tip="Search objects, columns (also by their table), comments and optionally definitions."

@@ -48,7 +48,10 @@ public sealed partial class ExplainPlanDocumentViewModel : DocumentBaseVM
         Roots = roots;
         HasTree = hasStructure && roots.Count > 0;
         RawText = string.Join(Environment.NewLine, planLines);
-        SummaryText = string.Join("  ·  ", summaryLines);
+        string summary = string.Join("  ·  ", summaryLines);
+        SummaryText = HasTree || summary.Length > 0 || planLines.Count == 0
+            ? summary
+            : "No plan structure detected — showing the raw output.";
         Title = string.IsNullOrWhiteSpace(sourceTitle)
             ? "Explain plan"
             : $"Explain plan: {Truncate(sourceTitle.Trim(), 48)}";

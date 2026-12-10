@@ -48,6 +48,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Schema search no longer leaves an empty strip left of the query box. The box was stretched with `MaxWidth="240"`, so Avalonia centred it inside the star column and the gap grew with the pane; it now starts at the pane edge and fills the free width.
+- **Explain tree** now rejects results that are not EXPLAIN output (more than one column, or a non-text first column) and explains what to run instead of rendering the first column as plan lines. A single-column plan the parser cannot structure shows a **No plan structure detected** hint above the raw output.
 - The connection safety gate now splits single-command batches (`Ctrl+F5`, export modes) before classifying them, so `SELECT 1; DROP TABLE t;` can no longer slip past a read-only connection behind the leading read. Control commands (`@sleep`, `@extract`, `@compress`, `@change_connection`, `declare &var`) are treated as non-SQL and `@expCsv`/`@expXlsx` wrappers are classified by their inner query. AI executions use the same split, server-side read-only session and SQL preview.
 - A production run asks for confirmation once per connection instead of once per statement (and once more only when `@change_connection` switches to another production connection). The WHERE requirement now only counts a top-level `WHERE`, so `UPDATE t SET c = (SELECT … WHERE …)` is still blocked, and `MERGE` (scoped by `ON`) is no longer rejected by that rule.
 - The connection dialog stores the WHERE rule as automatic (null) or explicit on/off, so a production connection can opt out or a normal connection can opt in without the setting collapsing back to the default on save.

@@ -37,9 +37,40 @@ public sealed class SchemaSearchToolbarHeadlessTests : HeadlessSessionTestBase
         Assert.False(more!.IsVisible);
         Assert.NotNull(more.Flyout);
         Assert.True(search!.Bounds.Width >= 48);
+        Point searchStart = search.TranslatePoint(new Point(0, 0), view)!.Value;
+        Assert.True(searchStart.X <= 2,
+            $"the search box starts at {searchStart.X:0}, leaving a gap left of the pane edge");
         Point filterRight = filter!.TranslatePoint(new Point(filter.Bounds.Width, 0), view)!.Value;
         Assert.True(filterRight.X <= view.Bounds.Width + 0.5,
             $"the filter button ends at {filterRight.X:0} in a {view.Bounds.Width:0} pane");
+
+        window.Close();
+    });
+
+    [Fact]
+    public Task WidePane_KeepsSearchBoxAtTheLeftEdge() => RunOnUi(() =>
+    {
+        var view = new SchemaSearchView();
+        var window = new Window { Width = 760, Height = 300, Content = view };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
+        var search = view.FindControl<TextBox>("tb");
+        var inline = view.FindControl<StackPanel>("InlineTools");
+        Assert.NotNull(search);
+        Assert.NotNull(inline);
+
+        // A stretched TextBox constrained by MaxWidth is centred in its star column and
+        // leaves an empty strip left of the search box (the pane looked "spaced out").
+        Point searchStart = search!.TranslatePoint(new Point(0, 0), view)!.Value;
+        Point searchEnd = search.TranslatePoint(new Point(search.Bounds.Width, 0), view)!.Value;
+        Point inlineStart = inline!.TranslatePoint(new Point(0, 0), view)!.Value;
+        Assert.True(searchStart.X <= 2, $"the search box starts at {searchStart.X:0} in a {view.Bounds.Width:0} pane");
+        Assert.True(search.Bounds.Width >= 400, $"the search box only takes {search.Bounds.Width:0} px");
+        Assert.True(searchEnd.X <= inlineStart.X + 0.5,
+            $"the search box ends at {searchEnd.X:0}, overlapping the actions at {inlineStart.X:0}");
 
         window.Close();
     });

@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Serialization;
 using JustyBase.Common.Contracts;
 using JustyBase.Editor.CompletionProviders;

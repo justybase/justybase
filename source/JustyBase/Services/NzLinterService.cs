@@ -1,4 +1,4 @@
-using JustyBase.Common.Contracts;
+﻿using JustyBase.Common.Contracts;
 using JustyBase.NetezzaSqlParser.Ast;
 using JustyBase.NetezzaSqlParser.Authoring;
 using JustyBase.NetezzaSqlParser.Caching;
@@ -14,12 +14,14 @@ using JustyBase.Services.Documents;
 using JustyBase.ViewModels.Tools;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace JustyBase.Services;    /// <summary>
-    /// SQL linter service — UI/editor layer that delegates all analysis to LintEngine.
-    /// Uses async Task-based scheduling with proper cancellation.
-    /// SyncSchemaFromAllConnections runs on a background thread, never blocking lint analysis.
-    /// Exposes LintQueue, QualityRuleRegistry, and LintEngineMetrics for configuration and monitoring.
-    /// </summary>
+namespace JustyBase.Services;
+
+/// <summary>
+/// SQL linter service — UI/editor layer that delegates all analysis to LintEngine.
+/// Uses async Task-based scheduling with proper cancellation.
+/// SyncSchemaFromAllConnections runs on a background thread, never blocking lint analysis.
+/// Exposes LintQueue, QualityRuleRegistry, and LintEngineMetrics for configuration and monitoring.
+/// </summary>
 public sealed class NzLinterService : IDisposable
 {
     private readonly SqlDiagnosticsViewModel _diagnosticsVm;
@@ -250,7 +252,8 @@ public sealed class NzLinterService : IDisposable
                     }
 
                     ForceReanalyze(editor);
-                }));
+                }
+                ));
             }
             return result;
         };

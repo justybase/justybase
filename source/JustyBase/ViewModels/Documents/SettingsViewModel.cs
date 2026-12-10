@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 #if AI
 using JustyBase.Ai.Chat;
@@ -174,9 +174,9 @@ public partial class SettingsViewModel : DocumentBaseVM, IDisposable
 
     partial void InitializeTheme();
 
-    [MemberNotNull(nameof(DecimalDelimInCsv),nameof(DefaultXlsxSheetName),nameof(DocumentFontName),nameof(EncondingName),nameof(ExcelFormat),nameof(LintSeverityNz001),nameof(LintSeverityNz002),nameof(LintSeverityNz003),nameof(LintSeverityNz004),nameof(LintSeverityNz005),nameof(LintSeverityNz008),nameof(LintSeverityNz011),nameof(LintSeverityNz012),nameof(LintSeverityNz013),nameof(LintSeverityNz015),nameof(LintSeverityNz025),nameof(LintSeverityNz102),nameof(SepInExportedCsv),nameof(SepRowsInExportedCsv))]
+    [MemberNotNull(nameof(DecimalDelimInCsv), nameof(DefaultXlsxSheetName), nameof(DocumentFontName), nameof(EncondingName), nameof(ExcelFormat), nameof(LintSeverityNz001), nameof(LintSeverityNz002), nameof(LintSeverityNz003), nameof(LintSeverityNz004), nameof(LintSeverityNz005), nameof(LintSeverityNz008), nameof(LintSeverityNz011), nameof(LintSeverityNz012), nameof(LintSeverityNz013), nameof(LintSeverityNz015), nameof(LintSeverityNz025), nameof(LintSeverityNz102), nameof(SepInExportedCsv), nameof(SepRowsInExportedCsv))]
 #if AI
-    [MemberNotNull(nameof(AiChatBackendId),nameof(AiChatDefaultModel),nameof(AiChatOpenAiCompatibleApiKey),nameof(AiChatOpenAiCompatibleEndpoint),nameof(AiChatSystemPromptOverride))]
+    [MemberNotNull(nameof(AiChatBackendId), nameof(AiChatDefaultModel), nameof(AiChatOpenAiCompatibleApiKey), nameof(AiChatOpenAiCompatibleEndpoint), nameof(AiChatSystemPromptOverride))]
 #endif
     private void ReloadSettings()
     {

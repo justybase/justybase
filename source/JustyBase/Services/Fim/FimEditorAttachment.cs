@@ -1,4 +1,4 @@
-using Avalonia.Threading;
+﻿using Avalonia.Threading;
 using AvaloniaEdit;
 using JustyBase.Editor;
 using JustyBase.Editor.InlineCompletion;

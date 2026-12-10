@@ -1,4 +1,4 @@
-using Dock.Model.Core;
+﻿using Dock.Model.Core;
 using JustyBase.ViewModels.Documents;
 using JustyBase.ViewModels.Tools;
 

@@ -969,7 +969,8 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
 
     private static bool ReferenceSetsEqual(
         IReadOnlyList<SymbolOccurrence> left,
-        List<SymbolOccurrence> right)    {
+        List<SymbolOccurrence> right)
+    {
         if (left.Count != right.Count)
             return false;
 

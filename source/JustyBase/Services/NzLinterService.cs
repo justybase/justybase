@@ -190,6 +190,7 @@ public sealed class NzLinterService : IDisposable
         if (oldEditor is not null)
         {
             oldEditor.TextChanged -= OnTextChanged;
+            oldEditor.ClearInlayHints();
             UnsubscribeCaret(oldEditor);
         }
         editor.TextChanged += OnTextChanged;
@@ -565,6 +566,9 @@ public sealed class NzLinterService : IDisposable
     {
         if (_disposed) return;
         if (Volatile.Read(ref _suppressTextChanged) > 0) return;
+        // Hints carry absolute offsets; hide them until the debounced analysis
+        // publishes the new positions instead of rendering stale text.
+        _attachedEditor?.ClearInlayHints();
         _ = ScheduleAnalyzeAsync();
     }
 
@@ -619,6 +623,7 @@ public sealed class NzLinterService : IDisposable
             {
                 capturedActiveDatabase = _activeDatabase;
             }
+            var capturedDialect = _documentDialect;
             var epoch = Volatile.Read(ref _metadataEpoch);
             var schemaEpoch = _schemaProvider?.MetadataEpoch ?? 0;
             var capturedToken = cancellationToken;
@@ -721,6 +726,8 @@ public sealed class NzLinterService : IDisposable
             if (result is null || _disposed || cancellationToken.IsCancellationRequested)
                 return;
 
+            var inlayHints = GetInlayHints(capturedSql, capturedActiveDatabase, capturedDialect, cancellationToken);
+
             // Dispatch results to UI thread
             var issues = result.Value.Issues.ToList();
             issues.AddRange(SqlRiskAnalysisService.Analyze(capturedSql, ResolveDiagnosticSource()));
@@ -729,6 +736,7 @@ public sealed class NzLinterService : IDisposable
             {
                 if (_disposed || cancellationToken.IsCancellationRequested) return;
                 if (capturedEditor.Document is null) return;
+                capturedEditor.SetInlayHints(inlayHints);
                 _diagnosticsVm.UpdateDiagnostics(issues,
                     () => capturedEditor.Document.Text,
                     s =>
@@ -760,6 +768,37 @@ public sealed class NzLinterService : IDisposable
         catch (ObjectDisposedException)
         {
             // Expected during disposal
+        }
+    }
+
+    /// <summary>
+    /// Computes column-type inlay hints off the UI thread. Huge scripts keep the
+    /// existing semantic-analysis guard so hinting never becomes the slow path.
+    /// </summary>
+    private IReadOnlyList<NzInlayHint> GetInlayHints(
+        string sql,
+        string? activeDatabase,
+        SqlDialect dialect,
+        CancellationToken cancellationToken)
+    {
+        if (_schemaProvider is null
+            || sql.Length > SqlPerformancePolicy.LargeScriptCharThreshold)
+        {
+            return [];
+        }
+
+        try
+        {
+            return NzInlayHintService.GetHints(
+                sql,
+                _schemaProvider,
+                dialect,
+                activeDatabase,
+                cancellationToken: cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return [];
         }
     }
 
@@ -917,6 +956,7 @@ public sealed class NzLinterService : IDisposable
             if (_attachedEditor is not null)
             {
                 _attachedEditor.TextChanged -= OnTextChanged;
+                _attachedEditor.ClearInlayHints();
                 UnsubscribeCaret(_attachedEditor);
             }
             _attachedEditor = null;

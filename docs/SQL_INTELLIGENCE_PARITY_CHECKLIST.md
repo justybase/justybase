@@ -19,6 +19,7 @@ Use the same NZ script in Avalonia and Lite. Packages: `JustyBase.NetezzaSqlPars
 6. After connect (no manual Refresh): `FROM schema.` lists tables; `alias.` lists columns (lazy hydrate if ≥500 objects).
 7. Diagnostics: **Fix all safe**; caret context menu on marker.
 8. Settings → SQL Linter: Off / Warning / Error for NZ001, NZ002, NZ003, NZ011.
+9. After analysis: `SELECT e.SALARY FROM EMPLOYEES e` shows the cached column type as muted inlay text after `e.SALARY`; editing hides stale hints immediately.
 
 ## Intentional gaps
 

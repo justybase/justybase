@@ -18,6 +18,7 @@ public sealed partial class SqlCodeEditor : CodeTextEditor
     private BraceMatcherHighlightRenderer? _braceMatcherHighlighter;
     private TextMarkerService _textMarkerService = null!;
     private readonly BookmarkMargin _bookmarkMargin = new();
+    private InlayHints.InlayHintElementGenerator? _inlayHintGenerator;
 
     /// <summary>Reports whether a 1-based line carries a bookmark (host-provided).</summary>
     public Func<int, bool>? IsBookmarkedLine
@@ -546,6 +547,8 @@ public sealed partial class SqlCodeEditor : CodeTextEditor
         var truncateLongLines = new TruncateLongLines();
         TextArea.TextView.ElementGenerators.Insert(0, truncateLongLines);
         //TextArea.TextView.ElementGenerators.Add(truncateLongLines);
+        _inlayHintGenerator = new InlayHints.InlayHintElementGenerator();
+        TextArea.TextView.ElementGenerators.Add(_inlayHintGenerator);
 
         this.TextArea.SelectionChanged += TextArea_SelectionChanged;
         ContextRequested += OnContextRequestedQuickFixes;
@@ -603,8 +606,31 @@ public sealed partial class SqlCodeEditor : CodeTextEditor
     /// Switches the editor's SQL dialect (e.g. when the document's connection changes).
     /// Rebuilds the completion/hover authoring catalog and reclassifies semantic tokens.
     /// </summary>
-    public void SetSqlDialect(SqlDialect dialect)
+    /// <summary>Replaces the column-type inlay hints shown in this editor.</summary>
+    public void SetInlayHints(IReadOnlyList<NzInlayHint> hints)
     {
+        if (_inlayHintGenerator is null)
+        {
+            return;
+        }
+
+        _inlayHintGenerator.SetHints(hints);
+        TextArea?.TextView?.InvalidateVisual();
+    }
+
+    /// <summary>Removes stale hints immediately while the new analysis is pending.</summary>
+    public void ClearInlayHints()
+    {
+        if (_inlayHintGenerator is null)
+        {
+            return;
+        }
+
+        _inlayHintGenerator.Clear();
+        TextArea?.TextView?.InvalidateVisual();
+    }
+
+    public void SetSqlDialect(SqlDialect dialect)    {
         if (_documentDialect == dialect)
             return;
 

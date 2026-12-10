@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The result grid context menu gained the self-contained actions from the VS Code result grid: copy the cell value or column name, copy the right-clicked row as TSV/Markdown/JSON/SQL INSERT, sort ascending/descending, filter by the cell value, clear that column's filter and hide the column (the left panel stays in sync). These act on the cell that was right-clicked.
 - The schema tree shows table/view/column comments, and schema search groups matches by object type.
 - Opt-in Windows DWM flip-model swapchain for Avalonia 12.2 (`Win32PlatformOptions.UseCompositionSwapChain`), enabled with `JUSTYBASE_COMPOSITION_SWAPCHAIN=1` and off by default until the smoke test in `docs/GRAPHICS_COMPOSITION_SWAPCHAIN.md` passes. `JustyBase.Screenshot` and the headless tests are not affected.
+- Column-type inlay hints: qualified column references such as `e.SALARY` show their cached catalog type inline (muted, non-editable text) and disappear as soon as the document changes, until the debounced analysis publishes the new positions. Powered by the shared `NzInlayHintService` (metadata types, alias/statement resolution, range filter and cancellation).
 
 ### Changed
 

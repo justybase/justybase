@@ -931,6 +931,53 @@ public sealed class DockFactory(IGeneralApplicationData generalApplicationData, 
         ActivateOpenedSqlDocument(document);
     }
 
+    public void OpenFileAtPosition(string filePath, int line, int column)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return;
+        }
+
+        string path = NormalizeFilePath(filePath);
+        SqlDocumentViewModel? document = FindOpenSqlDocument(null, path);
+        if (document is null)
+        {
+            if (!File.Exists(path))
+            {
+                return;
+            }
+
+            AddNewDocumentFromFile([path]);
+            document = FindOpenSqlDocument(null, path) ?? ActiveSqlDocumentViewModel;
+        }
+
+        if (document is null)
+        {
+            return;
+        }
+
+        FocusSqlDocument(document);
+
+        // AddNewDocumentFromFile activates the tab at Input priority; queue the
+        // caret move behind it so the freshly attached editor already has text.
+        Dispatcher.UIThread.Post(() =>
+        {
+            var editor = document.SqlEditor;
+            var textDocument = editor?.Document;
+            if (editor is null || textDocument is null)
+            {
+                return;
+            }
+
+            int lineNumber = Math.Clamp(line, 1, textDocument.LineCount);
+            DocumentLine documentLine = textDocument.GetLineByNumber(lineNumber);
+            int offset = documentLine.Offset + Math.Clamp(column - 1, 0, documentLine.Length);
+            editor.Select(offset, 0);
+            editor.TextArea.Caret.BringCaretToView();
+            editor.Focus();
+        }, DispatcherPriority.Input);
+    }
+
     private static string NormalizeFilePath(string path)
         => Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 

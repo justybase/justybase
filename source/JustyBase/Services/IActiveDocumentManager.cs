@@ -23,6 +23,12 @@ public interface IActiveDocumentManager
     void AddNewDocumentFromFile(IEnumerable<string> files);
     SqlDocumentViewModel? FindOpenSqlDocument(string? documentId, string? filePath);
     void FocusSqlDocument(SqlDocumentViewModel document);
+
+    /// <summary>
+    /// Opens (or focuses) <paramref name="filePath"/> and places the caret at the
+    /// given 1-based line and column. Used by cross-file Go to Definition.
+    /// </summary>
+    void OpenFileAtPosition(string filePath, int line, int column);
     SqlDocumentViewModel AddNewDocument(string? initText = null, bool txtPreview = false, string? forcedTitle = null);
     void InsertSnippetTextToActiveDocument(string text, string connectionName);
     SqlDocumentViewModel AddNewDocumentFromTxtPreview(string path);

@@ -20,7 +20,8 @@ public sealed record SqlIndexedSymbol(
     string FilePath,
     int Line,
     int Column,
-    int Offset);
+    int Offset,
+    bool IsDefinition = false);
 
 /// <summary>
 /// A workspace-wide index of SQL identifiers: tables, CTEs, aliases and statement starts. It is
@@ -59,6 +60,9 @@ public interface ISqlSymbolIndexService
 
     /// <summary>Every indexed occurrence of exactly <paramref name="name"/>.</summary>
     IReadOnlyList<SqlIndexedSymbol> FindReferences(string name);
+
+    /// <summary>Indexed definitions of exactly <paramref name="name"/> (CREATE object, CTE or alias).</summary>
+    IReadOnlyList<SqlIndexedSymbol> FindDefinitions(string name);
 }
 
 public sealed class SqlSymbolIndexService : ISqlSymbolIndexService
@@ -224,6 +228,23 @@ public sealed class SqlSymbolIndexService : ISqlSymbolIndexService
         return _documents.Values
             .SelectMany(file => file.Symbols)
             .Where(symbol => string.Equals(symbol.Name, name, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(symbol => symbol.FilePath, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(symbol => symbol.Line)
+            .ThenBy(symbol => symbol.Column)
+            .ToArray();
+    }
+
+    public IReadOnlyList<SqlIndexedSymbol> FindDefinitions(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return [];
+        }
+
+        return _documents.Values
+            .SelectMany(file => file.Symbols)
+            .Where(symbol => symbol.IsDefinition
+                && string.Equals(symbol.Name, name, StringComparison.OrdinalIgnoreCase))
             .OrderBy(symbol => symbol.FilePath, StringComparer.OrdinalIgnoreCase)
             .ThenBy(symbol => symbol.Line)
             .ThenBy(symbol => symbol.Column)
@@ -436,9 +457,12 @@ public static class SqlSymbolExtractor
         bool atStatementStart = true;
         bool inTableChain = false;
         bool justClassifiedTable = false;
+        bool createsObject = false;
+        bool createObjectChain = false;
 
-        foreach (Token<NzToken> token in tokens)
+        for (int i = 0; i < tokens.Length; i++)
         {
+            Token<NzToken> token = tokens[i];
             if (token.Kind is NzToken.LineComment or NzToken.BlockComment)
             {
                 continue;
@@ -450,12 +474,15 @@ public static class SqlSymbolExtractor
                 previous = null;
                 inTableChain = false;
                 justClassifiedTable = false;
+                createsObject = false;
+                createObjectChain = false;
                 continue;
             }
 
             if (atStatementStart && StatementStarts.Contains(token.Kind))
             {
                 Add(symbols, filePath, token, token.Kind.ToString().ToUpperInvariant(), SqlIndexedSymbolKind.Statement, lineStarts);
+                createsObject = token.Kind == NzToken.Create;
                 atStatementStart = false;
                 previous = token.Kind;
                 justClassifiedTable = false;
@@ -469,19 +496,45 @@ public static class SqlSymbolExtractor
                 SqlIndexedSymbolKind? kind = Classify(previous, inTableChain, justClassifiedTable);
                 if (kind is not null)
                 {
-                    Add(symbols, filePath, token, token.ToIdentifierText(), kind.Value, lineStarts);
+                    bool isDefinition = kind switch
+                    {
+                        SqlIndexedSymbolKind.Cte => true,
+                        SqlIndexedSymbolKind.Alias => true,
+                        SqlIndexedSymbolKind.Table => createsObject
+                            && (createObjectChain || IsCreateObjectIntroducer(previous)),
+                        _ => false,
+                    };
+
+                    // `schema.table` / `db..table` expose only the final name as
+                    // the relation; the qualifier segments are not symbols.
+                    bool isQualifierSegment = kind == SqlIndexedSymbolKind.Table
+                        && NextSignificantKind(tokens, i) == NzToken.Dot;
+                    if (!isQualifierSegment)
+                    {
+                        Add(symbols, filePath, token, token.ToIdentifierText(), kind.Value, lineStarts, isDefinition);
+                    }
+
+                    createObjectChain = kind == SqlIndexedSymbolKind.Table
+                        && isQualifierSegment
+                        && isDefinition;
                     inTableChain = kind == SqlIndexedSymbolKind.Table;
-                    justClassifiedTable = kind == SqlIndexedSymbolKind.Table;
+                    justClassifiedTable = kind == SqlIndexedSymbolKind.Table && !isQualifierSegment;
                 }
                 else
                 {
                     inTableChain = false;
                     justClassifiedTable = false;
+                    createObjectChain = false;
                 }
             }
             else
             {
                 inTableChain = inTableChain && token.Kind == NzToken.Dot;
+                if (token.Kind != NzToken.Dot)
+                {
+                    createObjectChain = false;
+                }
+
                 justClassifiedTable = false;
             }
 
@@ -490,6 +543,25 @@ public static class SqlSymbolExtractor
 
         return symbols;
     }
+
+    private static NzToken? NextSignificantKind(Token<NzToken>[] tokens, int index)
+    {
+        for (int i = index + 1; i < tokens.Length; i++)
+        {
+            if (tokens[i].Kind is NzToken.LineComment or NzToken.BlockComment)
+            {
+                continue;
+            }
+
+            return tokens[i].Kind;
+        }
+
+        return null;
+    }
+
+    private static bool IsCreateObjectIntroducer(NzToken? previous)
+        => previous is NzToken.Table or NzToken.View or NzToken.Procedure
+            or NzToken.Sequence or NzToken.Synonym;
 
     private static SqlIndexedSymbolKind? Classify(NzToken? previous, bool inTableChain, bool justClassifiedTable)
     {
@@ -534,7 +606,8 @@ public static class SqlSymbolExtractor
         Token<NzToken> token,
         string name,
         SqlIndexedSymbolKind kind,
-        int[] lineStarts)
+        int[] lineStarts,
+        bool isDefinition = false)
     {
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -543,7 +616,7 @@ public static class SqlSymbolExtractor
 
         int offset = token.Span.Position.Absolute;
         (int line, int column) = Locate(offset, lineStarts);
-        symbols.Add(new SqlIndexedSymbol(name, kind, filePath, line, column, offset));
+        symbols.Add(new SqlIndexedSymbol(name, kind, filePath, line, column, offset, isDefinition));
     }
 
     private static int[] BuildLineStarts(string text)

@@ -174,4 +174,47 @@ public sealed class SqlSymbolIndexServiceTests : IDisposable
     {
         Assert.Equal(expected, SqlSymbolIndexService.MatchRank(name, query));
     }
+
+    [Fact]
+    public void Extract_MarksCreateObjectsAndCtesAsDefinitions()
+    {
+        const string sql = """
+            CREATE TABLE sales.orders (id INT);
+            CREATE VIEW v_orders AS SELECT * FROM sales.orders;
+            WITH recent AS (SELECT 1) SELECT * FROM recent r;
+            """;
+
+        var symbols = SqlSymbolExtractor.Extract("a.sql", sql);
+
+        Assert.Contains(symbols, s => s.Name == "orders" && s.Kind == SqlIndexedSymbolKind.Table && s.IsDefinition);
+        Assert.Contains(symbols, s => s.Name == "orders" && s.Kind == SqlIndexedSymbolKind.Table && !s.IsDefinition);
+        Assert.Contains(symbols, s => s.Name == "v_orders" && s.Kind == SqlIndexedSymbolKind.Table && s.IsDefinition);
+        Assert.Contains(symbols, s => s.Name == "recent" && s.Kind == SqlIndexedSymbolKind.Cte && s.IsDefinition);
+    }
+
+    [Fact]
+    public void Extract_QualifiedRelationDoesNotIndexSchemaSegments()
+    {
+        var symbols = SqlSymbolExtractor.Extract(
+            "a.sql",
+            "SELECT * FROM JUST_DATA.ADMIN.DIMDATE;");
+
+        Assert.DoesNotContain(symbols, s => s.Name is "JUST_DATA" or "ADMIN");
+        Assert.Contains(symbols, s => s.Name == "DIMDATE" && s.Kind == SqlIndexedSymbolKind.Table);
+    }
+
+    [Fact]
+    public void FindDefinitions_ReturnsOnlyDefinitions()
+    {
+        var index = new SqlSymbolIndexService();
+        index.IndexDocument(
+            "a.sql",
+            "CREATE TABLE sales.orders (id INT);\nSELECT * FROM sales.orders;");
+
+        var definitions = index.FindDefinitions("orders");
+
+        var definition = Assert.Single(definitions);
+        Assert.True(definition.IsDefinition);
+        Assert.Equal(2, index.FindReferences("orders").Count);
+    }
 }

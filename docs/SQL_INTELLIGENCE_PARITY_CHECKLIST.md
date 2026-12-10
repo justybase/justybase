@@ -24,6 +24,7 @@ Use the same NZ script in Avalonia and Lite. Packages: `JustyBase.NetezzaSqlPars
 11. `SELECT * FROM ORDERS O JOIN CUSTOMERS C ` (trailing space) offers `ON O.CUSTOMER_ID = C.ID` from the declared FK; typing `O` after the target filters straight to it.
 12. Type `SELECT * FROM EMP` and pause: `LOYEES` appears as muted ghost text, Tab accepts, Escape dismisses. Toggle it under Settings → Editor behavior → Local SQL ghost text.
 13. Ctrl+P → `@`: symbols from unsaved buffers appear after ~1s; a prefix match (e.g. `cust`) ranks above a merely containing alias, and a folder refresh never replaces an open buffer's symbols with the saved file.
+14. In a query file, put the caret on a table that is defined by `CREATE TABLE` in another workspace file and press F12: the defining file opens at the name. With two definitions, a message points to Quick Open (`@name`). Renaming a symbol to a name that would capture another reference shows a blocked-rename message.
 
 ## Intentional gaps
 

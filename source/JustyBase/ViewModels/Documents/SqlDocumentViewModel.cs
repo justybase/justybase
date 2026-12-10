@@ -27,6 +27,7 @@ using System.Globalization;
 using System.Text;
 using System.Data;
 using JustyBase.Services.Documents;
+using JustyBase.Services.Workspace;
 using JustyBase.NetezzaSqlParser.Completion;
 using JustyBase.NetezzaSqlParser.Authoring;
 using JustyBase.NetezzaSqlParser.Caching;
@@ -640,13 +641,6 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
         {
             return null;
         }
-#pragma warning disable CA1031
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"[InlineCompletion] local suggestion failed: {ex.Message}");
-            return null;
-        }
-#pragma warning restore CA1031
     }
 
     private static void TransferEditorContent(
@@ -822,11 +816,32 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
             return;
         }
 
-        var newText = NzRenameService.ApplyRename(text, renameInfo, newName);
+        var edits = NzRenameService.GetRenameEdits(text, offset, newName);
+        if (edits is null || edits.Count == 0)
+        {
+            _messageForUserTools.ShowSimpleMessageBoxInstance(
+                "Rename blocked: the new name would capture another symbol or cannot be written safely in this dialect.",
+                "Rename");
+            return;
+        }
+
+        var newText = text;
+        foreach (var edit in edits.OrderByDescending(static edit => edit.StartOffset))
+        {
+            if (edit.StartOffset < 0 || edit.EndOffset > newText.Length || edit.StartOffset > edit.EndOffset)
+            {
+                continue;
+            }
+
+            newText = newText[..edit.StartOffset] + edit.NewText + newText[edit.EndOffset..];
+        }
+
         if (newText == text)
             return;
 
         editor.Document.Text = newText;
+        editor.CaretOffset = Math.Clamp(
+            edits[0].StartOffset + edits[0].NewText.Length, 0, newText.Length);
     }
 
     private void NavigateSqlSymbol(bool definitionOnly)
@@ -839,7 +854,14 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
         var offset = editor.CaretOffset;
         var symbol = NzSymbolService.GetSymbol(text, offset);
         if (symbol is null || symbol.Occurrences.Count == 0)
+        {
+            if (definitionOnly)
+            {
+                NavigateWorkspaceDefinition(text, offset);
+            }
+
             return;
+        }
 
         if (definitionOnly)
         {
@@ -869,10 +891,85 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
         editor.Select(target.StartAbsolute, Math.Max(1, target.EndAbsolute - target.StartAbsolute));
     }
 
+    /// <summary>
+    /// Cross-file Go to Definition fallback: resolves the identifier under the
+    /// caret against CREATE object/CTE/alias definitions in the workspace index.
+    /// </summary>
+    private void NavigateWorkspaceDefinition(string text, int offset)
+    {
+        if (_symbolIndex is null)
+        {
+            return;
+        }
+
+        if (GetIdentifierAt(text, offset) is not { } identifier)
+        {
+            return;
+        }
+
+        var definitions = _symbolIndex.FindDefinitions(identifier.Name);
+        if (definitions.Count == 0)
+        {
+            return;
+        }
+
+        if (definitions.Count > 1)
+        {
+            _messageForUserTools.ShowSimpleMessageBoxInstance(
+                $"{definitions.Count} definitions of '{identifier.Name}' were found. Use Quick Open (Ctrl+P, @{identifier.Name}) to choose one.",
+                "Go to Definition");
+            return;
+        }
+
+        SqlIndexedSymbol definition = definitions[0];
+        ActiveDocumentManager.OpenFileAtPosition(definition.FilePath, definition.Line, definition.Column);
+    }
+
+    /// <summary>
+    /// Identifier under or immediately before <paramref name="offset"/>; for a
+    /// qualified path only the final segment is returned. Plain SQL identifiers.
+    /// </summary>
+    internal static (string Name, int Start, int End)? GetIdentifierAt(string text, int offset)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return null;
+        }
+
+        int probe = Math.Clamp(offset, 0, text.Length);
+        if (probe < text.Length && IsSqlIdentifierChar(text[probe]))
+        {
+            // Caret inside the word: probe is the first character.
+        }
+        else if (probe > 0 && IsSqlIdentifierChar(text[probe - 1]))
+        {
+            probe--;
+        }
+        else
+        {
+            return null;
+        }
+
+        int start = probe;
+        while (start > 0 && IsSqlIdentifierChar(text[start - 1]))
+        {
+            start--;
+        }
+
+        int end = probe;
+        while (end < text.Length && IsSqlIdentifierChar(text[end]))
+        {
+            end++;
+        }
+
+        return end > start ? (text[start..end], start, end) : null;
+    }
+
+    private static bool IsSqlIdentifierChar(char c) => char.IsLetterOrDigit(c) || c is '_' or '$';
+
     private static bool ReferenceSetsEqual(
         IReadOnlyList<SymbolOccurrence> left,
-        List<SymbolOccurrence> right)
-    {
+        List<SymbolOccurrence> right)    {
         if (left.Count != right.Count)
             return false;
 

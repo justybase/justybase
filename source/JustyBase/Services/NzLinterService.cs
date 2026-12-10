@@ -211,18 +211,44 @@ public sealed class NzLinterService : IDisposable
             foreach (var marker in editor.GetDiagnosticMarkersAtOffset(offset))
             {
                 if (marker.Tag is not LintIssue issue) continue;
-                var fix = NzLintCodeActions.GetQuickFix(issue, sql, _schemaProvider);
-                if (fix is null) continue;
-                var localFix = fix.Value;
-                var localIssue = issue;
-                result.Add((localFix.Description, () =>
+                var fix = NzLintCodeActions.GetQuickFixInfo(issue, sql, _schemaProvider);
+                if (fix is null || fix.Edits.Count == 0) continue;
+                var localFix = fix;
+                var safetySuffix = localFix.Safety == SqlQuickFixSafety.Safe ? " (safe)" : " (review)";
+                result.Add((localFix.Title + safetySuffix, () =>
                 {
-                    var current = editor.Document?.Text ?? string.Empty;
-                    var applied = localFix.Apply(current);
-                    if (applied == current || editor.Document is null) return;
+                    var document = editor.Document;
+                    if (document is null || !string.Equals(document.Text, sql, StringComparison.Ordinal)) return;
+
                     Interlocked.Increment(ref _suppressTextChanged);
-                    try { editor.Document.Text = applied; }
-                    finally { Interlocked.Decrement(ref _suppressTextChanged); }
+                    try
+                    {
+                        using (document.RunUpdate())
+                        {
+                            foreach (var edit in localFix.Edits.OrderByDescending(static edit => edit.StartOffset))
+                            {
+                                if (edit.StartOffset < 0 || edit.EndOffset < edit.StartOffset
+                                    || edit.EndOffset > document.TextLength)
+                                {
+                                    continue;
+                                }
+
+                                document.Replace(edit.StartOffset, edit.EndOffset - edit.StartOffset, edit.NewText);
+                            }
+                        }
+
+                        if (document.TextLength > 0)
+                        {
+                            var first = localFix.Edits[0];
+                            editor.CaretOffset = Math.Clamp(first.StartOffset + first.NewText.Length, 0, document.TextLength);
+                            editor.TextArea.Caret.BringCaretToView();
+                        }
+                    }
+                    finally
+                    {
+                        Interlocked.Decrement(ref _suppressTextChanged);
+                    }
+
                     ForceReanalyze(editor);
                 }));
             }

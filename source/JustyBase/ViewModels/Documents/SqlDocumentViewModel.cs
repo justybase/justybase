@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using JustyBase.Common.Models;
 using JustyBase.Common.Services;
 using JustyBase.Editor;
+using JustyBase.Editor.CompletionProviders;
 using JustyBase.Helpers;
 using JustyBase.Models.Tools;
 using JustyBase.PluginCommon.Contracts;
@@ -75,6 +76,7 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
     private readonly JustyBase.Services.Workspace.ISqlSymbolIndexService? _symbolIndex;
     private readonly ActionRegistry? _actions;
     private readonly KeymapService? _keymap;
+    private readonly ICompletionUsageTracker? _completionUsageTracker;
 #if AI
     private readonly JustyBase.Services.Ai.IAiChatNavigator? _aiChatNavigator;
     private readonly FimEditorAttachment _fimAttachment;
@@ -120,6 +122,7 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
 #if AI
            , JustyBase.Services.Ai.IAiChatNavigator? aiChatNavigator = null
 #endif
+           , ICompletionUsageTracker? completionUsageTracker = null
             )
         : base(generalApplicationData, messageForUserTools, documentCloseDecisionService, activeDocumentManager)
     {
@@ -148,6 +151,7 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
         _symbolIndex = symbolIndex;
         _actions = actions;
         _keymap = keymap;
+        _completionUsageTracker = completionUsageTracker;
         if (_keymap is not null)
         {
             _keymap.Changed += OnKeymapChanged;
@@ -505,7 +509,8 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
             dialect: _documentDialect,
             wordListProvider: _wordListProvider,
             connectionNameProvider: () => SelectedConnectionName,
-            databaseNameProvider: () => SelectedDatabase);
+            databaseNameProvider: () => SelectedDatabase,
+            completionUsageTracker: _completionUsageTracker);
 #if AI
         _fimAttachment.Attach(
             editor,

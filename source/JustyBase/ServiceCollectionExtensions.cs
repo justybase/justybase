@@ -35,6 +35,7 @@ using JustyBase.NetezzaSqlParser.Authoring;
 using JustyBase.NetezzaSqlParser.Caching;
 using JustyBase.NetezzaSqlParser.Completion;
 using JustyBase.NetezzaSqlParser.Visitor;
+using JustyBase.Editor.CompletionProviders;
 using Microsoft.Extensions.DependencyInjection;
 using SqlEditor.Avalonia.AvaloniaSpecificHelpers;
 using HostSimpleLogger = JustyBase.PluginCommon.Contracts.ISimpleLogger;
@@ -143,6 +144,8 @@ public static class ServiceCollectionExtensions
         });
         collection.AddSingleton<DocumentParsingCoordinator>();
         collection.AddSingleton<NzLinterService>();
+        collection.AddSingleton<ICompletionUsageTracker>(_ =>
+            new SqlCompletionUsageTracker(SqlCompletionUsageTracker.DefaultFilePath));
         collection.AddSingleton<SqlDiagnosticsViewModel>();
         collection.AddSingleton<SqlOutlineViewModel>();
         collection.AddSingleton<NetezzaMetadataCache>();

@@ -13,11 +13,15 @@ public sealed class CompletionDataSql(
     string? detailText = null,
     string? descriptionText = null,
     string? sortText = null,
-    double priority = 0)
+    double priority = 0,
+    Action<CompletionItem>? onAccepted = null,
+    CompletionItem? engineItem = null)
     : ICompletionDataEx
 {
     private readonly SnippetManager? _snippetManager = snippetManager;
     private readonly string _insertText = insertText ?? text;
+    private readonly Action<CompletionItem>? _onAccepted = onAccepted;
+    private readonly CompletionItem? _engineItem = engineItem;
 
     private readonly Glyph _glyph = glyph;
 
@@ -48,7 +52,8 @@ public sealed class CompletionDataSql(
 
     public CommonImage Image => _glyph.ToImageSource()!;
 
-    public static CompletionDataSql FromEngineItem(CompletionItem item, Glyph glyph)
+    public static CompletionDataSql FromEngineItem(
+        CompletionItem item, Glyph glyph, Action<CompletionItem>? onAccepted = null)
     {
         var detailText = MapDetailText(item);
         var descriptionText = item.Documentation;
@@ -60,7 +65,9 @@ public sealed class CompletionDataSql(
             null,
             item.InsertText ?? item.Label,
             detailText,
-            descriptionText);
+            descriptionText,
+            onAccepted: onAccepted,
+            engineItem: item);
     }
 
     public static string? MapDetailText(CompletionItem item) => item.Kind switch
@@ -112,6 +119,19 @@ public sealed class CompletionDataSql(
         }
 
         textArea.Document.Replace(completionSegment, _insertText);
+        if (_onAccepted is not null && _engineItem is not null)
+        {
+            try
+            {
+                _onAccepted(_engineItem);
+            }
+#pragma warning disable CA1031
+            catch
+#pragma warning restore CA1031
+            {
+                // Usage telemetry must never break insertion.
+            }
+        }
     }
 
     private bool CompletSnippetOnEnter(EventArgs e)

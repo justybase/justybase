@@ -20,6 +20,7 @@ Use the same NZ script in Avalonia and Lite. Packages: `JustyBase.NetezzaSqlPars
 7. Diagnostics: **Fix all safe**; caret context menu on marker.
 8. Settings → SQL Linter: Off / Warning / Error for NZ001, NZ002, NZ003, NZ011.
 9. After analysis: `SELECT e.SALARY FROM EMPLOYEES e` shows the cached column type as muted inlay text after `e.SALARY`; editing hides stale hints immediately.
+10. Type `SELECT * FROM DIM` then accept `DIMDATE`; the next request puts `DIMDATE` above equally matching tables. Issues with a fix show **safe**/**review** in the caret quick-fix menu, and applying one edits only the affected span.
 
 ## Intentional gaps
 

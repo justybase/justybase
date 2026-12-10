@@ -517,7 +517,8 @@ public sealed partial class SqlCodeEditor : CodeTextEditor
         SqlDialect dialect = SqlDialect.Netezza,
         ISqlDbWordListProvider? wordListProvider = null,
         Func<string?>? connectionNameProvider = null,
-        Func<string?>? databaseNameProvider = null)
+        Func<string?>? databaseNameProvider = null,
+        ICompletionUsageTracker? completionUsageTracker = null)
     {
         if (_editorServicesInitialized)
         {
@@ -534,7 +535,7 @@ public sealed partial class SqlCodeEditor : CodeTextEditor
         AsyncToolTipRequest = OnAsyncToolTipRequest;
         var completionProvider = new SqlCompletionProvider(this, sqlAutocompleteData, _someEditorOptions,
             completionEngine, parsingCoordinator, documentUri, ensureTableColumns, parserSchema, dialect,
-            wordListProvider, connectionNameProvider, databaseNameProvider);
+            wordListProvider, connectionNameProvider, databaseNameProvider, completionUsageTracker);
         _completionProvider = completionProvider;
         CompletionProvider = completionProvider;
         _textMarkerService = new TextMarkerService(this);

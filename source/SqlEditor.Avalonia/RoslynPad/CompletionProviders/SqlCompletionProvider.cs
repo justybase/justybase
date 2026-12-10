@@ -22,6 +22,7 @@ public partial class SqlCompletionProvider : ICodeEditorCompletionProvider
     private readonly ISqlDbWordListProvider? _wordListProvider;
     private readonly Func<string?>? _connectionNameProvider;
     private readonly Func<string?>? _databaseNameProvider;
+    private readonly ICompletionUsageTracker? _usageTracker;
     private SqlDialect _dialect = SqlDialect.Netezza;
 
     private const string FastSnippetTxt = "fast";
@@ -34,7 +35,8 @@ public partial class SqlCompletionProvider : ICodeEditorCompletionProvider
         SqlDialect dialect = SqlDialect.Netezza,
         ISqlDbWordListProvider? wordListProvider = null,
         Func<string?>? connectionNameProvider = null,
-        Func<string?>? databaseNameProvider = null)
+        Func<string?>? databaseNameProvider = null,
+        ICompletionUsageTracker? usageTracker = null)
     {
         _someEditorOptions = snippetsProvider;
         _snippetService = new SnippetInfoService(_someEditorOptions);
@@ -46,6 +48,7 @@ public partial class SqlCompletionProvider : ICodeEditorCompletionProvider
         _wordListProvider = wordListProvider;
         _connectionNameProvider = connectionNameProvider;
         _databaseNameProvider = databaseNameProvider;
+        _usageTracker = usageTracker;
         _dialect = dialect;
     }
 
@@ -106,11 +109,16 @@ public partial class SqlCompletionProvider : ICodeEditorCompletionProvider
             new CompletionOrchestrationOptions
             {
                 ForcedAutocomplete = forced,
-                HydrateColumns = TryHydrateColumnsForDotCompletion
+                HydrateColumns = TryHydrateColumnsForDotCompletion,
+                UsageProvider = _usageTracker
             });
 
+        Action<CompletionItem>? onAccepted = _usageTracker is null
+            ? null
+            : item => _usageTracker.RecordAcceptance(item.Kind, item.Label);
+
         foreach (var ci in orchestration.EngineItems)
-            completionData.Add(CompletionDataSql.FromEngineItem(ci, MapGlyph(ci.Kind)));
+            completionData.Add(CompletionDataSql.FromEngineItem(ci, MapGlyph(ci.Kind), onAccepted));
 
         string completionPrefix = lastWord ?? string.Empty;
         AddVariableCompletions(completionData, completionPrefix);

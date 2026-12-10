@@ -106,6 +106,13 @@ public sealed class AppOptions
     public bool EnableFimServer { get; set; }
 
     /// <summary>
+    /// When true, SQL editors show local catalogue-driven ghost text (no AI model),
+    /// accepted with Tab. Also used as a fallback when embedded FIM is off.
+    /// Default on.
+    /// </summary>
+    public bool EnableLocalInlineCompletion { get; set; } = true;
+
+    /// <summary>
     /// Selected embedded FIM model id (see JustyBase.Ai.Embedded FimModelIds).
     /// Default: qwen2.5-coder-3b (Medium preset).
     /// </summary>

@@ -24,6 +24,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Column-type inlay hints: qualified column references such as `e.SALARY` show their cached catalog type inline (muted, non-editable text) and disappear as soon as the document changes, until the debounced analysis publishes the new positions. Powered by the shared `NzInlayHintService` (metadata types, alias/statement resolution, range filter and cancellation).
 - Completion ranking learns from accepted items: the editor records accepted engine completions in `completion-usage.json` (bounded frequency + recency) and feeds them to the shared engine as an intra-tier tie-breaker. A corrupt or stale sidecar never breaks completion.
 - Lint quick fixes now come from the engine's production action metadata: the context menu labels each action **safe** or **review**, applies only its minimal text edits instead of replacing the whole document, keeps the caret on the edit, and refuses to apply when the document changed after analysis.
+- Local SQL ghost text: while typing an identifier the editor shows the remaining characters of the best catalogue completion inline (muted, no AI model). Tab accepts, Escape dismisses, typing clears it, and it never renders inside strings, comments or mid-word. Enabled by default under **Settings → Editor behavior → Local SQL ghost text**; in AI builds it also fills in whenever embedded FIM is off or returns nothing.
+- JOIN knowledge: after a completed JOIN target (`... JOIN CUSTOMERS C `) the completion list now offers ready-made `ON O.CUSTOMER_ID = C.ID` continuations from declared foreign keys, including the reverse direction and composite keys.
 
 ### Changed
 

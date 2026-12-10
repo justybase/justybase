@@ -1466,6 +1466,15 @@
 							<Separator Classes="settings-sep" />
 							<Grid Classes="settings-row" ColumnDefinitions="*,Auto">
 								<StackPanel Grid.Column="0">
+									<TextBlock Classes="row-title" Text="Local SQL ghost text" />
+									<TextBlock Classes="row-desc" Text="Show the best catalogue completion inline while typing. Tab accepts, Escape dismisses." />
+								</StackPanel>
+								<ToggleSwitch Grid.Column="1" Classes="settings-control"
+											  IsChecked="{Binding EnableLocalInlineCompletion}" />
+							</Grid>
+							<Separator Classes="settings-sep" />
+							<Grid Classes="settings-row" ColumnDefinitions="*,Auto">
+								<StackPanel Grid.Column="0">
 									<TextBlock Classes="row-title" Text="Confirm document closing" />
 									<TextBlock Classes="row-desc" Text="Ask before closing a document with unsaved changes." />
 								</StackPanel>

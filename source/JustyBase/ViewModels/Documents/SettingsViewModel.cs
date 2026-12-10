@@ -201,6 +201,7 @@ public partial class SettingsViewModel : DocumentBaseVM, IDisposable
 
         EnableFileLogging = _generalApplicationData.Config.EnableFileLogging;
         AutocompleteOnReturn = _generalApplicationData.Config.AutocompleteOnReturn;
+        EnableLocalInlineCompletion = _generalApplicationData.Config.EnableLocalInlineCompletion;
         ConfirmDocumentClosing = _generalApplicationData.Config.ConfirmDocumentClosing;
         LineSpacing = _generalApplicationData.Config.LineSpacing;
         ShowDetailsButton = _generalApplicationData.Config.ShowDetailsButton;
@@ -597,6 +598,16 @@ public partial class SettingsViewModel : DocumentBaseVM, IDisposable
         {
             SetProperty(ref field, value);
             _generalApplicationData.Config.AutocompleteOnReturn = AutocompleteOnReturn;
+        }
+    }
+
+    public bool EnableLocalInlineCompletion
+    {
+        get;
+        set
+        {
+            SetProperty(ref field, value);
+            _generalApplicationData.Config.EnableLocalInlineCompletion = EnableLocalInlineCompletion;
         }
     }
 

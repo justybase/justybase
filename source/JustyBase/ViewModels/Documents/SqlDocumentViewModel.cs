@@ -9,6 +9,7 @@ using JustyBase.Common.Models;
 using JustyBase.Common.Services;
 using JustyBase.Editor;
 using JustyBase.Editor.CompletionProviders;
+using JustyBase.Editor.InlineCompletion;
 using JustyBase.Helpers;
 using JustyBase.Models.Tools;
 using JustyBase.PluginCommon.Contracts;
@@ -27,6 +28,7 @@ using System.Text;
 using System.Data;
 using JustyBase.Services.Documents;
 using JustyBase.NetezzaSqlParser.Completion;
+using JustyBase.NetezzaSqlParser.Authoring;
 using JustyBase.NetezzaSqlParser.Caching;
 using JustyBase.NetezzaSqlParser.Dialects;
 using JustyBase.NetezzaSqlParser.Visitor;
@@ -77,6 +79,7 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
     private readonly ActionRegistry? _actions;
     private readonly KeymapService? _keymap;
     private readonly ICompletionUsageTracker? _completionUsageTracker;
+    private InlineCompletionController? _localInlineCompletion;
 #if AI
     private readonly JustyBase.Services.Ai.IAiChatNavigator? _aiChatNavigator;
     private readonly FimEditorAttachment _fimAttachment;
@@ -433,6 +436,8 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
         editor.RenameRequested = null;
         editor.GoToDefinitionRequested = null;
         editor.FindReferencesRequested = null;
+        _localInlineCompletion?.Dispose();
+        _localInlineCompletion = null;
 #if AI
         _fimAttachment.Detach();
 #endif
@@ -519,7 +524,18 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
                 _generalApplicationData.Config.FimDebounceMs > 0
                     ? _generalApplicationData.Config.FimDebounceMs
                     : InlineCompletionController.DefaultDebounceMs),
-            BuildFimSchemaHintProvider(documentUri));
+            BuildFimSchemaHintProvider(documentUri),
+            (ctx, ct) => CompleteLocalInlineAsync(documentUri, ctx, ct),
+            () => _generalApplicationData.Config.EnableFimServer
+                || _generalApplicationData.Config.EnableLocalInlineCompletion);
+#else
+        _localInlineCompletion = new InlineCompletionController(
+            editor,
+            (ctx, ct) => CompleteLocalInlineAsync(documentUri, ctx, ct),
+            debounceMs: 400,
+            getIsEnabled: () => _generalApplicationData.Config.EnableLocalInlineCompletion,
+            completionHost: editor);
+        _localInlineCompletion.Attach();
 #endif
         _completionEngine?.SetDocumentUri(documentUri);
         _linterService?.AttachToEditor(editor, documentUri, _documentDialect, SelectedDatabase, CurrentDatabaseType);
@@ -577,6 +593,47 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
         };
     }
 #endif
+
+    /// <summary>
+    /// Local catalogue-driven ghost text shared by no-AI builds and the FIM fallback.
+    /// Runs off the UI thread and never throws into the editor.
+    /// </summary>
+    private async Task<string?> CompleteLocalInlineAsync(
+        string documentUri,
+        InlineCompletionContext context,
+        CancellationToken cancellationToken)
+    {
+        if (!_generalApplicationData.Config.EnableLocalInlineCompletion)
+        {
+            return null;
+        }
+
+        try
+        {
+            var suggestion = await NzInlineSuggestionService.GetSuggestionAsync(
+                context.DocumentText,
+                context.CaretOffset,
+                _parserSchema,
+                _documentDialect,
+                SelectedDatabase,
+                _parsingCoordinator,
+                documentUri,
+                _completionUsageTracker,
+                cancellationToken).ConfigureAwait(false);
+            return suggestion?.Text;
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+#pragma warning disable CA1031
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[InlineCompletion] local suggestion failed: {ex.Message}");
+            return null;
+        }
+#pragma warning restore CA1031
+    }
 
     private static void TransferEditorContent(
         SqlCodeEditor editor,
@@ -1921,6 +1978,8 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
         _generalApplicationData.RemoveDocumentById(Id);
         _interactionServices.EnableRaisingEvents = false;
         _interactionServices.Dispose();
+        _localInlineCompletion?.Dispose();
+        _localInlineCompletion = null;
 #if AI
         _fimAttachment.Dispose();
 #endif

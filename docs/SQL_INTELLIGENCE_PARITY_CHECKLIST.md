@@ -21,6 +21,8 @@ Use the same NZ script in Avalonia and Lite. Packages: `JustyBase.NetezzaSqlPars
 8. Settings → SQL Linter: Off / Warning / Error for NZ001, NZ002, NZ003, NZ011.
 9. After analysis: `SELECT e.SALARY FROM EMPLOYEES e` shows the cached column type as muted inlay text after `e.SALARY`; editing hides stale hints immediately.
 10. Type `SELECT * FROM DIM` then accept `DIMDATE`; the next request puts `DIMDATE` above equally matching tables. Issues with a fix show **safe**/**review** in the caret quick-fix menu, and applying one edits only the affected span.
+11. `SELECT * FROM ORDERS O JOIN CUSTOMERS C ` (trailing space) offers `ON O.CUSTOMER_ID = C.ID` from the declared FK; typing `O` after the target filters straight to it.
+12. Type `SELECT * FROM EMP` and pause: `LOYEES` appears as muted ghost text, Tab accepts, Escape dismisses. Toggle it under Settings → Editor behavior → Local SQL ghost text.
 
 ## Intentional gaps
 

@@ -25,12 +25,14 @@ public sealed class FimEditorAttachment : IDisposable
         TextEditor editor,
         Func<bool> isEnabled,
         Func<int>? getDebounceMs = null,
-        Func<string, int, string?>? schemaHintProvider = null)
+        Func<string, int, string?>? schemaHintProvider = null,
+        Func<InlineCompletionContext, CancellationToken, Task<string?>>? localFallback = null,
+        Func<bool>? isAnyCompletionEnabled = null)
     {
         ArgumentNullException.ThrowIfNull(editor);
         ArgumentNullException.ThrowIfNull(isEnabled);
         Detach();
-        if (_bridge is null)
+        if (_bridge is null && localFallback is null)
         {
             return;
         }
@@ -38,20 +40,34 @@ public sealed class FimEditorAttachment : IDisposable
         _editor = editor;
         _controller = new InlineCompletionController(
             editor,
-            (ctx, ct) => _bridge.CompleteAsync(ctx, ct, schemaHintProvider),
+            async (ctx, ct) =>
+            {
+                if (_bridge is not null && _bridge.IsEnabled())
+                {
+                    string? fim = await _bridge.CompleteAsync(ctx, ct, schemaHintProvider).ConfigureAwait(false);
+                    if (!string.IsNullOrEmpty(fim))
+                    {
+                        return fim;
+                    }
+                }
+
+                return localFallback is null
+                    ? null
+                    : await localFallback(ctx, ct).ConfigureAwait(false);
+            },
             getDebounceMs: getDebounceMs,
-            getIsEnabled: isEnabled,
+            getIsEnabled: isAnyCompletionEnabled ?? isEnabled,
             completionHost: editor as CodeTextEditor);
         _controller.Attach();
 
         // Proactively preload the model in the background so the first keystroke is fast.
         // Without this the server starts on demand behind a keystroke debounce, so the
         // first few seconds of typing produce no completion and FIM feels broken.
-        if (_bridge.IsEnabled())
+        if (_bridge is { } bridge && bridge.IsEnabled())
         {
             _ = Task.Run(async () =>
             {
-                try { await _bridge.TryPreloadAsync().ConfigureAwait(false); }
+                try { await bridge.TryPreloadAsync().ConfigureAwait(false); }
 #pragma warning disable CA1031
                 catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"[FIM] Background preload failed: {ex.Message}"); }
 #pragma warning restore CA1031

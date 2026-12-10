@@ -24,6 +24,8 @@ public sealed partial class AuditDocumentViewModel : DocumentBaseVM
     private readonly IClipboardService _clipboardService;
     private readonly IMessageForUserTools _ui;
     private DispatcherTimer? _searchTimer;
+    private DispatcherTimer? _changeRefreshTimer;
+    private bool _closed;
 
     [ObservableProperty]
     public partial TextDocument Doc { get; set; } = new TextDocument();
@@ -125,12 +127,46 @@ public sealed partial class AuditDocumentViewModel : DocumentBaseVM
 
     public override bool OnClose()
     {
+        _closed = true;
         _auditService.Changed -= OnAuditChanged;
+        _searchTimer?.Stop();
+        _changeRefreshTimer?.Stop();
         return base.OnClose();
     }
 
     private void OnAuditChanged(object? sender, EventArgs e)
-        => _ui.DispatcherActionInstance(RefreshEntries);
+        => _ui.DispatcherActionInstance(ScheduleChangeRefresh);
+
+    /// <summary>
+    /// Coalesces bursts of audit events: a long script records one row per
+    /// statement, and refreshing the full list for each of them would queue
+    /// thousands of UI callbacks. The latest event wins after a short pause.
+    /// </summary>
+    private void ScheduleChangeRefresh()
+    {
+        if (_closed)
+        {
+            return;
+        }
+
+        _changeRefreshTimer ??= CreateChangeRefreshTimer();
+        _changeRefreshTimer.Stop();
+        _changeRefreshTimer.Start();
+    }
+
+    private DispatcherTimer CreateChangeRefreshTimer()
+    {
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            if (!_closed)
+            {
+                RefreshEntries();
+            }
+        };
+        return timer;
+    }
 
     private void ScheduleRefresh()
     {

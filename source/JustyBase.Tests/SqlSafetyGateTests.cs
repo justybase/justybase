@@ -1,5 +1,6 @@
 using System.Text.Json;
 using JustyBase.Common.Contracts;
+using JustyBase.NetezzaSqlParser.Dialects;
 using JustyBase.PluginCommon.Enums;
 using JustyBase.PluginCommon.Models;
 using JustyBase.PluginCommon.Safety;
@@ -88,6 +89,68 @@ public sealed class SqlSafetyGateTests
 
         login.RequireWhereForMutations = false;
         Assert.False(login.RequireWhereForMutationsEffective);
+    }
+
+    [Fact]
+    public void ClassifyStatements_IgnoresControlCommandsAndUnwrapsExports()
+    {
+        Assert.Empty(SqlSafetyGate.ClassifyStatements("@sleep: 500", SqlDialect.Netezza));
+        Assert.Empty(SqlSafetyGate.ClassifyStatements("@change_connection: PROD", SqlDialect.Netezza));
+        Assert.Empty(SqlSafetyGate.ClassifyStatements("declare &x = 42", SqlDialect.Netezza));
+
+        SqlStatementClassification export = Assert.Single(
+            SqlSafetyGate.ClassifyStatements("@expCsv: SELECT * FROM t -> out.csv", SqlDialect.Netezza));
+        Assert.Equal(SqlStatementClass.Read, export.Class);
+
+        SqlStatementClassification legacyExport = Assert.Single(
+            SqlSafetyGate.ClassifyStatements("___expCsv: SELECT * FROM t -> out.csv", SqlDialect.Netezza));
+        Assert.Equal(SqlStatementClass.Read, legacyExport.Class);
+
+        // A control command line followed by SQL on another line (no semicolon
+        // between them) must not turn the item into an unknown Admin statement.
+        SqlStatementClassification afterSleep = Assert.Single(
+            SqlSafetyGate.ClassifyStatements("@sleep: 500\nSELECT * FROM t", SqlDialect.Netezza));
+        Assert.Equal(SqlStatementClass.Read, afterSleep.Class);
+
+        Assert.Equal(
+            SqlSafetyDecisionKind.Allowed,
+            SqlSafetyGate.Evaluate(
+                Settings(ConnectionSafetyMode.ReadOnly),
+                SqlSafetyGate.ClassifyStatements("@expCsv: SELECT * FROM t -> out.csv", SqlDialect.Netezza)).Kind);
+    }
+
+    [Fact]
+    public void ClassifyStatements_SplitsBatchesSoLeadingReadCannotHideWrites()
+    {
+        var classifications = SqlSafetyGate.ClassifyStatements("SELECT 1; DROP TABLE t", SqlDialect.Netezza);
+
+        Assert.Equal(2, classifications.Count);
+        Assert.Equal(
+            SqlSafetyDecisionKind.Blocked,
+            SqlSafetyGate.Evaluate(Settings(ConnectionSafetyMode.ReadOnly), classifications).Kind);
+        Assert.Equal(
+            SqlSafetyDecisionKind.ConfirmationRequired,
+            SqlSafetyGate.Evaluate(Settings(ConnectionSafetyMode.Production), classifications).Kind);
+    }
+
+    [Fact]
+    public void RequireWhere_SubqueryWhereDoesNotSatisfyGuard()
+    {
+        SqlSafetyDecision decision = Evaluate(
+            Settings(ConnectionSafetyMode.Production, requireWhere: true),
+            "UPDATE t SET c = (SELECT max(y) FROM u WHERE u.id = t.id)");
+
+        Assert.Equal(SqlSafetyDecisionKind.Blocked, decision.Kind);
+    }
+
+    [Fact]
+    public void RequireWhere_MergeUsesOnClauseAndIsNotBlocked()
+    {
+        SqlSafetyDecision decision = Evaluate(
+            Settings(ConnectionSafetyMode.Production, requireWhere: true),
+            "MERGE INTO t USING s ON t.id = s.id WHEN MATCHED THEN UPDATE SET a = 1");
+
+        Assert.Equal(SqlSafetyDecisionKind.ConfirmationRequired, decision.Kind);
     }
 
     [Fact]

@@ -50,7 +50,13 @@ public partial class SchemaDiagramView : UserControl
 
         double width = viewModel.CanvasWidth > 0 ? viewModel.CanvasWidth : viewModel.Tables.Max(static t => t.X + t.Width);
         double height = viewModel.CanvasHeight > 0 ? viewModel.CanvasHeight : viewModel.Tables.Max(static t => t.Y + t.Height);
-        var pixelSize = new PixelSize(Math.Max(1, (int)Math.Ceiling(width)), Math.Max(1, (int)Math.Ceiling(height)));
+        const double maxExportDimension = 16000;
+        double scale = Math.Min(1, Math.Min(
+            maxExportDimension / Math.Max(1, width),
+            maxExportDimension / Math.Max(1, height)));
+        var pixelSize = new PixelSize(
+            Math.Max(1, (int)Math.Ceiling(width * scale)),
+            Math.Max(1, (int)Math.Ceiling(height * scale)));
 
         var offscreen = new SchemaDiagramControl
         {
@@ -60,11 +66,22 @@ public partial class SchemaDiagramView : UserControl
             Height = height
         };
         offscreen.Arrange(new Rect(0, 0, width, height));
+        offscreen.PrepareForExport();
 
         using var bitmap = new RenderTargetBitmap(pixelSize);
         using (DrawingContext drawingContext = bitmap.CreateDrawingContext())
         {
-            offscreen.Render(drawingContext);
+            if (scale < 1)
+            {
+                using (drawingContext.PushTransform(Matrix.CreateScale(scale, scale)))
+                {
+                    offscreen.Render(drawingContext);
+                }
+            }
+            else
+            {
+                offscreen.Render(drawingContext);
+            }
         }
 
         IStorageFile? file = await PickSaveFileAsync("schema-diagram.png", "png", "PNG diagram");

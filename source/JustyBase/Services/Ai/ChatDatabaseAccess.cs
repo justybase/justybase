@@ -6,8 +6,10 @@ using JustyBase.PluginCommon.Enums;
 using JustyBase.PluginCommon.Models;
 using JustyBase.PluginCommon.Safety;
 using JustyBase.PluginDatabaseBase.Database;
+using JustyBase.Services;
 using JustyBase.Services.Audit;
 using JustyBase.Services.Documents;
+using JustyBase.Services.Logging;
 
 namespace JustyBase.Services.Ai;
 
@@ -118,10 +120,15 @@ public sealed class ChatDatabaseAccess : IChatDatabaseAccess
     {
         // AI executions obey the same connection safety gate as interactive
         // runs. Without host wiring (unit tests) the connection resolves to
-        // Normal and the gate is a no-op.
-        var classification = SqlStatementClassifier.Classify(sql);
+        // Normal and the gate is a no-op. The SQL may be a batch, so it is
+        // split and every statement is classified (a leading SELECT must not
+        // hide a later DROP).
+        var classifications = SqlSafetyGate.ClassifyStatements(
+            sql,
+            SqlDialectResolver.ForDatabaseType(_service.DatabaseType));
         var settings = SqlSafetyGate.Resolve(_generalApplicationData, _service.Name);
-        var decision = SqlSafetyGate.Evaluate(settings, [classification]);
+        var decision = SqlSafetyGate.Evaluate(settings, classifications);
+        SqlStatementClass statementClass = SqlStatementClassifier.MaxClass(classifications);
         string correlationId = Guid.NewGuid().ToString("N");
 
         void Audit(string outcome, long durationMs, long? rowsAffected, string? error)
@@ -130,7 +137,7 @@ public sealed class ChatDatabaseAccess : IChatDatabaseAccess
                 _service.Name,
                 databaseName,
                 _service.DatabaseType.ToString(),
-                classification.Class,
+                statementClass,
                 sql,
                 durationMs,
                 outcome,
@@ -146,9 +153,15 @@ public sealed class ChatDatabaseAccess : IChatDatabaseAccess
 
         if (decision.Kind == SqlSafetyDecisionKind.ConfirmationRequired)
         {
+            string preview = LogMessageRedactor.Redact(sql.Trim());
+            if (preview.Length > 1000)
+            {
+                preview = preview[..1000] + "…";
+            }
+
             bool confirmed = _messageForUserTools is not null
                 && await _messageForUserTools.ShowConfirmationDialogAsync(
-                    decision.Message,
+                    decision.Message + Environment.NewLine + Environment.NewLine + preview,
                     "Production connection — confirm execution").ConfigureAwait(false);
             if (!confirmed)
             {
@@ -167,6 +180,18 @@ public sealed class ChatDatabaseAccess : IChatDatabaseAccess
             {
                 configurator.ConfigureOpenConnection(connection);
             }
+
+            // The interactive pipeline applies the server-side read-only switch;
+            // AI executions must not run with a weaker session than the editor.
+            if (settings.Mode == ConnectionSafetyMode.ReadOnly
+                && _service.Capabilities?.SupportsReadOnlySession == true
+                && SqlSafetyGate.GetReadOnlySessionSql(_service.DatabaseType) is { } sessionSql)
+            {
+                await using var sessionCommand = _service.CreateCommandFromConnection(connection);
+                sessionCommand.CommandText = sessionSql.EnableSql;
+                await sessionCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
             await using var command = _service.CreateCommandFromConnection(connection);
             command.CommandText = sql;
             int affected = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);

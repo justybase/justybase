@@ -35,6 +35,7 @@ public static class SchemaDiagramExport
             }
 
             builder.Append("Table ").Append(EscapeDbmlName(table.Name)).AppendLine(" {");
+            bool compositePrimaryKey = table.PrimaryKeyColumns.Count > 1;
             for (int i = 0; i < table.Columns.Count; i++)
             {
                 string type = i < table.ColumnTypes.Count && !string.IsNullOrWhiteSpace(table.ColumnTypes[i])
@@ -46,13 +47,22 @@ public static class SchemaDiagramExport
                 }
 
                 bool isPk = table.PrimaryKeyColumns.Contains(table.Columns[i], StringComparer.OrdinalIgnoreCase);
-                builder.Append("  ").Append(EscapeDbmlName(table.Columns[i])).Append(' ').Append(type);
-                if (isPk)
+                builder.Append("  ").Append(EscapeDbmlName(table.Columns[i])).Append(' ').Append(FormatDbmlType(type));
+                if (isPk && !compositePrimaryKey)
                 {
                     builder.Append(" [pk]");
                 }
 
                 builder.AppendLine();
+            }
+
+            if (compositePrimaryKey)
+            {
+                builder.Append("  indexes {").AppendLine();
+                builder.Append("    (")
+                    .Append(string.Join(", ", table.PrimaryKeyColumns.Select(EscapeDbmlName)))
+                    .AppendLine(") [pk]");
+                builder.AppendLine("  }");
             }
 
             builder.AppendLine("}");
@@ -74,13 +84,23 @@ public static class SchemaDiagramExport
             }
 
             int pairs = Math.Min(fk.Columns.Count, fk.ReferencedColumns.Count);
-            for (int i = 0; i < pairs; i++)
+            if (pairs == 1)
             {
                 builder.Append("Ref: ")
-                    .Append(EscapeDbmlName(from.Name)).Append('.').Append(EscapeDbmlName(fk.Columns[i]))
+                    .Append(EscapeDbmlName(from.Name)).Append('.').Append(EscapeDbmlName(fk.Columns[0]))
                     .Append(" > ")
-                    .Append(EscapeDbmlName(to.Name)).Append('.').Append(EscapeDbmlName(fk.ReferencedColumns[i]))
+                    .Append(EscapeDbmlName(to.Name)).Append('.').Append(EscapeDbmlName(fk.ReferencedColumns[0]))
                     .AppendLine();
+            }
+            else if (pairs > 1)
+            {
+                builder.Append("Ref: ")
+                    .Append(EscapeDbmlName(from.Name)).Append(".(")
+                    .Append(string.Join(", ", fk.Columns.Take(pairs).Select(EscapeDbmlName)))
+                    .Append(") > ")
+                    .Append(EscapeDbmlName(to.Name)).Append(".(")
+                    .Append(string.Join(", ", fk.ReferencedColumns.Take(pairs).Select(EscapeDbmlName)))
+                    .AppendLine(")");
             }
         }
 
@@ -206,6 +226,25 @@ public static class SchemaDiagramExport
         return simple
             ? name
             : "\"" + name.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
+    }
+
+    /// <summary>
+    /// DBML column types are single tokens; PostgreSQL catalogs return
+    /// multi-word spellings ("character varying(50)", "timestamp without time
+    /// zone"), which must be quoted to stay valid DBML.
+    /// </summary>
+    private static string FormatDbmlType(string type)
+    {
+        string value = type.Trim();
+        if (value.Length == 0)
+        {
+            return "varchar";
+        }
+
+        bool simple = value.All(static c => char.IsLetterOrDigit(c) || c is '_' or '(' or ')' or ',' or '[' or ']' or '.');
+        return simple
+            ? value
+            : "\"" + value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
     }
 
     private static string EscapeXml(string value) => SecurityElement.Escape(value) ?? string.Empty;

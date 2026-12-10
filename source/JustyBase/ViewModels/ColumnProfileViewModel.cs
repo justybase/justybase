@@ -47,6 +47,12 @@ public sealed partial class ColumnProfileViewModel : ObservableObject
     public partial bool IsLoading { get; private set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSkippedColumns))]
+    public partial string SkippedColumnsText { get; private set; } = string.Empty;
+
+    public bool HasSkippedColumns => !string.IsNullOrWhiteSpace(SkippedColumnsText);
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SelectedColumnText))]
     public partial ColumnProfileRow? SelectedRow { get; set; }
 
@@ -69,14 +75,17 @@ public sealed partial class ColumnProfileViewModel : ObservableObject
         ErrorMessage = string.Empty;
         try
         {
-            IReadOnlyList<ColumnProfileRow> rows = await _profileService.LoadProfileAsync(
+            ColumnProfileResult result = await _profileService.LoadProfileAsync(
                 ConnectionName, Database, Schema, Table);
             Rows.Clear();
-            foreach (ColumnProfileRow row in rows)
+            foreach (ColumnProfileRow row in result.Rows)
             {
                 Rows.Add(row);
             }
 
+            SkippedColumnsText = result.SkippedColumns.Count == 0
+                ? string.Empty
+                : "Skipped (JSON/XML/LOB/geometry): " + string.Join(", ", result.SkippedColumns);
             SelectedRow = Rows.FirstOrDefault();
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
@@ -92,17 +101,26 @@ public sealed partial class ColumnProfileViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanLoadTopValues))]
     private async Task LoadTopValuesAsync()
     {
-        if (SelectedRow is null)
+        ColumnProfileRow? selected = SelectedRow;
+        if (selected is null)
         {
             return;
         }
 
+        string columnName = selected.ColumnName;
         IsLoading = true;
         ErrorMessage = string.Empty;
         try
         {
             IReadOnlyList<ColumnProfileTopValue> values = await _profileService.LoadTopValuesAsync(
-                ConnectionName, Database, Schema, Table, SelectedRow.ColumnName);
+                ConnectionName, Database, Schema, Table, columnName);
+            if (!string.Equals(SelectedRow?.ColumnName, columnName, StringComparison.OrdinalIgnoreCase))
+            {
+                // The selection changed while the query ran; don't show the old
+                // column's values under the new column header.
+                return;
+            }
+
             TopValues.Clear();
             foreach (ColumnProfileTopValue value in values)
             {

@@ -40,6 +40,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The connection safety gate now splits single-command batches (`Ctrl+F5`, export modes) before classifying them, so `SELECT 1; DROP TABLE t;` can no longer slip past a read-only connection behind the leading read. Control commands (`@sleep`, `@extract`, `@compress`, `@change_connection`, `declare &var`) are treated as non-SQL and `@expCsv`/`@expXlsx` wrappers are classified by their inner query. AI executions use the same split, server-side read-only session and SQL preview.
+- A production run asks for confirmation once per connection instead of once per statement (and once more only when `@change_connection` switches to another production connection). The WHERE requirement now only counts a top-level `WHERE`, so `UPDATE t SET c = (SELECT … WHERE …)` is still blocked, and `MERGE` (scoped by `ON`) is no longer rejected by that rule.
+- The connection dialog stores the WHERE rule as automatic (null) or explicit on/off, so a production connection can opt out or a normal connection can opt in without the setting collapsing back to the default on save.
+- Column profiles skip JSON/XML/LOB/geometry columns instead of failing the whole aggregate and list the skipped columns; the audit viewer coalesces bursts of events; read-only sessions are restored after auto-reconnect; and EXPLAIN/column-profile queries are audited as `user` reads.
+- Schema diagram DBML export quotes multi-word catalog types and emits composite primary keys/FKs as `indexes` and composite `Ref` lines; PNG export renders the full diagram at exact coordinates (no auto-fit shift) and caps bitmap dimensions.
 - The summary strip no longer reserves an empty 27 px row when nothing is aggregated; it appears only when an aggregate is selected and grows with stacked aggregate lines.
 - Resizing a pinned/frozen column no longer leaves a gap or overlaps the scrollable grid: the frozen split is now sized from the realized column width instead of the configured one.
 - Schema search groups now start collapsed, so a broad search no longer floods the tool with thousands of expanded rows.

@@ -39,6 +39,12 @@ public sealed class SchemaCompareAndColumnProfileTests
     {
         Assert.True(SchemaCompareScriptBuilder.DdlEquals("CREATE TABLE A (id INT);  \r\n", "CREATE TABLE A (id INT);\n"));
         Assert.False(SchemaCompareScriptBuilder.DdlEquals("CREATE TABLE A (id INT);", "CREATE TABLE A (id BIGINT);"));
+
+        // Comparison is ordinal: a case-only difference in a literal or an
+        // identifier is a real difference, not formatting.
+        Assert.False(SchemaCompareScriptBuilder.DdlEquals(
+            "CREATE TABLE A (name VARCHAR(10) DEFAULT 'x');",
+            "CREATE TABLE A (name VARCHAR(10) DEFAULT 'X');"));
     }
 
     [Fact]
@@ -62,6 +68,20 @@ public sealed class SchemaCompareAndColumnProfileTests
 
         string oracle = ColumnProfileService.BuildTopValuesSql("\"t\"", "\"c\"", DatabaseTypeEnum.Oracle);
         Assert.EndsWith("FETCH FIRST 10 ROWS ONLY", oracle, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("integer", true)]
+    [InlineData("character varying(50)", true)]
+    [InlineData("jsonb", true)]
+    [InlineData("json", false)]
+    [InlineData("xml", false)]
+    [InlineData("clob", false)]
+    [InlineData("geometry", false)]
+    [InlineData("", true)]
+    public void IsProfileableType_SkipsTypesWithoutDistinctMinMax(string typeName, bool expected)
+    {
+        Assert.Equal(expected, ColumnProfileService.IsProfileableType(typeName));
     }
 
     [Fact]

@@ -95,6 +95,64 @@ public sealed class SchemaDiagramExportTests : IDisposable
     }
 
     [Fact]
+    public void BuildDbml_QuotesMultiWordCatalogTypes()
+    {
+        var table = new SchemaDiagramTable
+        {
+            Name = "EVENTS",
+            Columns = ["ID", "LABEL", "AT"],
+            ColumnTypes = ["INTEGER", "character varying(50)", "timestamp without time zone"],
+            PrimaryKeyColumns = ["ID"],
+            ForeignKeyColumns = [],
+            ReferenceKeys = ["EVENTS"]
+        };
+
+        string dbml = SchemaDiagramExport.BuildDbml([table], [], "DB.SCHEMA");
+
+        Assert.Contains("LABEL \"character varying(50)\"", dbml, StringComparison.Ordinal);
+        Assert.Contains("AT \"timestamp without time zone\"", dbml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BuildDbml_CompositeKeysUseIndexAndCompositeRef()
+    {
+        var customers = new SchemaDiagramTable
+        {
+            Name = "CUSTOMERS",
+            Columns = ["TENANT", "ID"],
+            ColumnTypes = ["INTEGER", "INTEGER"],
+            PrimaryKeyColumns = ["TENANT", "ID"],
+            ForeignKeyColumns = [],
+            ReferenceKeys = ["CUSTOMERS"]
+        };
+        var orders = new SchemaDiagramTable
+        {
+            Name = "ORDERS",
+            Columns = ["TENANT", "CUSTOMER_ID"],
+            ColumnTypes = ["INTEGER", "INTEGER"],
+            PrimaryKeyColumns = [],
+            ForeignKeyColumns = ["TENANT", "CUSTOMER_ID"],
+            ReferenceKeys = ["ORDERS"]
+        };
+        var fk = new DatabaseForeignKey(
+            "FK_COMPOSITE",
+            "ORDERS",
+            ["TENANT", "CUSTOMER_ID"],
+            "CUSTOMERS",
+            ["TENANT", "ID"]);
+
+        string dbml = SchemaDiagramExport.BuildDbml([customers, orders], [fk], "DB.SCHEMA");
+
+        Assert.Contains("indexes {", dbml, StringComparison.Ordinal);
+        Assert.Contains("(TENANT, ID) [pk]", dbml, StringComparison.Ordinal);
+        Assert.DoesNotContain("TENANT INTEGER [pk]", dbml, StringComparison.Ordinal);
+        Assert.Contains(
+            "Ref: ORDERS.(TENANT, CUSTOMER_ID) > CUSTOMERS.(TENANT, ID)",
+            dbml,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void LayoutStore_SaveAndLoad_RoundTripsPositions()
     {
         var store = new SchemaDiagramLayoutStore(Path.Combine(_directory, "layouts.json"));

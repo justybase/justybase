@@ -95,9 +95,26 @@ public sealed class SqlRunOrchestrationService : ISqlRunOrchestrationService
             }
 
             string correlationId = Guid.NewGuid().ToString("N");
-            var classifications = SqlStatementClassifier.ClassifyScript(request.ExecutionPlan.SqlStatements);
+            var dialect = SqlDialectResolver.ForDatabaseType(actualDatabaseService.DatabaseType);
+            var classifications = new List<SqlStatementClassification>();
+            if (request.ExecutionPlan.SingleCommand)
+            {
+                // Single-command runs (Ctrl+F5, XLSX, export modes) send the whole
+                // batch as one item; split it for classification so a leading
+                // SELECT cannot hide a later DROP.
+                classifications.AddRange(SqlSafetyGate.ClassifyStatements(request.Query, dialect));
+            }
+            else
+            {
+                foreach (string statement in request.ExecutionPlan.SqlStatements)
+                {
+                    classifications.AddRange(SqlSafetyGate.ClassifyStatements(statement, dialect));
+                }
+            }
+
             var safetySettings = SqlSafetyGate.Resolve(_generalApplicationData, request.SelectedConnectionName);
             var safetyDecision = SqlSafetyGate.Evaluate(safetySettings, classifications);
+            string safetyConfirmedConnection = string.Empty;
 
             void AuditBlocked(string reason)
             {
@@ -148,6 +165,8 @@ public sealed class SqlRunOrchestrationService : ISqlRunOrchestrationService
                     AuditBlocked("User declined the production confirmation.");
                     return new(SqlRunOrchestrationStatus.Skipped);
                 }
+
+                safetyConfirmedConnection = request.SelectedConnectionName;
             }
             else if (risks.Count > 0)
             {
@@ -179,7 +198,11 @@ public sealed class SqlRunOrchestrationService : ISqlRunOrchestrationService
 
             await _executionService.ExecuteSqlAsync(
                 request.ExecutionBridge,
-                request.ExecutionPlan with { CorrelationId = correlationId },
+                request.ExecutionPlan with
+                {
+                    CorrelationId = correlationId,
+                    SafetyConfirmedConnectionName = safetyConfirmedConnection
+                },
                 request.GlobalQueryNumber,
                 _executionStateService.GlobalAbortUpperBound,
                 request.ExecutionSettings.LocalTitle,

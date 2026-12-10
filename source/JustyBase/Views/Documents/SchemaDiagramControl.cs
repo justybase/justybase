@@ -374,6 +374,20 @@ public sealed class SchemaDiagramControl : Control
         return index;
     }
 
+    /// <summary>
+    /// Renders at the exact model coordinates for PNG export. The normal
+    /// auto-fit path adds padding and centers the content, which would shift and
+    /// clip an offscreen bitmap sized to the content extents.
+    /// </summary>
+    public void PrepareForExport()
+    {
+        _fitApplied = true;
+        _fitTables = Tables;
+        _zoom = 1;
+        _pan = new Point(0, 0);
+        _tablesByName = null;
+    }
+
     private void EnsureFit(IReadOnlyList<SchemaDiagramTable> tables)
     {
         if (_fitApplied && ReferenceEquals(_fitTables, tables))

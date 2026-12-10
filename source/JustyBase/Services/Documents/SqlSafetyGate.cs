@@ -1,5 +1,8 @@
 ﻿using System.Text;
+using System.Text.RegularExpressions;
 using JustyBase.Common.Contracts;
+using JustyBase.Helpers.Shared;
+using JustyBase.NetezzaSqlParser.Dialects;
 using JustyBase.PluginCommon.Enums;
 using JustyBase.PluginCommon.Models;
 using JustyBase.PluginCommon.Safety;
@@ -40,12 +43,23 @@ public sealed record SqlSafetyDecision(
 /// <summary>
 /// Pure safety policy over classified statements: read-only connections reject
 /// anything above read/metadata, production connections ask before mutating,
-/// and an effective WHERE requirement rejects UPDATE/DELETE/MERGE without a
+/// and an effective WHERE requirement rejects UPDATE/DELETE without a top-level
 /// WHERE clause outright. The SQL text itself is never stored in messages —
 /// only statement classes and counts.
 /// </summary>
 public static class SqlSafetyGate
 {
+    /// <summary>
+    /// Classifies a script or script item for the gate. Control commands
+    /// (<c>@sleep</c>, <c>@extract</c>, <c>@compress</c>,
+    /// <c>@change_connection</c>, <c>declare &amp;var</c>) contribute no SQL
+    /// statements, and inline export wrappers (<c>@expCsv</c>/<c>@expXlsx</c>)
+    /// are classified by their inner SQL. Multi-statement batches are split, so
+    /// a leading SELECT cannot hide a later DROP in single-command mode.
+    /// </summary>
+    public static IReadOnlyList<SqlStatementClassification> ClassifyStatements(string? sql, SqlDialect dialect)
+        => ClassifySql(sql, dialect);
+
     public static ConnectionSafetySettings FromLoginData(LoginDataModel? loginData)
         => loginData is null
             ? ConnectionSafetySettings.NormalConnection
@@ -86,7 +100,7 @@ public static class SqlSafetyGate
             if (withoutWhere.Length > 0)
             {
                 string message =
-                    $"Blocked: {withoutWhere.Length} UPDATE/DELETE/MERGE statement(s) without a WHERE clause "
+                    $"Blocked: {withoutWhere.Length} UPDATE/DELETE statement(s) without a WHERE clause "
                     + $"on connection '{DisplayName(settings)}', where a WHERE clause is required for mutations.";
                 return new(SqlSafetyDecisionKind.Blocked, message, classifications);
             }
@@ -172,6 +186,94 @@ public static class SqlSafetyGate
         return mode == ConnectionSafetyMode.Production && environmentTag == ConnectionEnvironmentTag.Prod
             ? modeBadge
             : $"{envBadge} · {modeBadge}";
+    }
+
+    private static SqlStatementClassification[] ClassifySql(string? sql, SqlDialect dialect)
+    {
+        if (string.IsNullOrWhiteSpace(sql))
+        {
+            return [];
+        }
+
+        // Control directives are line-based. Strip them first so a directive
+        // without a trailing semicolon does not swallow the following SQL into
+        // one unknown (Admin) statement.
+        string sanitized = StripControlCommandLines(sql);
+        if (string.IsNullOrWhiteSpace(sanitized))
+        {
+            return [];
+        }
+
+        var classifications = new List<SqlStatementClassification>();
+        foreach (string statement in SqlDocumentViewModelHelper.ConvertSqlTextToListOfSqls(false, sanitized, dialect))
+        {
+            string trimmed = statement.Trim();
+            if (trimmed.Length == 0 || IsControlOnly(trimmed))
+            {
+                continue;
+            }
+
+            Match export = SqlDocumentViewModelHelper.rxExportCsvXlsx.Match(trimmed);
+            if (export.Success && export.Index == 0 && export.Length == trimmed.Length)
+            {
+                classifications.AddRange(ClassifySql(export.Groups["sql"].Value, dialect));
+                continue;
+            }
+
+            SqlStatementClassification classification = SqlStatementClassifier.Classify(trimmed);
+            if (!classification.IsEmpty)
+            {
+                classifications.Add(classification);
+            }
+        }
+
+        return [.. classifications];
+    }
+
+    /// <summary>Removes whole lines that are JustyBase control directives.</summary>
+    private static string StripControlCommandLines(string sql)
+    {
+        if (!sql.Contains('@', StringComparison.Ordinal)
+            && sql.IndexOf("declare", StringComparison.OrdinalIgnoreCase) < 0)
+        {
+            return sql;
+        }
+
+        var builder = new StringBuilder(sql.Length);
+        foreach (string line in sql.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
+        {
+            if (IsControlOnly(line))
+            {
+                continue;
+            }
+
+            if (builder.Length > 0)
+            {
+                builder.Append('\n');
+            }
+
+            builder.Append(line);
+        }
+
+        return builder.ToString();
+    }
+
+    private static bool IsControlOnly(string statement)
+    {
+        // A trailing semicolon is allowed on directives even though the
+        // execution regexes stop at the value.
+        string candidate = statement.Trim().TrimEnd(';', ' ', '\t');
+        return IsWholeMatch(SqlDocumentViewModelHelper.SleepRegex, candidate)
+           || IsWholeMatch(SqlDocumentViewModelHelper.ExtractRegex, candidate)
+           || IsWholeMatch(SqlDocumentViewModelHelper.CompressRegex, candidate)
+           || IsWholeMatch(SqlDocumentViewModelHelper.ChangeConnectionRegex, candidate)
+           || IsWholeMatch(SqlDocumentViewModelHelper.RxSessionVariableDefine, candidate);
+    }
+
+    private static bool IsWholeMatch(Regex regex, string statement)
+    {
+        Match match = regex.Match(statement);
+        return match.Success && match.Index == 0 && match.Length == statement.Length;
     }
 
     private static string DisplayName(ConnectionSafetySettings settings)

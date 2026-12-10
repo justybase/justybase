@@ -30,8 +30,8 @@ public enum SqlStatementClass
 /// <summary>The classification of a single statement.</summary>
 /// <param name="Class">The execution class.</param>
 /// <param name="Keyword">First keyword of the statement (upper-case), or an empty string for an empty/comment-only statement.</param>
-/// <param name="HasWhereClause">True when a WHERE word appears outside literals/comments/quoted identifiers.</param>
-/// <param name="IsUpdateOrDeleteWithoutWhere">True for UPDATE/DELETE/MERGE statements without a WHERE clause.</param>
+/// <param name="HasWhereClause">True when a top-level WHERE word appears outside literals/comments/quoted identifiers.</param>
+/// <param name="IsUpdateOrDeleteWithoutWhere">True for UPDATE/DELETE statements without a top-level WHERE clause.</param>
 /// <param name="IsTransactionControl">True for BEGIN/COMMIT/ROLLBACK-style statements.</param>
 /// <param name="IsEmpty">True when the statement holds no executable tokens (blank or comment-only).</param>
 public sealed record SqlStatementClassification(
@@ -68,7 +68,10 @@ public static class SqlStatementClassifier
             return Empty();
         }
 
-        bool hasWhere = tokens.Any(token => token.Word == "WHERE");
+        // Only a top-level WHERE scopes the statement itself. A WHERE inside a
+        // subquery/CTE must not satisfy the mutation guard: UPDATE t SET c =
+        // (SELECT ... WHERE ...) still touches every row.
+        bool hasWhere = tokens.Any(token => token.Depth == 0 && token.Word == "WHERE");
         return ClassifyTokens(tokens, 0, masked, hasWhere);
     }
 
@@ -119,8 +122,11 @@ public static class SqlStatementClassifier
         bool hasWhere,
         bool transactionControl = false)
     {
+        // MERGE is scoped by its ON clause (it has no WHERE syntax), so it is a
+        // normal Write that still needs the production confirmation but must not
+        // be rejected by the WHERE guard.
         bool mutatingWithoutWhere = statementClass == SqlStatementClass.Write
-            && keyword is "UPDATE" or "DELETE" or "MERGE"
+            && keyword is "UPDATE" or "DELETE"
             && !hasWhere;
         return new(statementClass, keyword, hasWhere, mutatingWithoutWhere, transactionControl, false);
     }
@@ -261,7 +267,8 @@ public static class SqlStatementClassifier
     }
 
     private static bool IsVerb(string word)
-        => word is "SELECT" or "TABLE" or "VALUES" or "WITH" or "INSERT" or "UPDATE" or "DELETE" or "MERGE" or "CREATE" or "DROP";
+        => word is "SELECT" or "TABLE" or "VALUES" or "WITH" or "INSERT" or "UPDATE" or "DELETE" or "MERGE"
+            or "CREATE" or "DROP" or "CALL" or "EXECUTE";
 
     private static bool IsSelectInto(IReadOnlyList<Token> tokens, int selectIndex, string masked)
     {

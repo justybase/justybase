@@ -37,6 +37,13 @@ public static partial class SqlDocumentViewModelHelper
         /// orchestration layer; empty when a caller executes a plan directly).
         /// </summary>
         public string CorrelationId { get; init; } = string.Empty;
+
+        /// <summary>
+        /// Connection already confirmed by the whole-script production prompt.
+        /// The execution layer skips a second confirmation for this connection
+        /// and asks once per further connection reached via @change_connection.
+        /// </summary>
+        public string SafetyConfirmedConnectionName { get; init; } = string.Empty;
     }
 
     public const string CurrentOptionsListDROP = "Drop";

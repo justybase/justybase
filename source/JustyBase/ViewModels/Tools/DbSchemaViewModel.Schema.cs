@@ -24,6 +24,7 @@ public sealed partial class DbSchemaViewModel
     private readonly Services.Export.TableScriptExportService? _tableScriptExportService;
     private readonly Services.Schema.IColumnProfileDialogService? _columnProfileDialogService;
     private readonly Services.Schema.ISchemaCompareDialogService? _schemaCompareDialogService;
+    private readonly Services.Audit.IAuditService? _auditService;
     private readonly IAvaloniaSpecificHelpers? _avaloniaHelpers;
     private readonly Services.Documents.IDatabaseServiceResolver? _databaseServiceResolver;
 

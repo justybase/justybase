@@ -57,7 +57,7 @@ public sealed class LoginDataModel
     public ConnectionEnvironmentTag EnvironmentTag { get; set; } = ConnectionEnvironmentTag.Unspecified;
 
     /// <summary>
-    /// When set, UPDATE/DELETE/MERGE without a WHERE clause is rejected on this
+    /// When set, UPDATE/DELETE without a top-level WHERE clause is rejected on this
     /// connection. Null means automatic: required on production connections,
     /// optional elsewhere.
     /// </summary>

@@ -242,7 +242,7 @@ public sealed partial class AddNewConnectionViewModel
             SslMode = BuildSslMode(),
             SafetyMode = BuildSafetyMode(),
             EnvironmentTag = BuildEnvironmentTag(),
-            RequireWhereForMutations = RequireWhereForMutations ? true : null,
+            RequireWhereForMutations = UseAutomaticWhereRule ? null : RequireWhereForMutations,
         };
 
         try
@@ -478,6 +478,7 @@ public sealed partial class AddNewConnectionViewModel
             SslMode = data.SslMode ?? string.Empty;
             SelectedSafetyMode = data.SafetyMode.ToString();
             SelectedEnvironmentTag = data.EnvironmentTag.ToString();
+            UseAutomaticWhereRule = data.RequireWhereForMutations is null;
             RequireWhereForMutations = data.RequireWhereForMutations ?? false;
         }
     }
@@ -555,6 +556,7 @@ public sealed partial class AddNewConnectionViewModel
             SslMode = string.Empty;
             SelectedSafetyMode = nameof(ConnectionSafetyMode.Normal);
             SelectedEnvironmentTag = nameof(ConnectionEnvironmentTag.Unspecified);
+            UseAutomaticWhereRule = true;
             RequireWhereForMutations = false;
             HasConnectionTestResult = false;
             ConnectionTestStatus = string.Empty;
@@ -632,6 +634,15 @@ public sealed partial class AddNewConnectionViewModel
 
     [ObservableProperty]
     public partial bool RequireWhereForMutations { get; set; }
+
+    /// <summary>
+    /// When true (default) the WHERE rule follows the mode: required on
+    /// production connections, optional elsewhere. Unchecking it stores an
+    /// explicit true/false in <see cref="RequireWhereForMutations"/> so a
+    /// production connection can opt out.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool UseAutomaticWhereRule { get; set; } = true;
 
     public static IReadOnlyList<string> SafetyModeOptions { get; } =
         [nameof(ConnectionSafetyMode.Normal), nameof(ConnectionSafetyMode.ReadOnly), nameof(ConnectionSafetyMode.Production)];
@@ -819,7 +830,7 @@ public sealed partial class AddNewConnectionViewModel
             connectionName,
             BuildSafetyMode(),
             BuildEnvironmentTag(),
-            RequireWhereForMutations ? true : null);
+            UseAutomaticWhereRule ? null : RequireWhereForMutations);
     }
 
     private SshTunnelOptions? BuildSshOptions()

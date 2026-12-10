@@ -1286,11 +1286,52 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
     public ObservableCollection<ConnectionItem> ConnectionsList { get; set; } = [];
     public void RefreshConnectionList()
     {
+        string selectedName = SelectedConnectionIndex >= 0 && SelectedConnectionIndex < ConnectionsList.Count
+            ? ConnectionsList[SelectedConnectionIndex].Name
+            : string.Empty;
+        string selectedDatabase = SelectedDatabase;
+
+        if (!string.IsNullOrEmpty(selectedName))
+        {
+            // The saved connection may have new credentials/server/safety mode;
+            // drop the old physical connection so the next run reconnects.
+            _executionServices.ConnectionManager.CloseConnection();
+        }
+
         ConnectionsList.Clear();
         foreach (var item in SqlDocumentViewModelHelper.ConnectionsList)
         {
             ConnectionsList.Add(item);
         }
+
+        int index = -1;
+        if (!string.IsNullOrEmpty(selectedName))
+        {
+            for (int i = 0; i < ConnectionsList.Count; i++)
+            {
+                if (string.Equals(ConnectionsList[i].Name, selectedName, StringComparison.OrdinalIgnoreCase))
+                {
+                    index = i;
+                    break;
+                }
+            }
+        }
+
+        if (_selectedConnectionIndex != index)
+        {
+            _selectedConnectionIndex = index;
+            OnPropertyChanged(nameof(SelectedConnectionIndex));
+        }
+
+        OnPropertyChanged(nameof(DatabasesList));
+        if (index >= 0 && !string.IsNullOrEmpty(selectedDatabase))
+        {
+            SelectedDatabase = selectedDatabase;
+        }
+
+        RefreshConnectionSafetyBadge();
+        RefreshTitleSafetyPrefix();
+        UpdateDocumentDialect();
     }
 
     public Action<object, bool>? InsertTextAction { get; set; }

@@ -229,6 +229,157 @@ public sealed class SqlRunOrchestrationServiceTests
             "Execution blocked"), Times.Once);
     }
 
+    [Fact]
+    public async Task ExecuteAsync_SingleCommandBatch_BlocksWriteHiddenBehindRead()
+    {
+        var databaseService = new Mock<IDatabaseService>();
+        var runPreparationService = new Mock<ISqlRunPreparationService>();
+        runPreparationService
+            .Setup(x => x.InitializeDatabaseServiceAsync("main"))
+            .ReturnsAsync(databaseService.Object);
+
+        var executionService = new Mock<ISqlExecutionService>(MockBehavior.Strict);
+        var executionStateService = new Mock<ISqlExecutionStateService>();
+        executionStateService.SetupProperty(x => x.GlobalAbortUpperBound, 0);
+
+        var appData = new Mock<IGeneralApplicationData>();
+        appData.SetupGet(x => x.LoginDataDic).Returns(new Dictionary<string, LoginDataModel>
+        {
+            ["MAIN"] = new LoginDataModel
+            {
+                ConnectionName = "MAIN",
+                Driver = "NetezzaSQL",
+                SafetyMode = ConnectionSafetyMode.ReadOnly
+            }
+        });
+        var audit = new Mock<IAuditService>();
+        var messageForUserTools = new Mock<IMessageForUserTools>();
+
+        var sut = new SqlRunOrchestrationService(
+            runPreparationService.Object,
+            executionService.Object,
+            executionStateService.Object,
+            Mock.Of<ISqlResultDispatcherService>(),
+            new DatabaseListSyncService(),
+            new SqlRunLifecycleService(),
+            Mock.Of<ISimpleLogger>(),
+            messageForUserTools.Object,
+            appData.Object,
+            audit.Object);
+
+        // Single-command mode sends the whole batch as one item; the gate must
+        // split it, otherwise the leading SELECT hides the DELETE.
+        SqlRunOrchestrationRequest request = CreateRequest() with
+        {
+            ExecutionPlan = new SqlDocumentViewModelHelper.SqlExecutionPlan(
+                SingleCommand: true,
+                TabsWithRows: true,
+                TimeoutOverride: false,
+                ForcedTimeout: 30,
+                ContinueOnError: false,
+                SqlStatements: ["SELECT 1; DELETE FROM t"]),
+            Query = "SELECT 1; DELETE FROM t"
+        };
+
+        SqlRunOrchestrationResult result = await sut.ExecuteAsync(request);
+
+        Assert.Equal(SqlRunOrchestrationStatus.Skipped, result.Status);
+        executionService.VerifyNoOtherCalls();
+        audit.Verify(a => a.Record(It.Is<AuditEventDraft>(d =>
+            d.Outcome == AuditOutcomes.Blocked && d.Actor == AuditActors.User)), Times.Once);
+        messageForUserTools.Verify(m => m.ShowSimpleMessageBoxInstance(
+            It.Is<string>(s => s.Contains("read-only", StringComparison.OrdinalIgnoreCase)),
+            "Execution blocked"), Times.Once);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ProductionConfirmation_CoversWholeRun()
+    {
+        var databaseService = new Mock<IDatabaseService>();
+        databaseService.Setup(x => x.GetDatabases("")).Returns([]);
+        var runPreparationService = new Mock<ISqlRunPreparationService>();
+        runPreparationService
+            .Setup(x => x.InitializeDatabaseServiceAsync("main"))
+            .ReturnsAsync(databaseService.Object);
+
+        SqlDocumentViewModelHelper.SqlExecutionPlan? executedPlan = null;
+        var executionService = new Mock<ISqlExecutionService>();
+        executionService
+            .Setup(x => x.ExecuteSqlAsync(
+                It.IsAny<ISqlExecutionBridge>(),
+                It.IsAny<SqlDocumentViewModelHelper.SqlExecutionPlan>(),
+                It.IsAny<int>(),
+                It.IsAny<int>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<bool>(),
+                It.IsAny<bool>(),
+                It.IsAny<string>(),
+                It.IsAny<IDatabaseService>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<Action<string>>(),
+                It.IsAny<int>()))
+            .Callback<ISqlExecutionBridge, SqlDocumentViewModelHelper.SqlExecutionPlan, int, int, string, string, string, bool, bool, string, IDatabaseService, string, string, Action<string>, int>(
+                (_, plan, _, _, _, _, _, _, _, _, _, _, _, _, _) => executedPlan = plan)
+            .Returns(Task.CompletedTask);
+
+        var executionStateService = new Mock<ISqlExecutionStateService>();
+        executionStateService.SetupProperty(x => x.GlobalAbortUpperBound, 0);
+
+        var appData = new Mock<IGeneralApplicationData>();
+        appData.SetupGet(x => x.LoginDataDic).Returns(new Dictionary<string, LoginDataModel>
+        {
+            ["MAIN"] = new LoginDataModel
+            {
+                ConnectionName = "MAIN",
+                Driver = "NetezzaSQL",
+                SafetyMode = ConnectionSafetyMode.Production
+            }
+        });
+        var messageForUserTools = new Mock<IMessageForUserTools>();
+        messageForUserTools
+            .Setup(x => x.ShowConfirmationDialogAsync(It.IsAny<string>(), It.IsAny<string>()))
+            .ReturnsAsync(true);
+
+        var sut = new SqlRunOrchestrationService(
+            runPreparationService.Object,
+            executionService.Object,
+            executionStateService.Object,
+            Mock.Of<ISqlResultDispatcherService>(),
+            new DatabaseListSyncService(),
+            new SqlRunLifecycleService(),
+            Mock.Of<ISimpleLogger>(),
+            messageForUserTools.Object,
+            appData.Object,
+            Mock.Of<IAuditService>());
+
+        SqlRunOrchestrationRequest request = CreateRequest() with
+        {
+            ExecutionPlan = new SqlDocumentViewModelHelper.SqlExecutionPlan(
+                SingleCommand: false,
+                TabsWithRows: true,
+                TimeoutOverride: false,
+                ForcedTimeout: 30,
+                ContinueOnError: false,
+                SqlStatements: ["UPDATE t SET a = 1 WHERE id = 2"]),
+            Query = "UPDATE t SET a = 1 WHERE id = 2"
+        };
+
+        SqlRunOrchestrationResult result = await sut.ExecuteAsync(request);
+
+        Assert.Equal(SqlRunOrchestrationStatus.Completed, result.Status);
+        messageForUserTools.Verify(
+            x => x.ShowConfirmationDialogAsync(
+                It.Is<string>(s => s.Contains("production", StringComparison.OrdinalIgnoreCase)),
+                "Production connection — confirm execution"),
+            Times.Once);
+        Assert.NotNull(executedPlan);
+        Assert.Equal("main", executedPlan.SafetyConfirmedConnectionName);
+        Assert.False(string.IsNullOrEmpty(executedPlan.CorrelationId));
+    }
+
     private static SqlRunOrchestrationService CreateService(
         Mock<ISqlRunPreparationService>? runPreparationService = null,
         Mock<ISqlExecutionService>? executionService = null,

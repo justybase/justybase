@@ -65,9 +65,6 @@ public sealed class SchemaCompareService
         IReadOnlyList<SchemaComparedObject> sourceObjects = await CollectAsync(source, sourceDatabase, sourceSchema);
         IReadOnlyList<SchemaComparedObject> targetObjects = await CollectAsync(target, targetDatabase, targetSchema);
 
-        var targetByKey = targetObjects.ToDictionary(
-            static o => Key(o.Kind, o.Name),
-            StringComparer.OrdinalIgnoreCase);
         var dropByName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (SchemaComparedObject extra in targetObjects.Where(o => !sourceObjects.Any(s => KeysEqual(s, o))))
         {
@@ -209,7 +206,7 @@ public static class SchemaCompareScriptBuilder
     }
 
     public static bool DdlEquals(string? left, string? right)
-        => string.Equals(Normalize(left), Normalize(right), StringComparison.OrdinalIgnoreCase);
+        => string.Equals(Normalize(left), Normalize(right), StringComparison.Ordinal);
 
     private static string Normalize(string? ddl)
     {

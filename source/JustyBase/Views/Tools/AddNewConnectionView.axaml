@@ -243,10 +243,13 @@
                                 <ComboBox ItemsSource="{Binding EnvironmentTagOptions}"
                                           SelectedItem="{Binding SelectedEnvironmentTag}"
                                           MinWidth="180"/>
-                                <CheckBox Content="Require WHERE for UPDATE/DELETE/MERGE"
-                                          IsChecked="{Binding RequireWhereForMutations}"/>
+                                <CheckBox Content="Use the automatic rule (required on production connections)"
+                                          IsChecked="{Binding UseAutomaticWhereRule}"/>
+                                <CheckBox Content="Require WHERE for UPDATE/DELETE"
+                                          IsChecked="{Binding RequireWhereForMutations}"
+                                          IsEnabled="{Binding !UseAutomaticWhereRule}"/>
                                 <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap"
-                                           Text="Unchecked keeps the automatic rule: required on production connections, optional elsewhere."/>
+                                           Text="Uncheck the automatic rule to force the WHERE requirement on or off for this connection."/>
                             </StackPanel>
                         </Border>
 

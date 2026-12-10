@@ -216,7 +216,8 @@ public sealed partial class DbSchemaViewModel : Tool, IDisposable
         Services.DataCopy.IDataCopyDialogService? dataCopyDialogService = null,
         Services.Export.TableScriptExportService? tableScriptExportService = null,
         Services.Schema.IColumnProfileDialogService? columnProfileDialogService = null,
-        Services.Schema.ISchemaCompareDialogService? schemaCompareDialogService = null)
+        Services.Schema.ISchemaCompareDialogService? schemaCompareDialogService = null,
+        Services.Audit.IAuditService? auditService = null)
     {
         _clipboardService = clipboard;
         _generalApplicationData = generalApplicationData;
@@ -230,6 +231,7 @@ public sealed partial class DbSchemaViewModel : Tool, IDisposable
         _tableScriptExportService = tableScriptExportService;
         _columnProfileDialogService = columnProfileDialogService;
         _schemaCompareDialogService = schemaCompareDialogService;
+        _auditService = auditService;
         _avaloniaHelpers = avaloniaHelpers;
         _databaseServiceResolver = databaseServiceResolver;
 

@@ -16,6 +16,7 @@ public sealed class SqlStatementClassifierTests
     [InlineData("SELECT * INTO new_table FROM t", SqlStatementClass.Write)]
     [InlineData("EXPLAIN SELECT * FROM t", SqlStatementClass.Read)]
     [InlineData("EXPLAIN ANALYZE DELETE FROM t WHERE id = 1", SqlStatementClass.Write)]
+    [InlineData("EXPLAIN ANALYZE EXECUTE p", SqlStatementClass.Write)]
     [InlineData("CREATE TABLE t (id INT)", SqlStatementClass.Admin)]
     [InlineData("ALTER TABLE t ADD COLUMN c INT", SqlStatementClass.Admin)]
     [InlineData("GRANT SELECT ON t TO PUBLIC", SqlStatementClass.Admin)]
@@ -80,6 +81,25 @@ public sealed class SqlStatementClassifierTests
         SqlStatementClassification empty = SqlStatementClassifier.Classify("-- nothing here");
         Assert.True(empty.IsEmpty);
         Assert.Equal(string.Empty, empty.Keyword);
+    }
+
+    [Fact]
+    public void Classify_WhereMustBeTopLevelForMutationGuard()
+    {
+        SqlStatementClassification subquery = SqlStatementClassifier.Classify(
+            "UPDATE t SET c = (SELECT max(y) FROM u WHERE u.id = t.id)");
+        Assert.True(subquery.IsUpdateOrDeleteWithoutWhere);
+        Assert.False(subquery.HasWhereClause);
+
+        SqlStatementClassification topLevel = SqlStatementClassifier.Classify(
+            "UPDATE t SET c = 1 WHERE id = 2");
+        Assert.False(topLevel.IsUpdateOrDeleteWithoutWhere);
+
+        // MERGE is scoped by ON; it has no WHERE syntax and must not be rejected
+        // by the WHERE guard (the production confirmation still applies).
+        SqlStatementClassification merge = SqlStatementClassifier.Classify(
+            "MERGE INTO t USING s ON t.id = s.id WHEN MATCHED THEN UPDATE SET a = 1");
+        Assert.False(merge.IsUpdateOrDeleteWithoutWhere);
     }
 
     [Fact]

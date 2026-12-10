@@ -1,6 +1,9 @@
 ﻿using System.Data;
 using System.Data.Common;
+using System.Diagnostics;
 using JustyBase.PluginCommon.Contracts;
+using JustyBase.PluginCommon.Safety;
+using JustyBase.Services.Audit;
 using JustyBase.Services.Database;
 using JustyBase.Services.Documents;
 
@@ -62,29 +65,54 @@ public sealed partial class DbSchemaViewModel
         IDatabaseService service = resolver.GetDatabaseService(_generalApplicationData, connectionName)
             ?? throw new InvalidOperationException($"Connection '{connectionName}' is not available.");
 
-        using DbConnection connection = service.GetConnection(database, pooling: false);
-        service.ChangeDatabaseIfNeeded(connection, database);
-        if (connection.State != ConnectionState.Open)
+        string correlationId = Guid.NewGuid().ToString("N");
+        var stopwatch = Stopwatch.StartNew();
+
+        void Audit(string outcome, string? error)
+            => _auditService?.Record(new AuditEventDraft(
+                AuditActors.User,
+                connectionName,
+                database,
+                service.DatabaseType.ToString(),
+                SqlStatementClass.Read,
+                explainSql,
+                stopwatch.ElapsedMilliseconds,
+                outcome,
+                ErrorMessage: error,
+                CorrelationId: correlationId));
+
+        try
         {
-            connection.Open();
-        }
+            using DbConnection connection = service.GetConnection(database, pooling: false);
+            service.ChangeDatabaseIfNeeded(connection, database);
+            if (connection.State != ConnectionState.Open)
+            {
+                connection.Open();
+            }
 
-        if (service is IDatabaseConnectionConfigurator configurator)
+            if (service is IDatabaseConnectionConfigurator configurator)
+            {
+                configurator.ConfigureOpenConnection(connection);
+            }
+
+            using DbCommand command = service.CreateCommandFromConnection(connection);
+            command.CommandText = explainSql;
+            using DbDataReader reader = command.ExecuteReader();
+
+            var lines = new List<string>();
+            while (reader.Read())
+            {
+                object? value = reader.GetValue(0);
+                lines.Add(value is DBNull ? string.Empty : value?.ToString() ?? string.Empty);
+            }
+
+            Audit(AuditOutcomes.Success, null);
+            return lines;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            configurator.ConfigureOpenConnection(connection);
+            Audit(AuditOutcomes.Failed, ex.Message);
+            throw;
         }
-
-        using DbCommand command = service.CreateCommandFromConnection(connection);
-        command.CommandText = explainSql;
-        using DbDataReader reader = command.ExecuteReader();
-
-        var lines = new List<string>();
-        while (reader.Read())
-        {
-            object? value = reader.GetValue(0);
-            lines.Add(value is DBNull ? string.Empty : value?.ToString() ?? string.Empty);
-        }
-
-        return lines;
     }
 }

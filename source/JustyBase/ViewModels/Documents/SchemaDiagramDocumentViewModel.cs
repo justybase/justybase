@@ -101,7 +101,7 @@ public sealed partial class SchemaDiagramDocumentViewModel : DocumentBaseVM
 
                 // Restore a previously arranged layout when one was saved.
                 IReadOnlyDictionary<string, Services.Schema.SchemaDiagramTablePosition> savedPositions = _layoutStore.Load(layoutKey);
-                if (savedPositions.Count > 0)
+                if (savedPositions.Count > 0 && computedTables.Count > 0)
                 {
                     foreach (SchemaDiagramTable computedTable in computedTables)
                     {

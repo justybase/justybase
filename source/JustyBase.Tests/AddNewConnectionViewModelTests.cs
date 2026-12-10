@@ -213,6 +213,7 @@ public class AddNewConnectionViewModelTests
 
         Assert.Equal(nameof(ConnectionSafetyMode.Production), vm.SelectedSafetyMode);
         Assert.Equal(nameof(ConnectionEnvironmentTag.Prod), vm.SelectedEnvironmentTag);
+        Assert.False(vm.UseAutomaticWhereRule);
         Assert.True(vm.RequireWhereForMutations);
     }
 
@@ -237,6 +238,7 @@ public class AddNewConnectionViewModelTests
         FillProbeForm(vm);
         vm.SelectedSafetyMode = nameof(ConnectionSafetyMode.ReadOnly);
         vm.SelectedEnvironmentTag = nameof(ConnectionEnvironmentTag.Test);
+        vm.UseAutomaticWhereRule = false;
         vm.RequireWhereForMutations = true;
         Assert.True(vm.CanSave);
 
@@ -247,5 +249,40 @@ public class AddNewConnectionViewModelTests
             ConnectionSafetyMode.ReadOnly,
             ConnectionEnvironmentTag.Test,
             true), Times.Once);
+    }
+
+    [Fact]
+    public async Task SavingConnection_PersistsExplicitWhereOptOut()
+    {
+        var loginDic = new Dictionary<string, LoginDataModel>(StringComparer.OrdinalIgnoreCase);
+        var appData = new Mock<IGeneralApplicationData>();
+        appData.SetupGet(x => x.LoginDataDic).Returns(loginDic);
+        appData.Setup(x => x.AddToOrEditLoginData(
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+            .Returns(true);
+
+        var vm = new AddNewConnectionViewModel(
+            Mock.Of<IFactory>(),
+            appData.Object,
+            Mock.Of<IMessageForUserTools>(),
+            ISimpleLogger.EmptyLogger,
+            Mock.Of<IAvaloniaSpecificHelpers>(),
+            Mock.Of<IDatabaseServiceResolver>());
+        FillProbeForm(vm);
+        vm.SelectedSafetyMode = nameof(ConnectionSafetyMode.Production);
+        vm.UseAutomaticWhereRule = false;
+        vm.RequireWhereForMutations = false;
+        Assert.True(vm.CanSave);
+
+        await ((AsyncRelayCommand)vm.AddNewCommand).ExecuteAsync(null);
+
+        // Explicit false must survive the form round-trip instead of collapsing
+        // back to null (which would re-enable the production default).
+        appData.Verify(x => x.SetSafetyOptions(
+            "PROBE_NEW",
+            ConnectionSafetyMode.Production,
+            ConnectionEnvironmentTag.Unspecified,
+            false), Times.Once);
     }
 }

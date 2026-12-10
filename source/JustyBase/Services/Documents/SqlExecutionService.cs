@@ -68,6 +68,11 @@ public class SqlExecutionService : ISqlExecutionService
                 ? Guid.NewGuid().ToString("N")
                 : executionPlan.CorrelationId;
             string? readOnlyDisableSql = null;
+            var confirmedConnections = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (!string.IsNullOrWhiteSpace(executionPlan.SafetyConfirmedConnectionName))
+            {
+                confirmedConnections.Add(executionPlan.SafetyConfirmedConnectionName);
+            }
             DbConnection con = bridge.GetConToGo(localDoPooling, keepConnectionOpenLocal, actualDatabaseService);
             bridge.ResetReconnectCounter();
 
@@ -93,10 +98,13 @@ public class SqlExecutionService : ISqlExecutionService
 
                     // Per-statement safety gate: re-evaluated here (not only in
                     // the orchestration layer) because a script can switch the
-                    // active connection mid-run via @change_connection.
-                    var classification = SqlStatementClassifier.Classify(sql);
+                    // active connection mid-run via @change_connection. Batches
+                    // (single-command runs) are split so every statement is seen.
+                    var classifications = SqlSafetyGate.ClassifyStatements(
+                        sql,
+                        SqlDialectResolver.ForDatabaseType(actualDatabaseService.DatabaseType));
                     var safetySettings = SqlSafetyGate.Resolve(_generalApplicationData, selectedConnectionName);
-                    var safetyDecision = SqlSafetyGate.Evaluate(safetySettings, [classification]);
+                    var safetyDecision = SqlSafetyGate.Evaluate(safetySettings, classifications);
                     if (safetyDecision.Kind == SqlSafetyDecisionKind.Blocked)
                     {
                         AuditStatement(sql, AuditOutcomes.Blocked, 0, null, safetyDecision.Message);
@@ -105,7 +113,8 @@ public class SqlExecutionService : ISqlExecutionService
                         return;
                     }
 
-                    if (safetyDecision.Kind == SqlSafetyDecisionKind.ConfirmationRequired)
+                    if (safetyDecision.Kind == SqlSafetyDecisionKind.ConfirmationRequired
+                        && !confirmedConnections.Contains(selectedConnectionName))
                     {
                         string preview = LogMessageRedactor.Redact(sql.Trim());
                         if (preview.Length > 1000)
@@ -122,6 +131,8 @@ public class SqlExecutionService : ISqlExecutionService
                             bridge.AddLogMessage("Skipped by user (production confirmation declined).", LogMessageType.error, DateTime.Now, localTitle);
                             return;
                         }
+
+                        confirmedConnections.Add(selectedConnectionName);
                     }
 
                     await ExecuteSingleStatementAsync(sql, currentLocalSqlNumber);
@@ -347,6 +358,10 @@ public class SqlExecutionService : ISqlExecutionService
                                             con.Open();
                                         }
                                         ConfigureConnectionForDriver();
+                                        // The replacement connection starts with a
+                                        // fresh session; restore the server-side
+                                        // read-only switch the old one had.
+                                        ApplyReadOnlySession();
                                     }
                                     catch (Exception openEx)
                                     {
@@ -627,13 +642,21 @@ public class SqlExecutionService : ISqlExecutionService
 
             void AuditStatement(string sql, string outcome, long durationMs, long? rowsAffected, string? errorMessage)
             {
-                var classification = SqlStatementClassifier.Classify(sql);
+                var classifications = SqlSafetyGate.ClassifyStatements(
+                    sql,
+                    SqlDialectResolver.ForDatabaseType(actualDatabaseService.DatabaseType));
+                if (classifications.Count == 0)
+                {
+                    // Control commands and comment-only items are not SQL events.
+                    return;
+                }
+
                 _auditService.Record(new AuditEventDraft(
                     AuditActors.User,
                     selectedConnectionName,
                     con.Database,
                     actualDatabaseService.DatabaseType.ToString(),
-                    classification.Class,
+                    SqlStatementClassifier.MaxClass(classifications),
                     sql,
                     durationMs,
                     outcome,

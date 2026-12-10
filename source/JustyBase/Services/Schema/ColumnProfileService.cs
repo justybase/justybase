@@ -1,10 +1,13 @@
 ﻿using System.Data.Common;
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using JustyBase.Common.Contracts;
 using JustyBase.PluginCommon.Contracts;
 using JustyBase.PluginCommon.Enums;
 using JustyBase.PluginCommon.Models;
+using JustyBase.PluginCommon.Safety;
+using JustyBase.Services.Audit;
 using JustyBase.Services.Documents;
 
 namespace JustyBase.Services.Schema;
@@ -28,6 +31,16 @@ public sealed record ColumnProfileRow(
 public sealed record ColumnProfileTopValue(string ValueText, long Count);
 
 /// <summary>
+/// Profile result: statistics for the profileable columns plus the names of
+/// columns skipped because their type cannot answer COUNT(DISTINCT)/MIN/MAX
+/// (JSON, XML, LOB, geometry, ...). One unsupported column must not hide the
+/// statistics of the rest of the table.
+/// </summary>
+public sealed record ColumnProfileResult(
+    IReadOnlyList<ColumnProfileRow> Rows,
+    IReadOnlyList<string> SkippedColumns);
+
+/// <summary>
 /// Table column profiler: one aggregate pass over the table
 /// (COUNT / COUNT DISTINCT / MIN / MAX per column), plus on-demand top-value
 /// lists per column. SQL is generated from catalog column names quoted through
@@ -38,23 +51,26 @@ public sealed class ColumnProfileService
 {
     private readonly IDatabaseServiceResolver _resolver;
     private readonly IGeneralApplicationData _generalApplicationData;
+    private readonly IAuditService? _auditService;
 
     public ColumnProfileService(
         IDatabaseServiceResolver resolver,
-        IGeneralApplicationData generalApplicationData)
+        IGeneralApplicationData generalApplicationData,
+        IAuditService? auditService = null)
     {
         _resolver = resolver;
         _generalApplicationData = generalApplicationData;
+        _auditService = auditService;
     }
 
-    public async Task<IReadOnlyList<ColumnProfileRow>> LoadProfileAsync(
+    public async Task<ColumnProfileResult> LoadProfileAsync(
         string connectionName,
         string database,
         string schema,
         string table)
     {
         IDatabaseService service = ResolveService(connectionName);
-        return await Task.Run(() => LoadProfileCore(service, database, schema, table));
+        return await Task.Run(() => LoadProfileCore(service, connectionName, database, schema, table));
     }
 
     public async Task<IReadOnlyList<ColumnProfileTopValue>> LoadTopValuesAsync(
@@ -66,7 +82,7 @@ public sealed class ColumnProfileService
         int count = 10)
     {
         IDatabaseService service = ResolveService(connectionName);
-        return await Task.Run(() => LoadTopValuesCore(service, database, schema, table, columnName, count));
+        return await Task.Run(() => LoadTopValuesCore(service, connectionName, database, schema, table, columnName, count));
     }
 
     /// <summary>Aggregate SQL for the profile pass; columns must already be driver-quoted.</summary>
@@ -115,8 +131,43 @@ public sealed class ColumnProfileService
         return string.Join(".", parts);
     }
 
-    private IReadOnlyList<ColumnProfileRow> LoadProfileCore(
+    /// <summary>
+    /// True when the type can participate in COUNT(DISTINCT)/MIN/MAX. JSON,
+    /// XML, LOB and spatial types have no equality or ordering operators on at
+    /// least one supported engine, so profiling them would fail the whole query.
+    /// </summary>
+    public static bool IsProfileableType(string? typeName)
+    {
+        if (string.IsNullOrWhiteSpace(typeName))
+        {
+            return true;
+        }
+
+        string type = typeName.Trim().ToLowerInvariant();
+        int parenthesis = type.IndexOf('(');
+        if (parenthesis >= 0)
+        {
+            type = type[..parenthesis].Trim();
+        }
+
+        if (type.EndsWith("[]", StringComparison.Ordinal))
+        {
+            type = type[..^2].Trim();
+        }
+
+        return type switch
+        {
+            "json" or "xml" or "xmltype" => false,
+            "clob" or "nclob" or "blob" or "bfile" or "image" or "ntext" => false,
+            "long" or "long raw" => false,
+            "geometry" or "geography" or "raster" or "sdo_geometry" => false,
+            _ => true
+        };
+    }
+
+    private ColumnProfileResult LoadProfileCore(
         IDatabaseService service,
+        string connectionName,
         string database,
         string schema,
         string table)
@@ -129,40 +180,86 @@ public sealed class ColumnProfileService
             throw new InvalidOperationException($"Table '{table}' has no readable columns.");
         }
 
+        var profileColumns = new List<DatabaseColumn>(columns.Count);
+        var skippedColumns = new List<string>();
+        foreach (DatabaseColumn column in columns)
+        {
+            if (IsProfileableType(column.FullTypeName))
+            {
+                profileColumns.Add(column);
+            }
+            else
+            {
+                skippedColumns.Add(column.Name);
+            }
+        }
+
+        if (profileColumns.Count == 0)
+        {
+            throw new InvalidOperationException(
+                $"Table '{table}' has no columns that support COUNT(DISTINCT)/MIN/MAX "
+                + $"(skipped: {string.Join(", ", skippedColumns)}).");
+        }
+
         string tableRef = QualifyTable(service.QuoteNameIfNeeded, schema, table);
-        string sql = BuildProfileSql(tableRef, columns.Select(c => service.QuoteNameIfNeeded(c.Name)).ToArray());
+        string sql = BuildProfileSql(tableRef, profileColumns.Select(c => service.QuoteNameIfNeeded(c.Name)).ToArray());
+        string correlationId = Guid.NewGuid().ToString("N");
+        var stopwatch = Stopwatch.StartNew();
 
-        using DbConnection connection = OpenConnection(service, database);
-        using DbCommand command = CreateCommand(service, connection, sql);
-        using DbDataReader reader = command.ExecuteReader();
-        if (!reader.Read())
+        void Audit(string outcome, long durationMs, string? error)
+            => _auditService?.Record(new AuditEventDraft(
+                AuditActors.User,
+                connectionName,
+                database,
+                service.DatabaseType.ToString(),
+                SqlStatementClass.Read,
+                sql,
+                durationMs,
+                outcome,
+                ErrorMessage: error,
+                CorrelationId: correlationId));
+
+        try
         {
-            throw new InvalidOperationException($"Profiling '{table}' returned no statistics row.");
-        }
+            using DbConnection connection = OpenConnection(service, database);
+            using DbCommand command = CreateCommand(service, connection, sql);
+            using DbDataReader reader = command.ExecuteReader();
+            if (!reader.Read())
+            {
+                throw new InvalidOperationException($"Profiling '{table}' returned no statistics row.");
+            }
 
-        long rowCount = GetInt64(reader, "__row_count");
-        var rows = new List<ColumnProfileRow>(columns.Count);
-        for (int i = 0; i < columns.Count; i++)
+            long rowCount = GetInt64(reader, "__row_count");
+            var rows = new List<ColumnProfileRow>(profileColumns.Count);
+            for (int i = 0; i < profileColumns.Count; i++)
+            {
+                long nonNull = GetInt64(reader, $"__nn_{i}");
+                long distinct = GetInt64(reader, $"__dc_{i}");
+                double nullPercent = rowCount == 0 ? 0 : (rowCount - nonNull) * 100.0 / rowCount;
+                rows.Add(new ColumnProfileRow(
+                    profileColumns[i].Name,
+                    profileColumns[i].FullTypeName,
+                    rowCount,
+                    nonNull,
+                    distinct,
+                    nullPercent,
+                    GetText(reader, $"__min_{i}"),
+                    GetText(reader, $"__max_{i}")));
+            }
+
+            Audit(AuditOutcomes.Success, stopwatch.ElapsedMilliseconds, null);
+            return new ColumnProfileResult(rows, skippedColumns);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            long nonNull = GetInt64(reader, $"__nn_{i}");
-            long distinct = GetInt64(reader, $"__dc_{i}");
-            double nullPercent = rowCount == 0 ? 0 : (rowCount - nonNull) * 100.0 / rowCount;
-            rows.Add(new ColumnProfileRow(
-                columns[i].Name,
-                columns[i].FullTypeName,
-                rowCount,
-                nonNull,
-                distinct,
-                nullPercent,
-                GetText(reader, $"__min_{i}"),
-                GetText(reader, $"__max_{i}")));
+            Audit(AuditOutcomes.Failed, stopwatch.ElapsedMilliseconds, ex.Message);
+            throw;
         }
-
-        return rows;
     }
 
-    private IReadOnlyList<ColumnProfileTopValue> LoadTopValuesCore(
+    private List<ColumnProfileTopValue> LoadTopValuesCore(
         IDatabaseService service,
+        string connectionName,
         string database,
         string schema,
         string table,
@@ -175,17 +272,41 @@ public sealed class ColumnProfileService
             service.QuoteNameIfNeeded(columnName),
             service.DatabaseType,
             Math.Clamp(count, 1, 100));
+        string correlationId = Guid.NewGuid().ToString("N");
+        var stopwatch = Stopwatch.StartNew();
 
-        using DbConnection connection = OpenConnection(service, database);
-        using DbCommand command = CreateCommand(service, connection, sql);
-        using DbDataReader reader = command.ExecuteReader();
-        var rows = new List<ColumnProfileTopValue>();
-        while (reader.Read())
+        void Audit(string outcome, long durationMs, string? error)
+            => _auditService?.Record(new AuditEventDraft(
+                AuditActors.User,
+                connectionName,
+                database,
+                service.DatabaseType.ToString(),
+                SqlStatementClass.Read,
+                sql,
+                durationMs,
+                outcome,
+                ErrorMessage: error,
+                CorrelationId: correlationId));
+
+        try
         {
-            rows.Add(new ColumnProfileTopValue(GetText(reader, "__value"), GetInt64(reader, "__cnt")));
-        }
+            using DbConnection connection = OpenConnection(service, database);
+            using DbCommand command = CreateCommand(service, connection, sql);
+            using DbDataReader reader = command.ExecuteReader();
+            var rows = new List<ColumnProfileTopValue>();
+            while (reader.Read())
+            {
+                rows.Add(new ColumnProfileTopValue(GetText(reader, "__value"), GetInt64(reader, "__cnt")));
+            }
 
-        return rows;
+            Audit(AuditOutcomes.Success, stopwatch.ElapsedMilliseconds, null);
+            return rows;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Audit(AuditOutcomes.Failed, stopwatch.ElapsedMilliseconds, ex.Message);
+            throw;
+        }
     }
 
     private IDatabaseService ResolveService(string connectionName)

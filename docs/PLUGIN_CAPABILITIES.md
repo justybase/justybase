@@ -89,6 +89,14 @@ The shared severity options `LintSeverityNz001`/`002`/`003` map by rule name ont
 
 `*` Excel DDL reads the materialized definition; write actions stay hidden.
 
+## Visualization and analysis
+
+- **Charts** (results toolbar → Chart): any result can be charted as line/bar/pie/scatter. The category axis is auto-detected (date/time column first, then the first text column) and every numeric column becomes a series; text columns that mostly parse as numbers count as numeric. Results are sampled in the chart builder when huge.
+- **Explain plan tree** (results toolbar → Explain tree, schema menu → Explain plan tree): parses textual EXPLAIN output (PostgreSQL arrow plans and indented plans such as Netezza) into a tree document with planning/execution-time summary lines; unparseable output falls back to raw lines. Gated by `SupportsExplainPlanTree` (Netezza, PostgreSQL).
+- **Schema diagram (ERD)**: table positions are saved per connection/database/schema and restored on open; toolbar exports DBML, SVG and PNG. Column types from the catalog feed the DBML export.
+- **Schema compare** (schema menu → Compare schema with another connection…): same-engine compare producing a reviewable script (CREATE missing, commented DROP for extras, both DDLs for changed objects) opened in a new tab targeted at the destination connection.
+- **Column profile** (schema menu → Column profile): one aggregate pass (count, non-nulls, distinct, min/max) per column plus on-demand top values. Gated by `SupportsColumnProfile` (all engines except Access, whose dialect has no COUNT(DISTINCT)).
+
 ## Safety modes and capabilities
 
 Saved connections carry a safety mode (Normal / Read-only / Production) — see

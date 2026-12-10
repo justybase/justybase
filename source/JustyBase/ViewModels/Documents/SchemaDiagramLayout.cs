@@ -7,6 +7,10 @@ public sealed class SchemaDiagramTable
 {
     public required string Name { get; init; }
     public required IReadOnlyList<string> Columns { get; init; }
+
+    /// <summary>Catalog type name per column (aligned with <see cref="Columns"/>; empty when unknown).</summary>
+    public IReadOnlyList<string> ColumnTypes { get; init; } = [];
+
     public required IReadOnlyList<string> PrimaryKeyColumns { get; init; }
     public required IReadOnlyList<string> ForeignKeyColumns { get; init; }
     public double X { get; set; }
@@ -44,10 +48,26 @@ public static class SchemaDiagramLayout
     public static (IReadOnlyList<SchemaDiagramTable> Tables, double Width, double Height) Compute(
         IReadOnlyList<(string Name, IReadOnlyList<string> Columns, IReadOnlyList<string> PrimaryKeyColumns)> tables,
         IReadOnlyList<DatabaseForeignKey> foreignKeys) =>
-        Compute(tables, foreignKeys, string.Empty, string.Empty);
+        ComputeWithTypes(
+            tables.Select(static t => (t.Name, t.Columns, (IReadOnlyList<string>)t.Columns.Select(static _ => string.Empty).ToArray(), t.PrimaryKeyColumns)).ToArray(),
+            foreignKeys,
+            string.Empty,
+            string.Empty);
 
     public static (IReadOnlyList<SchemaDiagramTable> Tables, double Width, double Height) Compute(
         IReadOnlyList<(string Name, IReadOnlyList<string> Columns, IReadOnlyList<string> PrimaryKeyColumns)> tables,
+        IReadOnlyList<DatabaseForeignKey> foreignKeys,
+        string database,
+        string schema) =>
+        ComputeWithTypes(
+            tables.Select(static t => (t.Name, t.Columns, (IReadOnlyList<string>)t.Columns.Select(static _ => string.Empty).ToArray(), t.PrimaryKeyColumns)).ToArray(),
+            foreignKeys,
+            database,
+            schema);
+
+    /// <summary>Layout with catalog column types preserved on each table (used by DBML export).</summary>
+    public static (IReadOnlyList<SchemaDiagramTable> Tables, double Width, double Height) ComputeWithTypes(
+        IReadOnlyList<(string Name, IReadOnlyList<string> Columns, IReadOnlyList<string> ColumnTypes, IReadOnlyList<string> PrimaryKeyColumns)> tables,
         IReadOnlyList<DatabaseForeignKey> foreignKeys,
         string database,
         string schema)
@@ -56,7 +76,7 @@ public static class SchemaDiagramLayout
         ArgumentNullException.ThrowIfNull(foreignKeys);
 
         var byName = new Dictionary<string, SchemaDiagramTable>(StringComparer.OrdinalIgnoreCase);
-        foreach ((string name, IReadOnlyList<string> columns, IReadOnlyList<string> primaryKeys) in tables)
+        foreach ((string name, IReadOnlyList<string> columns, IReadOnlyList<string> columnTypes, IReadOnlyList<string> primaryKeys) in tables)
         {
             var fkColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (DatabaseForeignKey fk in foreignKeys)
@@ -74,6 +94,9 @@ public static class SchemaDiagramLayout
             {
                 Name = name,
                 Columns = columns,
+                ColumnTypes = columnTypes.Count == columns.Count
+                    ? columnTypes
+                    : columns.Select((_, index) => index < columnTypes.Count ? columnTypes[index] : string.Empty).ToArray(),
                 PrimaryKeyColumns = primaryKeys,
                 ForeignKeyColumns = fkColumns.ToList(),
                 ReferenceKeys = BuildLocalKeys(name, database, schema),

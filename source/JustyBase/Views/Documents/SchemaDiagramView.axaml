@@ -18,11 +18,17 @@
                  Text="Drag a table header to move it, drag the background to pan, wheel to zoom."/>
       <TextBlock FontSize="10" Opacity="0.6" VerticalAlignment="Center"
                  Text="Dashed boxes are tables in another schema/database."/>
+      <Button Content="Export DBML" FontSize="11" Padding="8,2" VerticalAlignment="Center"
+              Click="ExportDbml_Click" ToolTip.Tip="Save the diagram as DBML"/>
+      <Button Content="Export SVG" FontSize="11" Padding="8,2" VerticalAlignment="Center"
+              Click="ExportSvg_Click" ToolTip.Tip="Save the diagram as SVG"/>
+      <Button Content="Export PNG" FontSize="11" Padding="8,2" VerticalAlignment="Center"
+              Click="ExportPng_Click" ToolTip.Tip="Save the diagram as PNG"/>
     </StackPanel>
     <Border Grid.Row="1" Margin="6,0,6,6"
             BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"
             BorderThickness="1">
-      <views:SchemaDiagramControl Tables="{Binding Tables}"
+      <views:SchemaDiagramControl x:Name="diagramControl" Tables="{Binding Tables}"
                                   ForeignKeys="{Binding ForeignKeys}"
                                   Cursor="Crosshair"/>
     </Border>

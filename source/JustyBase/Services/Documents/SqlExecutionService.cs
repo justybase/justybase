@@ -665,7 +665,7 @@ public class SqlExecutionService : ISqlExecutionService
                     readOnlyDisableSql = sessionSql.Value.DisableSql;
                     bridge.AddLogMessage("Read-only session enabled (server-side).", LogMessageType.ok, DateTime.Now, localTitle);
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
                     _simpleLogger.TrackError(ex, isCrash: false);
                     bridge.AddLogMessage($"Could not enable the server read-only session: {ex.Message}", LogMessageType.error, DateTime.Now, localTitle);
@@ -685,7 +685,7 @@ public class SqlExecutionService : ISqlExecutionService
                     cmd.CommandText = readOnlyDisableSql;
                     cmd.ExecuteNonQuery();
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
                     _simpleLogger.TrackError(ex, isCrash: false);
                 }

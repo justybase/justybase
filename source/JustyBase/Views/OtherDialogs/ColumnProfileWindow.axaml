@@ -1,0 +1,65 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="using:JustyBase.ViewModels"
+        xmlns:schema="using:JustyBase.Services.Schema"
+        mc:Ignorable="d"
+        d:DesignHeight="560" d:DesignWidth="760"
+        x:Class="JustyBase.Views.OtherDialogs.ColumnProfileWindow"
+        x:DataType="vm:ColumnProfileViewModel"
+        Title="{Binding TitleText}"
+        Width="780" Height="580"
+        MinWidth="620" MinHeight="420"
+        WindowStartupLocation="CenterOwner">
+    <Grid Margin="12" RowDefinitions="Auto,Auto,*,Auto,2*,Auto">
+        <TextBlock Grid.Row="0" Text="{Binding TitleText}" FontWeight="Bold"/>
+        <TextBlock Grid.Row="1" Margin="0,4,0,0" Text="{Binding ErrorMessage}" Foreground="OrangeRed"
+                   TextWrapping="Wrap" IsVisible="{Binding HasError}"/>
+        <ProgressBar Grid.Row="1" IsIndeterminate="{Binding IsLoading}" IsVisible="{Binding IsLoading}" Height="4" VerticalAlignment="Bottom"/>
+
+        <ListBox Grid.Row="2" Margin="0,8,0,0"
+                 ItemsSource="{Binding Rows}"
+                 SelectedItem="{Binding SelectedRow}">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="schema:ColumnProfileRow">
+                    <Grid ColumnDefinitions="170,120,90,110,*,*" Margin="2,1">
+                        <TextBlock Grid.Column="0" Text="{Binding ColumnName}" FontWeight="SemiBold"/>
+                        <TextBlock Grid.Column="1" Text="{Binding DataType}"/>
+                        <TextBlock Grid.Column="2" Text="{Binding NullPercentText}" HorizontalAlignment="Right"/>
+                        <TextBlock Grid.Column="3" Text="{Binding DistinctCountText}" HorizontalAlignment="Right"/>
+                        <TextBlock Grid.Column="4" Margin="10,0,0,0">
+                            <Run Text="min: "/><Run Text="{Binding MinValue}"/>
+                        </TextBlock>
+                        <TextBlock Grid.Column="5">
+                            <Run Text="max: "/><Run Text="{Binding MaxValue}"/>
+                        </TextBlock>
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+
+        <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,10,0,0" Spacing="10">
+            <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center" Opacity="0.7"/>
+            <TextBlock Text="Null % and distinct counts come from one aggregate pass over the table." VerticalAlignment="Center" Opacity="0.7"/>
+        </StackPanel>
+
+        <HeaderedContentControl Grid.Row="4" Header="{Binding SelectedColumnText}" Margin="0,8,0,0">
+            <ListBox ItemsSource="{Binding TopValues}">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="schema:ColumnProfileTopValue">
+                        <Grid ColumnDefinitions="*,110" Margin="2,1">
+                            <TextBlock Grid.Column="0" Text="{Binding ValueText}"/>
+                            <TextBlock Grid.Column="1" Text="{Binding Count}" HorizontalAlignment="Right"/>
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </HeaderedContentControl>
+
+        <Grid Grid.Row="5" ColumnDefinitions="*,Auto" Margin="0,10,0,0">
+            <TextBlock Text="Top values are loaded per column on demand." Opacity="0.7" VerticalAlignment="Center"/>
+            <Button Grid.Column="1" Content="Load top values" Command="{Binding LoadTopValuesCommand}" Padding="14,6"/>
+        </Grid>
+    </Grid>
+</Window>

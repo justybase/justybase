@@ -112,6 +112,10 @@ public class ViewLocator : IDataTemplate, IRecyclingDataTemplate
                 return new Views.Documents.HistoryView();
             case AuditDocumentViewModel:
                 return new Views.Documents.AuditView();
+            case ResultChartDocumentViewModel:
+                return new Views.Documents.ResultChartView();
+            case ExplainPlanDocumentViewModel:
+                return new Views.Documents.ExplainPlanView();
             case EtlViewModel:
                 return new Views.Documents.EtlView();
             case ImportViewModel:

@@ -1,0 +1,31 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:JustyBase.ViewModels.Documents"
+             xmlns:explain="using:JustyBase.Services.Explain"
+             mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="600"
+             x:Class="JustyBase.Views.Documents.ExplainPlanView"
+             x:DataType="vm:ExplainPlanDocumentViewModel">
+  <Grid RowDefinitions="Auto,*">
+    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="8,6" Spacing="10">
+      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
+      <TextBlock Text="{Binding SummaryText}" FontSize="11" Opacity="0.7" VerticalAlignment="Center"/>
+    </StackPanel>
+    <TreeView Grid.Row="1" Margin="6,0,6,6"
+              ItemsSource="{Binding Roots}"
+              IsVisible="{Binding HasTree}"
+              AutomationProperties.Name="ExplainPlanTree">
+      <TreeView.ItemTemplate>
+        <TreeDataTemplate ItemsSource="{Binding Children}" x:DataType="explain:ExplainPlanNode">
+          <TextBlock Text="{Binding DisplayText}" FontSize="12"/>
+        </TreeDataTemplate>
+      </TreeView.ItemTemplate>
+    </TreeView>
+    <ScrollViewer Grid.Row="1" Margin="6,0,6,6" IsVisible="{Binding !HasTree}">
+      <TextBlock Text="{Binding RawText}" FontSize="12"
+                 FontFamily="Cascadia Code,JetBrains Mono,Consolas,Menlo,Monospace"
+                 TextWrapping="NoWrap"/>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

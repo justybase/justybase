@@ -31,7 +31,10 @@ public enum SchemaContextActionKind
     FindUsages,
     ImpactAnalysis,
     CopyToConnection,
-    CreateTableFrom
+    CreateTableFrom,
+    ColumnProfile,
+    ExplainTree,
+    CompareSchema
 }
 
 /// <summary>Coarse sections used by the schema context menu to split a long flat list.</summary>
@@ -105,6 +108,9 @@ public static class SchemaContextMenuCatalog
         new("Add primary key", SchemaContextActionKind.PrimaryKey, [TypeInDatabaseEnum.Table], 32, null, SchemaContextMenuGroup.Design),
         new("Add unique constraint", SchemaContextActionKind.Unique, [TypeInDatabaseEnum.Table], 33, null, SchemaContextMenuGroup.Design),
         new("Explain plan", SchemaContextActionKind.Explain, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 24, null, SchemaContextMenuGroup.Inspect),
+        new("Column profile", SchemaContextActionKind.ColumnProfile, [TypeInDatabaseEnum.Table], 25, null, SchemaContextMenuGroup.Inspect),
+        new("Explain plan tree", SchemaContextActionKind.ExplainTree, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 26, null, SchemaContextMenuGroup.Inspect),
+        new("Compare schema with another connection…", SchemaContextActionKind.CompareSchema, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 27, null, SchemaContextMenuGroup.Ddl),
         new("Rename", SchemaContextActionKind.Rename, [TypeInDatabaseEnum.Table], 53, null, SchemaContextMenuGroup.Design),
         new("Create table from this", SchemaContextActionKind.CreateTableFrom, [TypeInDatabaseEnum.Table], 54, null, SchemaContextMenuGroup.Design),
         new("Drop object", SchemaContextActionKind.Drop, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View, TypeInDatabaseEnum.Index, TypeInDatabaseEnum.Trigger], 80, null, SchemaContextMenuGroup.Danger),
@@ -166,6 +172,9 @@ public static class SchemaContextMenuCatalog
         "RENAME" => capabilities.SupportsRenameTable,
         "CREATE_FROM" => capabilities.SupportsCreateTableFrom,
         "EXPLAIN" => capabilities.SupportsExplain,
+        "EXPLAIN_TREE" => capabilities.SupportsExplain && capabilities.SupportsExplainPlanTree,
+        "COLUMN_PROFILE" => capabilities.SupportsColumnProfile,
+        "COMPARE_SCHEMA" => capabilities.SupportsDdl,
         "COMPARE_DDL" => capabilities.SupportsDdl,
         "FIND_USAGES" => capabilities.SupportsFindUsages,
         "IMPACT_ANALYSIS" => capabilities.SupportsFindUsages,
@@ -266,6 +275,9 @@ public static class SchemaContextMenuCatalog
             SchemaContextActionKind.Unique => "UNIQUE",
             SchemaContextActionKind.Rename => "RENAME",
             SchemaContextActionKind.Explain => "EXPLAIN",
+            SchemaContextActionKind.ExplainTree => "EXPLAIN_TREE",
+            SchemaContextActionKind.ColumnProfile => "COLUMN_PROFILE",
+            SchemaContextActionKind.CompareSchema => "COMPARE_SCHEMA",
             SchemaContextActionKind.Compare => "COMPARE_DDL",
             SchemaContextActionKind.FindUsages => "FIND_USAGES",
             SchemaContextActionKind.ImpactAnalysis => "IMPACT_ANALYSIS",

@@ -214,7 +214,9 @@ public sealed partial class DbSchemaViewModel : Tool, IDisposable
         Services.Documents.IDatabaseServiceResolver? databaseServiceResolver = null,
         SourceIndexService? sourceIndexService = null,
         Services.DataCopy.IDataCopyDialogService? dataCopyDialogService = null,
-        Services.Export.TableScriptExportService? tableScriptExportService = null)
+        Services.Export.TableScriptExportService? tableScriptExportService = null,
+        Services.Schema.IColumnProfileDialogService? columnProfileDialogService = null,
+        Services.Schema.ISchemaCompareDialogService? schemaCompareDialogService = null)
     {
         _clipboardService = clipboard;
         _generalApplicationData = generalApplicationData;
@@ -226,6 +228,8 @@ public sealed partial class DbSchemaViewModel : Tool, IDisposable
         _sourceIndexService = sourceIndexService;
         _dataCopyDialogService = dataCopyDialogService;
         _tableScriptExportService = tableScriptExportService;
+        _columnProfileDialogService = columnProfileDialogService;
+        _schemaCompareDialogService = schemaCompareDialogService;
         _avaloniaHelpers = avaloniaHelpers;
         _databaseServiceResolver = databaseServiceResolver;
 
@@ -408,6 +412,60 @@ public sealed partial class DbSchemaViewModel : Tool, IDisposable
             {
                 _simpleLogger.TrackError(ex, isCrash: false);
                 _messageForUserTools.ShowSimpleMessageBoxInstance(ex.Message, "Export DDL and data");
+            }
+
+            return;
+        }
+
+        if (optionName == "COLUMN_PROFILE")
+        {
+            var profileItem = requestedItem;
+            var profileDialog = _columnProfileDialogService
+                ?? Program.ServiceProvider?.GetService<Services.Schema.IColumnProfileDialogService>();
+            if (profileDialog is null)
+            {
+                _messageForUserTools.ShowSimpleMessageBoxInstance(
+                    "The column profile dialog service is not available.",
+                    "Column profile");
+                return;
+            }
+
+            await profileDialog.ShowAsync(
+                CONNECTION_NAME,
+                profileItem.Database,
+                profileItem.CurrentSchema,
+                profileItem.Name);
+            return;
+        }
+
+        if (optionName == "EXPLAIN_TREE")
+        {
+            await ShowExplainTreeAsync(CONNECTION_NAME);
+            return;
+        }
+
+        if (optionName == "COMPARE_SCHEMA")
+        {
+            var compareItem = requestedItem;
+            var compareDialog = _schemaCompareDialogService
+                ?? Program.ServiceProvider?.GetService<Services.Schema.ISchemaCompareDialogService>();
+            if (compareDialog is null)
+            {
+                _messageForUserTools.ShowSimpleMessageBoxInstance(
+                    "The schema compare dialog service is not available.",
+                    "Schema compare");
+                return;
+            }
+
+            var compareResult = await compareDialog.ShowAsync(
+                CONNECTION_NAME,
+                compareItem.Database,
+                compareItem.CurrentSchema);
+            if (compareResult is not null)
+            {
+                var document = ActiveDocumentManager.AddNewDocument(compareResult.Script);
+                document.TrySetConnection(compareResult.TargetConnectionName);
+                document.SelectedDatabase = compareResult.TargetDatabase;
             }
 
             return;

@@ -593,6 +593,28 @@ public sealed class DockFactory(IGeneralApplicationData generalApplicationData, 
         }
     }
 
+    public void OpenChartDocument(
+        string title,
+        IReadOnlyList<string> headers,
+        IReadOnlyList<TypeCode> typeCodes,
+        IReadOnlyList<IReadOnlyList<object?>> rows)
+    {
+        ResultChartDocumentViewModel chartViewModel = _dockDocumentActivationService.EnsureDocument(
+            MainVisibleDockables,
+            _viewModelFactory.CreateResultChartDocumentViewModel);
+        RequiredMainDocumentDock.ActiveDockable = chartViewModel;
+        chartViewModel.SetData(title, headers, typeCodes, rows);
+    }
+
+    public void OpenExplainPlanDocument(IReadOnlyList<string> planLines, string? sourceTitle = null)
+    {
+        ExplainPlanDocumentViewModel explainViewModel = _dockDocumentActivationService.EnsureDocument(
+            MainVisibleDockables,
+            _viewModelFactory.CreateExplainPlanDocumentViewModel);
+        RequiredMainDocumentDock.ActiveDockable = explainViewModel;
+        explainViewModel.SetPlan(planLines, sourceTitle);
+    }
+
     public void AddSettingsDocument()
     {
         SettingsViewModel settingsViewModel = _dockDocumentActivationService.EnsureDocument(

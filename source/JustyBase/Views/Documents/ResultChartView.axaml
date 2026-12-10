@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:JustyBase.ViewModels.Documents"
+             xmlns:views="using:JustyBase.Views.Documents"
+             mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="600"
+             x:Class="JustyBase.Views.Documents.ResultChartView"
+             x:DataType="vm:ResultChartDocumentViewModel">
+  <Grid RowDefinitions="Auto,*">
+    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="8,6" Spacing="10">
+      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
+      <ComboBox ItemsSource="{Binding ChartKindOptions}"
+                SelectedItem="{Binding SelectedChartKind}"
+                MinWidth="110" Height="26" FontSize="12"
+                ToolTip.Tip="Chart kind"/>
+      <TextBlock Text="{Binding WarningText}" FontSize="11" Opacity="0.7" VerticalAlignment="Center"/>
+      <TextBlock Text="{Binding ErrorMessage}" FontSize="11" Foreground="OrangeRed"
+                 VerticalAlignment="Center" IsVisible="{Binding HasError}"/>
+    </StackPanel>
+    <Border Grid.Row="1" Margin="6,0,6,6"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"
+            BorderThickness="1">
+      <views:ResultChartControl Model="{Binding Model}"/>
+    </Border>
+  </Grid>
+</UserControl>

@@ -214,6 +214,18 @@
                     ToolTip.ShowDelay="100">
                 <PathIcon Data="{StaticResource SaveMultiple}"/>
             </Button>
+            <Button Content="Chart"
+                    Background="Transparent"
+                    Margin="2 0 0 0" Padding="6,2" FontSize="11"
+                    ToolTip.Tip="Chart this result (date/text axis + numeric series)"
+                    ToolTip.ShowDelay="100"
+                    Command="{Binding ShowChartCommand}"/>
+            <Button Content="Explain tree"
+                    Background="Transparent"
+                    Margin="2 0 0 0" Padding="6,2" FontSize="11"
+                    ToolTip.Tip="Show this EXPLAIN result as a plan tree"
+                    ToolTip.ShowDelay="100"
+                    Command="{Binding ShowExplainPlanTreeCommand}"/>
             <Button Name="screenCmd"
                     Background="Transparent"
                     ToolTip.Tip="take a screenshot"

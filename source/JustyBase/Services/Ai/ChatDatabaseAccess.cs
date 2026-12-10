@@ -173,7 +173,7 @@ public sealed class ChatDatabaseAccess : IChatDatabaseAccess
             Audit(AuditOutcomes.Success, stopwatch.ElapsedMilliseconds, affected, null);
             return affected;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Audit(AuditOutcomes.Failed, stopwatch.ElapsedMilliseconds, null, ex.Message);
             throw;

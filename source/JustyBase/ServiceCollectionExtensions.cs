@@ -156,6 +156,10 @@ public static class ServiceCollectionExtensions
         collection.AddSingleton<Services.DataCopy.DataCopyService>();
         collection.AddSingleton<Services.DataCopy.IDataCopyDialogService, Services.DataCopy.DataCopyDialogService>();
         collection.AddSingleton<Services.Export.TableScriptExportService>();
+        collection.AddSingleton<Services.Schema.SchemaCompareService>();
+        collection.AddSingleton<Services.Schema.ISchemaCompareDialogService, Services.Schema.SchemaCompareDialogService>();
+        collection.AddSingleton<Services.Schema.ColumnProfileService>();
+        collection.AddSingleton<Services.Schema.IColumnProfileDialogService, Services.Schema.ColumnProfileDialogService>();
         collection.AddSingleton<SqlResultSessionStore>();
         collection.AddSingleton<NzCompletionEngine>(sp =>
         {
@@ -222,7 +226,10 @@ public static class ServiceCollectionExtensions
         collection.AddTransient<SqlResultsViewModel>();
         collection.AddTransient<HistoryViewModel>();
         collection.AddSingleton<Services.Audit.IAuditService>(_ => Services.Audit.SqliteAuditService.Shared);
+        collection.AddSingleton<Services.Schema.SchemaDiagramLayoutStore>(_ => Services.Schema.SchemaDiagramLayoutStore.Shared);
         collection.AddTransient<AuditDocumentViewModel>();
+        collection.AddTransient<ResultChartDocumentViewModel>();
+        collection.AddTransient<ExplainPlanDocumentViewModel>();
 #if AI
         collection.AddSingleton<AiChatViewModel>();
         collection.AddSingleton<Services.Ai.IAiChatNavigator, Services.Ai.AiChatNavigator>();

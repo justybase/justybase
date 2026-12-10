@@ -103,6 +103,12 @@ public interface IDockViewModelFactory
     /// </summary>
     SchemaDiagramDocumentViewModel CreateSchemaDiagramDocumentViewModel();
 
+    /// <summary>Creates a new result chart document ViewModel instance.</summary>
+    ResultChartDocumentViewModel CreateResultChartDocumentViewModel();
+
+    /// <summary>Creates a new explain plan document ViewModel instance.</summary>
+    ExplainPlanDocumentViewModel CreateExplainPlanDocumentViewModel();
+
     /// <summary>
     /// Creates a new TerminalViewModel instance.
     /// </summary>

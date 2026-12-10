@@ -43,6 +43,9 @@ public sealed class SchemaDiagramControl : Control
     private bool _panning;
     private Point _lastPointer;
 
+    /// <summary>Raised when a table drag ends (its position changed on the layout model).</summary>
+    public event EventHandler? LayoutChanged;
+
     static SchemaDiagramControl()
     {
         AffectsRender<SchemaDiagramControl>(TablesProperty, ForeignKeysProperty);
@@ -136,9 +139,14 @@ public sealed class SchemaDiagramControl : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        bool moved = _dragTable is not null;
         _dragTable = null;
         _panning = false;
         e.Pointer.Capture(null);
+        if (moved)
+        {
+            LayoutChanged?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)

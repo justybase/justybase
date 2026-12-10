@@ -1,0 +1,40 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="using:JustyBase.ViewModels"
+        mc:Ignorable="d"
+        d:DesignHeight="320" d:DesignWidth="560"
+        x:Class="JustyBase.Views.OtherDialogs.SchemaCompareWindow"
+        x:DataType="vm:SchemaCompareViewModel"
+        Title="Compare schema with another connection"
+        Width="580" Height="330"
+        MinWidth="460" MinHeight="280"
+        WindowStartupLocation="CenterOwner">
+    <Grid Margin="12" RowDefinitions="Auto,Auto,Auto,Auto,*">
+        <TextBlock Grid.Row="0" TextWrapping="Wrap" FontWeight="Bold">
+            <Run Text="Source: "/><Run Text="{Binding SourceDescription}"/>
+        </TextBlock>
+        <TextBlock Grid.Row="1" Margin="0,8,0,0" TextWrapping="Wrap"
+                   Text="Builds a reviewable migration script (CREATE missing objects, commented DROP for extras, both DDLs for changed objects) and opens it in a new SQL tab targeted at the connection below. Nothing runs until you execute it there."/>
+
+        <Grid Grid.Row="2" ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto" Margin="0,10,0,0">
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="Target connection" VerticalAlignment="Center"/>
+            <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding ConnectionNames}"
+                      SelectedItem="{Binding SelectedTargetConnection}" Margin="0,2"/>
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="Target database" VerticalAlignment="Center"/>
+            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding TargetDatabase}" Margin="0,2"/>
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="Target schema" VerticalAlignment="Center"/>
+            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding TargetSchema}" Margin="0,2"/>
+        </Grid>
+
+        <ProgressBar Grid.Row="3" IsIndeterminate="{Binding IsComparing}" IsVisible="{Binding IsComparing}" Margin="0,8,0,0"/>
+
+        <Grid Grid.Row="4" ColumnDefinitions="*,Auto,Auto" Margin="0,10,0,0">
+            <TextBlock Text="{Binding ErrorMessage}" Foreground="OrangeRed" TextWrapping="Wrap" VerticalAlignment="Center"
+                       IsVisible="{Binding HasError}"/>
+            <Button Grid.Column="1" Content="Compare" Command="{Binding CompareCommand}" Margin="10,0,0,0" Padding="14,6"/>
+            <Button Grid.Column="2" Content="Cancel" Command="{Binding CancelCommand}" Margin="8,0,0,0" Padding="14,6"/>
+        </Grid>
+    </Grid>
+</Window>

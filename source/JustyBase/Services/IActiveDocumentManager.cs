@@ -43,6 +43,16 @@ public interface IActiveDocumentManager
     /// </summary>
     void OpenAuditDocument(string? correlationId = null);
 
+    /// <summary>Opens (or focuses) the chart document over one result snapshot.</summary>
+    void OpenChartDocument(
+        string title,
+        IReadOnlyList<string> headers,
+        IReadOnlyList<TypeCode> typeCodes,
+        IReadOnlyList<IReadOnlyList<object?>> rows);
+
+    /// <summary>Opens (or focuses) the explain plan tree document over raw plan lines.</summary>
+    void OpenExplainPlanDocument(IReadOnlyList<string> planLines, string? sourceTitle = null);
+
     /// <summary>
     /// Opens the Import document in quick-import mode for the given source and runs it to
     /// completion; completes when the import finishes.

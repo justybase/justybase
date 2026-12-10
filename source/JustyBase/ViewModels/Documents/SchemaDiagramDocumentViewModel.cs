@@ -19,7 +19,9 @@ public sealed partial class SchemaDiagramDocumentViewModel : DocumentBaseVM
 
     private readonly IGeneralApplicationData _generalApplicationData;
     private readonly IDatabaseServiceResolver _resolver;
+    private readonly Services.Schema.SchemaDiagramLayoutStore _layoutStore;
     private int _loadGeneration;
+    private string _layoutKey = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasError))]
@@ -47,11 +49,13 @@ public sealed partial class SchemaDiagramDocumentViewModel : DocumentBaseVM
         IMessageForUserTools messageForUserTools,
         IDocumentCloseDecisionService documentCloseDecisionService,
         IActiveDocumentManager activeDocumentManager,
-        IDatabaseServiceResolver resolver)
+        IDatabaseServiceResolver resolver,
+        Services.Schema.SchemaDiagramLayoutStore? layoutStore = null)
         : base(generalApplicationData, messageForUserTools, documentCloseDecisionService, activeDocumentManager)
     {
         _generalApplicationData = generalApplicationData;
         _resolver = resolver;
+        _layoutStore = layoutStore ?? Services.Schema.SchemaDiagramLayoutStore.Shared;
         Id = DocumentId;
         Title = "Diagram";
         CanClose = true;
@@ -64,6 +68,7 @@ public sealed partial class SchemaDiagramDocumentViewModel : DocumentBaseVM
         // One document instance serves every schema, so a slow load must never overwrite
         // the results of a newer request.
         int generation = ++_loadGeneration;
+        _layoutKey = Services.Schema.SchemaDiagramLayoutStore.BuildKey(connectionName, database, schema);
         Title = $"Diagram: {database}.{schema}";
         ErrorMessage = string.Empty;
         IsLoading = true;
@@ -76,21 +81,41 @@ public sealed partial class SchemaDiagramDocumentViewModel : DocumentBaseVM
                 return;
             }
 
+            string layoutKey = _layoutKey;
             (IReadOnlyList<SchemaDiagramTable> tables, double width, double height, IReadOnlyList<DatabaseForeignKey> foreignKeys) = await Task.Run(() =>
             {
-                List<(string, IReadOnlyList<string>, IReadOnlyList<string>)> tableInputs = [];
+                List<(string, IReadOnlyList<string>, IReadOnlyList<string>, IReadOnlyList<string>)> tableInputs = [];
                 foreach (DatabaseObject table in service.GetDbObjects(database, schema, "", TypeInDatabaseEnum.Table))
                 {
                     List<DatabaseColumn> columns = service.GetColumns(database, schema, table.Name, "").ToList();
                     tableInputs.Add((
                         table.Name,
                         columns.Select(static column => column.Name).ToList(),
+                        columns.Select(static column => column.FullTypeName).ToList(),
                         columns.Where(static column => column.IsPrimaryKey).Select(static column => column.Name).ToList()));
                 }
 
                 List<DatabaseForeignKey> keys = service.GetForeignKeys(database, schema, null).ToList();
                 (IReadOnlyList<SchemaDiagramTable> computedTables, double computedWidth, double computedHeight) =
-                    SchemaDiagramLayout.Compute(tableInputs, keys, database, schema);
+                    SchemaDiagramLayout.ComputeWithTypes(tableInputs, keys, database, schema);
+
+                // Restore a previously arranged layout when one was saved.
+                IReadOnlyDictionary<string, Services.Schema.SchemaDiagramTablePosition> savedPositions = _layoutStore.Load(layoutKey);
+                if (savedPositions.Count > 0)
+                {
+                    foreach (SchemaDiagramTable computedTable in computedTables)
+                    {
+                        if (savedPositions.TryGetValue(computedTable.Name, out Services.Schema.SchemaDiagramTablePosition? position))
+                        {
+                            computedTable.X = position.X;
+                            computedTable.Y = position.Y;
+                        }
+                    }
+
+                    computedWidth = Math.Max(computedWidth, computedTables.Max(static t => t.X + t.Width));
+                    computedHeight = Math.Max(computedHeight, computedTables.Max(static t => t.Y + t.Height));
+                }
+
                 return (computedTables, computedWidth, computedHeight, (IReadOnlyList<DatabaseForeignKey>)keys);
             });
 
@@ -130,5 +155,22 @@ public sealed partial class SchemaDiagramDocumentViewModel : DocumentBaseVM
                 await UiThreadMarshal.InvokeAsync(() => IsLoading = false);
             }
         }
+    }
+
+    /// <summary>Persists the current table positions for this diagram's schema (called by the view after a drag).</summary>
+    public void SaveLayout()
+    {
+        if (string.IsNullOrEmpty(_layoutKey) || Tables.Count == 0)
+        {
+            return;
+        }
+
+        _layoutStore.Save(_layoutKey, Tables.Select(static t => (t.Name, t.X, t.Y)));
+    }
+
+    public override bool OnClose()
+    {
+        SaveLayout();
+        return base.OnClose();
     }
 }

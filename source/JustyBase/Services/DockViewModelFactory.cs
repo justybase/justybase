@@ -76,6 +76,12 @@ public sealed class DockViewModelFactory : IDockViewModelFactory
     public SchemaDiagramDocumentViewModel CreateSchemaDiagramDocumentViewModel()
         => _serviceProvider.GetRequiredService<SchemaDiagramDocumentViewModel>();
 
+    public ResultChartDocumentViewModel CreateResultChartDocumentViewModel()
+        => _serviceProvider.GetRequiredService<ResultChartDocumentViewModel>();
+
+    public ExplainPlanDocumentViewModel CreateExplainPlanDocumentViewModel()
+        => _serviceProvider.GetRequiredService<ExplainPlanDocumentViewModel>();
+
     public TerminalViewModel CreateTerminalViewModel()
         => _serviceProvider.GetRequiredService<TerminalViewModel>();
 

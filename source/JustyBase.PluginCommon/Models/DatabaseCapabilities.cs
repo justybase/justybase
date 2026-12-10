@@ -62,6 +62,19 @@ public sealed record DatabaseCapabilities
     /// well-defined.
     /// </summary>
     public bool SupportsReadOnlySession { get; init; }
+
+    /// <summary>
+    /// EXPLAIN output of this engine follows the indented text plan shape the
+    /// explain-tree view parses (PostgreSQL, Netezza).
+    /// </summary>
+    public bool SupportsExplainPlanTree { get; init; }
+
+    /// <summary>
+    /// One aggregate query can profile every column of a table
+    /// (COUNT / COUNT DISTINCT / MIN / MAX). False where a dialect lacks
+    /// COUNT(DISTINCT ...) (Access).
+    /// </summary>
+    public bool SupportsColumnProfile { get; init; }
 }
 
 /// <summary>
@@ -105,6 +118,8 @@ public static class DatabaseCapabilitiesCatalog
         SupportsCreateTableFrom = true,
         SupportsDropObject = true,
         SupportsConstraints = true,
+        SupportsExplainPlanTree = true,
+        SupportsColumnProfile = true,
     };
 
     /// <summary>
@@ -145,6 +160,7 @@ public static class DatabaseCapabilitiesCatalog
         SupportsCreateTableFrom = true,
         SupportsDropObject = true,
         SupportsConstraints = true,
+        SupportsColumnProfile = true,
     };
 
     /// <summary>
@@ -181,6 +197,8 @@ public static class DatabaseCapabilitiesCatalog
         SupportsDropObject = true,
         SupportsConstraints = true,
         SupportsReadOnlySession = true,
+        SupportsExplainPlanTree = true,
+        SupportsColumnProfile = true,
     };
 
     /// <summary>
@@ -213,6 +231,7 @@ public static class DatabaseCapabilitiesCatalog
         SupportsRenameTable = true,
         SupportsDropObject = true,
         SupportsConstraints = true,
+        SupportsColumnProfile = true,
     };
 
     /// <summary>
@@ -235,6 +254,7 @@ public static class DatabaseCapabilitiesCatalog
         SupportsSchemaValueSearch = true,
         SupportsRenameTable = true,
         SupportsDropObject = true,
+        SupportsColumnProfile = true,
     };
 
     /// <summary>
@@ -258,6 +278,7 @@ public static class DatabaseCapabilitiesCatalog
         SupportsRenameTable = true,
         SupportsDropObject = true,
         SupportsConstraints = true,
+        SupportsColumnProfile = true,
     };
 
     public static DatabaseCapabilities Sqlite { get; } = new()
@@ -284,6 +305,7 @@ public static class DatabaseCapabilitiesCatalog
         SupportsCreateTableFrom = true,
         SupportsDropObject = true,
         SupportsReadOnlySession = true,
+        SupportsColumnProfile = true,
     };
 
     /// <summary>
@@ -301,6 +323,7 @@ public static class DatabaseCapabilitiesCatalog
         SupportsDuplicateSearch = true,
         SupportsExport = true,
         SupportsSchemaValueSearch = true,
+        SupportsColumnProfile = true,
     };
 
     /// <summary>

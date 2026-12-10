@@ -45,6 +45,12 @@ public interface ISqlSymbolIndexService
     /// <summary>Indexes an open document's text immediately (for unsaved edits).</summary>
     void IndexDocument(string filePath, string text);
 
+    /// <summary>
+    /// Clears the "open" marker without dropping symbols. The next folder scan
+    /// re-reads the file from disk, so a discarded unsaved draft disappears.
+    /// </summary>
+    void ReleaseDocument(string filePath);
+
     /// <summary>Drops one file from the index.</summary>
     void Invalidate(string filePath);
 
@@ -138,7 +144,27 @@ public sealed class SqlSymbolIndexService : ISqlSymbolIndexService
 
         string path = Normalize(filePath);
         IReadOnlyList<SqlIndexedSymbol> symbols = SqlSymbolExtractor.Extract(path, text ?? string.Empty);
-        _documents[path] = new FileEntry(DateTime.MinValue, -1, symbols);
+        _documents[path] = new FileEntry(DateTime.MinValue, -1, symbols, IsOpen: true);
+    }
+
+    public void ReleaseDocument(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return;
+        }
+
+        string path = Normalize(filePath);
+        while (_documents.TryGetValue(path, out FileEntry? entry) && entry.IsOpen)
+        {
+            // MinValue/-1 make the next scan re-read the file even when the
+            // symbol set is unchanged.
+            var released = new FileEntry(DateTime.MinValue, -1, entry.Symbols, IsOpen: false);
+            if (_documents.TryUpdate(path, released, entry))
+            {
+                return;
+            }
+        }
     }
 
     public void Invalidate(string filePath)
@@ -162,12 +188,30 @@ public sealed class SqlSymbolIndexService : ISqlSymbolIndexService
         return _documents.Values
             .SelectMany(file => file.Symbols)
             .Where(symbol => symbol.Name.Contains(value, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(symbol => Rank(symbol.Kind))
+            .OrderBy(symbol => MatchRank(symbol.Name, value))
+            .ThenBy(symbol => Rank(symbol.Kind))
             .ThenBy(symbol => symbol.Name.Length)
             .ThenBy(symbol => symbol.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(symbol => symbol.FilePath, StringComparer.OrdinalIgnoreCase)
             .Take(limit)
             .ToArray();
+    }
+
+    /// <summary>0 = exact, 1 = prefix, 2 = word start, 3 = substring.</summary>
+    internal static int MatchRank(string name, string query)
+    {
+        if (name.Equals(query, StringComparison.OrdinalIgnoreCase))
+        {
+            return 0;
+        }
+
+        if (name.StartsWith(query, StringComparison.OrdinalIgnoreCase))
+        {
+            return 1;
+        }
+
+        int index = name.IndexOf(query, StringComparison.OrdinalIgnoreCase);
+        return index > 0 && (name[index - 1] is '_' or '.') ? 2 : 3;
     }
 
     public IReadOnlyList<SqlIndexedSymbol> FindReferences(string name)
@@ -212,15 +256,23 @@ public sealed class SqlSymbolIndexService : ISqlSymbolIndexService
             string path = info.FullName;
             if (_documents.TryGetValue(path, out FileEntry? existing)
                 && existing is not null
-                && existing.LastWriteUtc == info.LastWriteTimeUtc
-                && existing.Length == info.Length)
+                && (existing.IsOpen
+                    || (existing.LastWriteUtc == info.LastWriteTimeUtc
+                        && existing.Length == info.Length)))
             {
+                // An open editor owns its symbols; a disk scan must not replace
+                // unsaved edits with the last saved text.
                 return;
             }
 
             string text = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
             IReadOnlyList<SqlIndexedSymbol> symbols = SqlSymbolExtractor.Extract(path, text);
-            _documents[path] = new FileEntry(info.LastWriteTimeUtc, info.Length, symbols);
+            if (_documents.TryGetValue(path, out FileEntry? current) && current.IsOpen)
+            {
+                return; // the editor indexed a newer buffer while the file was read
+            }
+
+            _documents[path] = new FileEntry(info.LastWriteTimeUtc, info.Length, symbols, IsOpen: false);
         }
         catch (OperationCanceledException)
         {
@@ -309,7 +361,11 @@ public sealed class SqlSymbolIndexService : ISqlSymbolIndexService
         ? StringComparer.OrdinalIgnoreCase
         : StringComparer.Ordinal;
 
-    private sealed record FileEntry(DateTime LastWriteUtc, long Length, IReadOnlyList<SqlIndexedSymbol> Symbols);
+    private sealed record FileEntry(
+        DateTime LastWriteUtc,
+        long Length,
+        IReadOnlyList<SqlIndexedSymbol> Symbols,
+        bool IsOpen);
 }
 
 /// <summary>Turns one SQL document into the identifiers the workspace index keeps.</summary>

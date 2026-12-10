@@ -82,6 +82,22 @@ public sealed class QuickOpenSearchServiceTests
     }
 
     [Fact]
+    public void SearchSymbols_PrefixMatchOutranksBetterKindSubstring()
+    {
+        SqlIndexedSymbol[] symbols =
+        [
+            new("sales_customer", SqlIndexedSymbolKind.Table, "C:\\a.sql", 1, 1, 0),
+            new("cust", SqlIndexedSymbolKind.Alias, "C:\\b.sql", 2, 1, 0),
+        ];
+
+        IReadOnlyList<QuickOpenHit> hits = QuickOpenSearchService.SearchSymbols(symbols, "cust");
+
+        Assert.Equal(2, hits.Count);
+        Assert.Equal("cust", hits[0].DisplayName);
+        Assert.True(hits[0].Score > hits[1].Score);
+    }
+
+    [Fact]
     public void BuildList_AddsSymbolsHeader()
     {
         SqlIndexedSymbol[] symbols =

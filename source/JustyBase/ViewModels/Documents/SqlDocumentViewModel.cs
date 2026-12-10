@@ -80,6 +80,8 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
     private readonly KeymapService? _keymap;
     private readonly ICompletionUsageTracker? _completionUsageTracker;
     private InlineCompletionController? _localInlineCompletion;
+    private CancellationTokenSource? _symbolIndexDebounce;
+    private static readonly TimeSpan SymbolIndexDebounceDelay = TimeSpan.FromMilliseconds(750);
 #if AI
     private readonly JustyBase.Services.Ai.IAiChatNavigator? _aiChatNavigator;
     private readonly FimEditorAttachment _fimAttachment;
@@ -429,6 +431,7 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
         }
 
         editor.KeyDown -= MarkTabEdited;
+        editor.TextChanged -= OnEditorTextChangedForSymbolIndex;
         editor.GotFocus -= OnSqlEditorGotFocus;
         editor.ContolShiftvAction = null!;
         editor.PasteRequestHandler = null;
@@ -438,6 +441,11 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
         editor.FindReferencesRequested = null;
         _localInlineCompletion?.Dispose();
         _localInlineCompletion = null;
+        CancelSymbolIndexDebounce();
+        if (!string.IsNullOrWhiteSpace(FilePath))
+        {
+            _symbolIndex?.ReleaseDocument(FilePath);
+        }
 #if AI
         _fimAttachment.Detach();
 #endif
@@ -499,6 +507,7 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
             textArea.GotFocus += OnSqlEditorGotFocus;
         }
         editor.KeyDown += MarkTabEdited;
+        editor.TextChanged += OnEditorTextChangedForSymbolIndex;
         editor.GotFocus += OnSqlEditorGotFocus;
         editor.ContolShiftvAction = ImportFromClipboardAsync;
         editor.PasteRequestHandler = HandlePasteRequestAsync;
@@ -538,13 +547,18 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
         _localInlineCompletion.Attach();
 #endif
         _completionEngine?.SetDocumentUri(documentUri);
+        if (!string.IsNullOrWhiteSpace(FilePath) && editor.Document is not null)
+        {
+            _symbolIndex?.IndexDocument(FilePath, editor.Document.Text);
+        }
         _linterService?.AttachToEditor(editor, documentUri, _documentDialect, SelectedDatabase, CurrentDatabaseType);
         if (contentWasSet)
         {
             // One intentional pass after attach — text was set before handlers were wired.
-            if (!string.IsNullOrEmpty(editor.Document.Text))
+            var document = editor.Document;
+            if (document is not null && !string.IsNullOrEmpty(document.Text))
             {
-                SemanticLineColorizer.ScheduleUpdate(editor.Document, documentUri, editor.TextArea.TextView, _documentDialect);
+                SemanticLineColorizer.ScheduleUpdate(document, documentUri, editor.TextArea.TextView, _documentDialect);
             }
 
             _linterService?.ForceReanalyze(editor);
@@ -718,6 +732,63 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
             return;
         }
         Title += "*";
+    }
+
+    /// <summary>
+    /// Keeps the workspace symbol index close to the live buffer: unsaved edits
+    /// reach Quick Open after a short idle, without re-tokenizing on every key.
+    /// </summary>
+    private void OnEditorTextChangedForSymbolIndex(object? sender, EventArgs e)
+    {
+        if (_symbolIndex is null
+            || sender is not SqlCodeEditor editor
+            || string.IsNullOrWhiteSpace(FilePath))
+        {
+            return;
+        }
+
+        ScheduleSymbolIndex(FilePath, editor.Text);
+    }
+
+    private void ScheduleSymbolIndex(string path, string text)
+    {
+        var cts = new CancellationTokenSource();
+        var previous = Interlocked.Exchange(ref _symbolIndexDebounce, cts);
+        previous?.Cancel();
+        _ = IndexDocumentAfterDelayAsync(path, text, cts);
+    }
+
+    private async Task IndexDocumentAfterDelayAsync(
+        string path,
+        string text,
+        CancellationTokenSource cts)
+    {
+        try
+        {
+            await Task.Delay(SymbolIndexDebounceDelay, cts.Token).ConfigureAwait(false);
+            _symbolIndex?.IndexDocument(path, text);
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by a newer edit.
+        }
+        finally
+        {
+            Interlocked.CompareExchange(ref _symbolIndexDebounce, null, cts);
+            cts.Dispose();
+        }
+    }
+
+    private void CancelSymbolIndexDebounce()
+    {
+        var cts = Interlocked.Exchange(ref _symbolIndexDebounce, null);
+        if (cts is null)
+        {
+            return;
+        }
+
+        cts.Cancel();
+        cts.Dispose();
     }
 
     private async Task<int> GoToLineAsyncAction()

@@ -118,4 +118,60 @@ public sealed class SqlSymbolIndexServiceTests : IDisposable
         Assert.Empty(index.FindReferences("customers"));
         Assert.Equal(0, index.IndexedFileCount);
     }
+
+    [Fact]
+    public async Task Rebuild_KeepsUnsavedOpenDocumentSymbols()
+    {
+        var index = new SqlSymbolIndexService();
+        string path = Path.Combine(_folder, "open.sql");
+        await File.WriteAllTextAsync(path, "SELECT * FROM saved_table;");
+        await index.RebuildAsync([_folder]);
+
+        index.IndexDocument(path, "SELECT * FROM unsaved_table;");
+        await index.RebuildAsync([_folder]);
+
+        Assert.Single(index.FindReferences("unsaved_table"));
+        Assert.Empty(index.FindReferences("saved_table"));
+    }
+
+    [Fact]
+    public async Task ReleaseDocument_LetsTheNextScanRestoreDiskText()
+    {
+        var index = new SqlSymbolIndexService();
+        string path = Path.Combine(_folder, "released.sql");
+        await File.WriteAllTextAsync(path, "SELECT * FROM saved_table;");
+        await index.RebuildAsync([_folder]);
+
+        index.IndexDocument(path, "SELECT * FROM unsaved_table;");
+        index.ReleaseDocument(path);
+        await index.RebuildAsync([_folder]);
+
+        Assert.Single(index.FindReferences("saved_table"));
+        Assert.Empty(index.FindReferences("unsaved_table"));
+    }
+
+    [Fact]
+    public void Search_PrefixBeatsSubstringAcrossKinds()
+    {
+        var index = new SqlSymbolIndexService();
+        index.IndexDocument("a.sql", "SELECT * FROM sales_customer;");
+        index.IndexDocument("b.sql", "SELECT * FROM t customer;");
+
+        // A prefix alias match outranks a substring table match even though a
+        // table is the "better" kind.
+        var hits = index.Search("customer");
+        Assert.NotEmpty(hits);
+        Assert.Equal("customer", hits[0].Name);
+        Assert.Equal(SqlIndexedSymbolKind.Alias, hits[0].Kind);
+    }
+
+    [Theory]
+    [InlineData("customers", "customers", 0)]
+    [InlineData("customers", "cust", 1)]
+    [InlineData("sales_customers", "cust", 2)]
+    [InlineData("salestocustomers", "cust", 3)]
+    public void MatchRank_ClassifiesMatchQuality(string name, string query, int expected)
+    {
+        Assert.Equal(expected, SqlSymbolIndexService.MatchRank(name, query));
+    }
 }

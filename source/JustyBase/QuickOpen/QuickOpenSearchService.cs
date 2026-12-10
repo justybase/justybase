@@ -486,7 +486,8 @@ public sealed class QuickOpenSearchService
 
         return symbols
             .Where(symbol => symbol.Name.Contains(q, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(symbol => symbol.Kind)
+            .OrderBy(symbol => SqlSymbolIndexService.MatchRank(symbol.Name, q))
+            .ThenBy(symbol => symbol.Kind)
             .ThenBy(symbol => symbol.Name.Length)
             .ThenBy(symbol => symbol.Name, StringComparer.OrdinalIgnoreCase)
             .Take(MaxNameHits)
@@ -497,7 +498,7 @@ public sealed class QuickOpenSearchService
                 symbol.FilePath,
                 DocumentId: null,
                 QuickOpenSource.Files,
-                Score: 100 - (int)symbol.Kind,
+                Score: 100 - (SqlSymbolIndexService.MatchRank(symbol.Name, q) * 10) - (int)symbol.Kind,
                 Query: q,
                 LineNumber: symbol.Line,
                 MatchIndex: Math.Max(0, symbol.Column - 1),

@@ -212,6 +212,38 @@ public static partial class SqlDocumentViewModelHelper
     private static partial Regex rxParamGen();
     public static readonly Regex rxParam = rxParamGen();
 
+    // SQL*Plus substitution variables (&name, &&name permanent define, &1 positional).
+    // Oracle has no & operator, so scanning clean SQL for them is safe there.
+    [GeneratedRegex(@"&&?(?<param>[A-Za-z][A-Za-z0-9_$#]*|\d+)", RegexOptions.CultureInvariant)]
+    private static partial Regex rxOracleSubstitutionGen();
+    public static readonly Regex RxOracleSubstitution = rxOracleSubstitutionGen();
+
+    /// <summary>Distinct Oracle substitution variables in clean SQL, as <c>&amp;NAME</c>/<c>&amp;&amp;NAME</c>/<c>&amp;1</c> (upper-case, first-seen order).</summary>
+    public static List<string> GetOracleSubstitutionVariablesP1(string query)
+    {
+        var result = new List<string>();
+        foreach (Match match in RxOracleSubstitution.Matches(query.CreateCleanSql()))
+        {
+            string variableTxt = match.Value.ToUpperInvariant();
+            if (!result.Contains(variableTxt))
+            {
+                result.Add(variableTxt);
+            }
+        }
+
+        return result;
+    }
+
+    // SQL*Plus DEFINE name = value (the & prefix is implied; the app's session
+    // variable syntax uses the same group names so one handler serves both).
+    [GeneratedRegex(@"^\s*DEFINE\s+(?<sessionVar>[A-Za-z][A-Za-z0-9_$#]*)\s*(?:=\s*)?(?<sessionValue>.+)$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+    private static partial Regex rxOracleDefineGen();
+    public static readonly Regex RxOracleDefine = rxOracleDefineGen();
+
+    [GeneratedRegex(@"^\s*SET\s+SERVEROUTPUT\s+(?<state>ON|OFF)\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex rxOracleServerOutputGen();
+    public static readonly Regex RxOracleServerOutput = rxOracleServerOutputGen();
+
     public static readonly Regex DatabaseSchemaTableRegex = new(@"(((?<part1>\w+)\.)?(?<part2>\w*)\.)?(?<part3>\w+)");
 
     public static readonly Regex SleepRegex = new(@"(^|(\r\n)+)@sleep: (?<num>\d+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);

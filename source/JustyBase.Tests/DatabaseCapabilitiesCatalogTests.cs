@@ -66,18 +66,21 @@ public sealed class DatabaseCapabilitiesCatalogTests
     }
 
     [Fact]
-    public void Oracle_BrowsesIndexesAndTriggersButHidesTheirDdl()
+    public void Oracle_EnablesIndexTriggerMaterializedViewCtasAndRecreateDdl()
     {
         DatabaseCapabilities capabilities = DatabaseCapabilitiesCatalog.For(DatabaseTypeEnum.Oracle);
 
         Assert.True(capabilities.SupportsIndexes);
-        Assert.False(capabilities.SupportsIndexDdl);
+        Assert.True(capabilities.SupportsIndexDdl);
         Assert.True(capabilities.SupportsTriggers);
-        Assert.False(capabilities.SupportsTriggerDdl);
+        Assert.True(capabilities.SupportsTriggerDdl);
         Assert.True(capabilities.SupportsSynonyms);
+        Assert.True(capabilities.SupportsMaterializedViews);
         Assert.True(capabilities.SupportsSequences);
         Assert.True(capabilities.SupportsComments);
         Assert.True(capabilities.SupportsExplain);
+        Assert.True(capabilities.SupportsCreateTableFrom);
+        Assert.True(capabilities.SupportsRecreateTable);
         Assert.True(capabilities.SupportsDropObject);
         Assert.True(capabilities.SupportsConstraints);
 
@@ -87,7 +90,6 @@ public sealed class DatabaseCapabilitiesCatalogTests
         Assert.False(capabilities.SupportsPartitions);
         Assert.False(capabilities.SupportsTablespaces);
         Assert.False(capabilities.SupportsExternalTables);
-        Assert.False(capabilities.SupportsCreateTableFrom);
     }
 
     [Fact]

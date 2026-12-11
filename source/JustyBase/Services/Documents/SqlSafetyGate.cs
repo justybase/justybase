@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using System.Text.RegularExpressions;
 using JustyBase.Common.Contracts;
 using JustyBase.Helpers.Shared;
@@ -267,7 +267,9 @@ public static class SqlSafetyGate
            || IsWholeMatch(SqlDocumentViewModelHelper.ExtractRegex, candidate)
            || IsWholeMatch(SqlDocumentViewModelHelper.CompressRegex, candidate)
            || IsWholeMatch(SqlDocumentViewModelHelper.ChangeConnectionRegex, candidate)
-           || IsWholeMatch(SqlDocumentViewModelHelper.RxSessionVariableDefine, candidate);
+           || IsWholeMatch(SqlDocumentViewModelHelper.RxSessionVariableDefine, candidate)
+           || IsWholeMatch(SqlDocumentViewModelHelper.RxOracleDefine, candidate)
+           || IsWholeMatch(SqlDocumentViewModelHelper.RxOracleServerOutput, candidate);
     }
 
     private static bool IsWholeMatch(Regex regex, string statement)

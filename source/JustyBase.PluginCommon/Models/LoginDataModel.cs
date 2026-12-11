@@ -1,4 +1,4 @@
-﻿using System.Text.Json.Serialization;
+using System.Text.Json.Serialization;
 using JustyBase.PluginCommon.Enums;
 
 namespace JustyBase.PluginCommon.Models;
@@ -39,6 +39,9 @@ public sealed class LoginDataModel
 
     [JsonPropertyName("db2Options")]
     public Db2ConnectionOptions? Db2Options { get; set; }
+
+    [JsonPropertyName("oracleOptions")]
+    public OracleConnectionOptions? OracleOptions { get; set; }
 
     [JsonPropertyName("sshOptions")]
     public SshTunnelOptions? SshOptions { get; set; }
@@ -101,6 +104,7 @@ public partial class MyJsonContextLoginDataModelList : JsonSerializerContext
 [JsonSerializable(typeof(SqliteAttachedDatabaseOptions))]
 [JsonSerializable(typeof(AccessConnectionOptions))]
 [JsonSerializable(typeof(Db2ConnectionOptions))]
+[JsonSerializable(typeof(OracleConnectionOptions))]
 [JsonSerializable(typeof(SshTunnelOptions))]
 public partial class MyJsonContextLoginDataModel : JsonSerializerContext
 {

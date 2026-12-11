@@ -13,7 +13,7 @@ public sealed partial class DbSchemaModel : ObservableObject, IDatabaseSchemaIte
 {
     public string Name { get; set; } = string.Empty;
 
-    
+
 
 
     [ObservableProperty]
@@ -110,6 +110,9 @@ public sealed partial class DbSchemaModel : ObservableObject, IDatabaseSchemaIte
                 break;
             case TypeInDatabaseEnum.baseViews:
                 LoadDbObjectChildren(newNodeCollection, TypeInDatabaseEnum.View, "view");
+                break;
+            case TypeInDatabaseEnum.baseMaterializedViews:
+                LoadDbObjectChildren(newNodeCollection, TypeInDatabaseEnum.MaterializedView, "materialized view");
                 break;
             case TypeInDatabaseEnum.baseProcedures:
                 LoadDbObjectChildren(newNodeCollection, TypeInDatabaseEnum.Procedure, "procedure");
@@ -220,6 +223,7 @@ public sealed partial class DbSchemaModel : ObservableObject, IDatabaseSchemaIte
                 LoadColumnChildren(newNodeCollection, Parent?.Name, TypeInDatabaseEnum.columnInThisTable, includeDesc: true);
                 break;
             case TypeInDatabaseEnum.View:
+            case TypeInDatabaseEnum.MaterializedView:
                 LoadColumnChildren(newNodeCollection, Name, TypeInDatabaseEnum.columnInThisView, includeDesc: true);
                 break;
             case TypeInDatabaseEnum.ExternalTable:

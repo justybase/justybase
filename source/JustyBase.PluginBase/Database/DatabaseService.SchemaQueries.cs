@@ -424,6 +424,9 @@ public abstract partial class DatabaseService
             string owner = rdr.GetString(5);
             DateTime? crtTime = rdr.GetValue(6) as DateTime?;
             string? parentObjectName = rdr.FieldCount > 7 && !rdr.IsDBNull(7) ? rdr.GetString(7) : null;
+            // Optional trailing catalog status column (Oracle ALL_OBJECTS.STATUS
+            // appended at index 8 by the Oracle driver, after the parent-name slot).
+            string? status = rdr.FieldCount > 8 && !rdr.IsDBNull(8) ? rdr.GetString(8) : null;
             TypeInDatabaseEnum dbType = databaseObjectType.GetTypeInDatabaseEnumFromDbName();
 
             _ = acualDb.TryAdd(schema, []); // no StringComparer.OrdinalIgnoreCase by purpouse
@@ -431,6 +434,7 @@ public abstract partial class DatabaseService
             {
                 CatalogId = catalogId,
                 ParentObjectName = parentObjectName,
+                Status = status,
             };
         }
     }
@@ -471,6 +475,10 @@ public abstract partial class DatabaseService
             {
                 columnNotNull = longNotNull > 0;
             }
+            else if (notNull is decimal decimalNotNull) // Oracle NUMBER(1) flags arrive as Decimal
+            {
+                columnNotNull = decimalNotNull > 0;
+            }
 
             if (prevObjId != -1 && prevObjId != obejctId)
             {
@@ -478,7 +486,15 @@ public abstract partial class DatabaseService
                 tmpA = num;
             }
             prevObjId = obejctId;
-            string? colDefValue = rdr.GetValue(5) as string;
+            // LONG defaults (Oracle DATA_DEFAULT) may surface as a provider
+            // string type rather than System.String; fall back to text form.
+            string? colDefValue = rdr.GetValue(5) switch
+            {
+                null => null,
+                DBNull => null,
+                string text => text,
+                object value => Convert.ToString(value, CultureInfo.InvariantCulture),
+            };
 
             tempCols.Add(new DatabaseColumn(columnName, desc, columnTypeFullName, columnNotNull, colDefValue));
             num++;

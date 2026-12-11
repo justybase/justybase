@@ -1,4 +1,4 @@
-﻿namespace JustyBase.PluginCommon.Enums;
+namespace JustyBase.PluginCommon.Enums;
 
 public enum TypeInDatabaseEnum
 {
@@ -58,5 +58,9 @@ public enum TypeInDatabaseEnum
     baseTriggers,
     Trigger,
     baseTablespaces,
-    Tablespace
+    Tablespace,
+    // Appended at the end on purpose: DatabaseServiceHelpers indexes the
+    // display-name table by (int)enum value, so existing values must not move.
+    baseMaterializedViews,
+    MaterializedView
 };

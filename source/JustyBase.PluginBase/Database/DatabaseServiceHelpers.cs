@@ -33,6 +33,8 @@ public static class DatabaseServiceHelpers
         _typeInDatabaseToNameInSchema[(int)TypeInDatabaseEnum.Index] = "Index";
         _typeInDatabaseToNameInSchema[(int)TypeInDatabaseEnum.Partition] = "Partition";
         _typeInDatabaseToNameInSchema[(int)TypeInDatabaseEnum.Trigger] = "Trigger";
+        _typeInDatabaseToNameInSchema[(int)TypeInDatabaseEnum.baseMaterializedViews] = "Materialized views";
+        _typeInDatabaseToNameInSchema[(int)TypeInDatabaseEnum.MaterializedView] = "Materialized view";
         _schemaNameToTypeInDatabaseEnum = new Dictionary<string, TypeInDatabaseEnum>(enumElements);
         for (int i = 0; i < enumElements; i++)
         {
@@ -68,6 +70,7 @@ public static class DatabaseServiceHelpers
             "ALIAS" => TypeInDatabaseEnum.Synonym,
             "VIEW" => TypeInDatabaseEnum.View,
             "TYPED VIEW" => TypeInDatabaseEnum.View,
+            "MATERIALIZED VIEW" => TypeInDatabaseEnum.MaterializedView,
             "PROCEDURE" => TypeInDatabaseEnum.Procedure,
             "FUNCTION" => TypeInDatabaseEnum.Function,
             "SEQUENCE" => TypeInDatabaseEnum.Sequence,

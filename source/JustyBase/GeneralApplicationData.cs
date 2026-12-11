@@ -1,4 +1,4 @@
-﻿using JustyBase.Common;
+using JustyBase.Common;
 using JustyBase.Common.Contracts;
 using JustyBase.Common.Helpers;
 using JustyBase.Common.Models;
@@ -242,6 +242,27 @@ public sealed partial class GeneralApplicationData : IGeneralApplicationData
         }
     }
 
+    public void SetOracleOptions(string name, OracleConnectionOptions? options)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return;
+        }
+
+        lock (_credentialsLock)
+        {
+            if (_loginTmp is null)
+            {
+                GenerateLoginDicLocked();
+            }
+
+            if (_loginTmp.TryGetValue(name.ToUpperInvariant(), out LoginDataModel? loginData))
+            {
+                loginData.OracleOptions = options;
+            }
+        }
+    }
+
     public void SetSshOptions(string name, SshTunnelOptions? options)
     {
         if (string.IsNullOrWhiteSpace(name))
@@ -469,7 +490,7 @@ public sealed partial class GeneralApplicationData : IGeneralApplicationData
 #endif
 
 #if ORACLE
-        DatabaseServiceHelpers.AddDatabaseImplementation(DatabaseTypeEnum.Oracle, options => new OraclePlugin.Oracle(options with { Port = "" }));
+        DatabaseServiceHelpers.AddDatabaseImplementation(DatabaseTypeEnum.Oracle, options => new OraclePlugin.Oracle(options with { Port = string.IsNullOrWhiteSpace(options.Port) ? "1521" : options.Port }));
 #endif
 #if POSTGRES
         DatabaseServiceHelpers.AddDatabaseImplementation(DatabaseTypeEnum.PostgreSql, options => new PostgresPlugin.Postgres(options));

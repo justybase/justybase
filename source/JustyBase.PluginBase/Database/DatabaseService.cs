@@ -163,7 +163,7 @@ public abstract partial class DatabaseService : IDatabaseService, IDatabaseWithS
         }
     }
 
-    public DbCommand CreateCommandFromConnection(DbConnection con)
+    public virtual DbCommand CreateCommandFromConnection(DbConnection con)
     {
         var cmd = con.CreateCommand();
         return cmd;

@@ -29,6 +29,11 @@ public static class SchemaTreeGroups
 
         groups.Add(new("Views", "views", TypeInDatabaseEnum.baseViews));
 
+        if (capabilities.SupportsMaterializedViews)
+        {
+            groups.Add(new("Materialized views", "materialized views", TypeInDatabaseEnum.baseMaterializedViews));
+        }
+
         if (capabilities.SupportsProcedures)
         {
             groups.Add(new("Procedures", "procedures", TypeInDatabaseEnum.baseProcedures));

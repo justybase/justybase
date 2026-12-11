@@ -76,6 +76,7 @@ public sealed class SnippetEditorServiceTests
         public bool DeleteFromLoginData(string name) => throw new NotImplementedException();
         public void SetAccessOptions(string name, AccessConnectionOptions? options) => throw new NotImplementedException();
         public void SetDb2Options(string name, Db2ConnectionOptions? options) => throw new NotImplementedException();
+        public void SetOracleOptions(string name, OracleConnectionOptions? options) => throw new NotImplementedException();
         public void SetSshOptions(string name, SshTunnelOptions? options) => throw new NotImplementedException();
         public void SetSslMode(string name, string? sslMode) => throw new NotImplementedException();
         public void SetSafetyOptions(string name, JustyBase.PluginCommon.Enums.ConnectionSafetyMode safetyMode, JustyBase.PluginCommon.Enums.ConnectionEnvironmentTag environmentTag, bool? requireWhereForMutations) => throw new NotImplementedException();

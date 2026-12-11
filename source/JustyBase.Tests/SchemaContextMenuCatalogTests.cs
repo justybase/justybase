@@ -1,4 +1,4 @@
-﻿using JustyBase.PluginCommon.Enums;
+using JustyBase.PluginCommon.Enums;
 using JustyBase.PluginCommon.Models;
 using JustyBase.Services.Schema;
 
@@ -200,12 +200,14 @@ public class SchemaContextMenuCatalogTests
         Assert.Contains(SchemaContextActionKind.Explain, kinds);
         Assert.Contains(SchemaContextActionKind.Drop, kinds);
         Assert.Contains(SchemaContextActionKind.PrimaryKey, kinds);
+        Assert.Contains(SchemaContextActionKind.CreateTableFrom, kinds);
+        Assert.Contains(SchemaContextActionKind.Recreate, kinds);
 
         DatabaseCapabilities capabilities = DatabaseCapabilitiesCatalog.For(DatabaseTypeEnum.Oracle);
         Assert.True(SchemaContextMenuCatalog.IsActionEnabled("CREATE_INDEX", capabilities));
-        Assert.False(SchemaContextMenuCatalog.IsActionEnabled("DDL_INDEX", capabilities));
-        Assert.False(SchemaContextMenuCatalog.IsActionEnabled("DROP_INDEX", capabilities));
-        Assert.False(SchemaContextMenuCatalog.IsActionEnabled("DROP_TRIGGER", capabilities));
+        Assert.True(SchemaContextMenuCatalog.IsActionEnabled("DDL_INDEX", capabilities));
+        Assert.True(SchemaContextMenuCatalog.IsActionEnabled("DROP_INDEX", capabilities));
+        Assert.True(SchemaContextMenuCatalog.IsActionEnabled("DROP_TRIGGER", capabilities));
     }
 
     [Fact]

@@ -1,4 +1,4 @@
-﻿using JustyBase.PluginCommon.Enums;
+using JustyBase.PluginCommon.Enums;
 
 namespace JustyBase.PluginCommon.Models;
 
@@ -41,6 +41,7 @@ public sealed record DatabaseCapabilities
     public bool SupportsTriggerDdl { get; init; }
     public bool SupportsTablespaces { get; init; }
     public bool SupportsSynonyms { get; init; }
+    public bool SupportsMaterializedViews { get; init; }
     public bool SupportsExternalTables { get; init; }
     public bool SupportsSequences { get; init; }
     public bool SupportsFunctions { get; init; }
@@ -202,10 +203,11 @@ public static class DatabaseCapabilitiesCatalog
     };
 
     /// <summary>
-    /// Oracle: catalog browsing covers tables, views, procedures/functions,
-    /// sequences, synonyms, indexes and triggers. The driver has no DDL for
-    /// existing indexes/triggers, so only the browse groups are enabled.
-    /// Comments, EXPLAIN PLAN and the sequence template are implemented.
+    /// Oracle: catalog browsing covers tables, views, materialized views,
+    /// procedures/functions, sequences, synonyms, indexes and triggers, with
+    /// DBMS_METADATA DDL for all of them (including indexes/triggers).
+    /// Comments, EXPLAIN PLAN, CTAS and recreate are implemented; statistics
+    /// (DBMS_STATS) and partitions stay hidden until their phases land.
     /// </summary>
     public static DatabaseCapabilities Oracle { get; } = new()
     {
@@ -221,14 +223,19 @@ public static class DatabaseCapabilitiesCatalog
         SupportsImport = true,
         SupportsExport = true,
         SupportsIndexes = true,
+        SupportsIndexDdl = true,
         SupportsTriggers = true,
+        SupportsTriggerDdl = true,
         SupportsSynonyms = true,
+        SupportsMaterializedViews = true,
         SupportsSequences = true,
         SupportsFunctions = true,
         SupportsProcedures = true,
         SupportsCreateTemplates = true,
         SupportsSchemaValueSearch = true,
         SupportsRenameTable = true,
+        SupportsCreateTableFrom = true,
+        SupportsRecreateTable = true,
         SupportsDropObject = true,
         SupportsConstraints = true,
         SupportsColumnProfile = true,

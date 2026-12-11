@@ -9,6 +9,7 @@ using JustyBase.Services.Documents;
 using JustyBase.ViewModels;
 using JustyBase.ViewModels.Tools;
 using JustyBase.Views;
+using JustyBase.NetezzaSqlParser.Dialects;
 using JustyBase.PluginCommon.Enums;
 
 namespace JustyBase.Services;
@@ -74,7 +75,7 @@ public class SqlVariableProcessor : ISqlVariableProcessor
         return query.ReplaceVariablesInSql(tab.Keys.ToList(), tab, variableStart: '&');
     }
 
-    public async Task<(string Query, bool IsCancel)> AskAndReplaceVariablesFromUserAsync(string query)
+    public async Task<(string Query, bool IsCancel)> AskAndReplaceVariablesFromUserAsync(string query, SqlDialect dialect = SqlDialect.Netezza)
     {
         List<string> toAsk = SqlDocumentViewModelHelper.GetVariableValuesP1(query);
 
@@ -85,9 +86,9 @@ public class SqlVariableProcessor : ISqlVariableProcessor
             {
                 DataContext = parametrViewModel
             };
-            
+
             await paramWindow.ShowDialogOrShow(_avaloniaSpecificHelpers.GetMainWindow());
-            
+
             if (parametrViewModel.IsCancel)
             {
                 return (query, true);
@@ -95,6 +96,48 @@ public class SqlVariableProcessor : ISqlVariableProcessor
 
             query = ReplaceVariablesP2(query, toAsk);
         }
+
+        if (dialect == SqlDialect.Oracle)
+        {
+            // SQL*Plus substitution (&name, &&name, &1): prompt only for names
+            // that are not already session variables; execution later replaces
+            // the session-defined remainder per statement.
+            var sessionVariables = _variablesViewModel.UpdateVariablesCompletition();
+            List<string> oracleVars = SqlDocumentViewModelHelper.GetOracleSubstitutionVariablesP1(query)
+                .Where(variable => !sessionVariables.ContainsKey("&" + variable.TrimStart('&')))
+                .ToList();
+
+            if (oracleVars.Count > 0)
+            {
+                foreach (string variable in oracleVars)
+                {
+                    SqlDocumentViewModelHelper.KnownParams.TryAdd(variable, string.Empty);
+                }
+
+                var parametrViewModel = new SqlParameterViewModel(oracleVars, SqlDocumentViewModelHelper.KnownParams);
+                var paramWindow = new SqlParameterWindow
+                {
+                    DataContext = parametrViewModel
+                };
+
+                await paramWindow.ShowDialogOrShow(_avaloniaSpecificHelpers.GetMainWindow());
+
+                if (parametrViewModel.IsCancel)
+                {
+                    return (query, true);
+                }
+
+                foreach (string variable in oracleVars)
+                {
+                    _variablesViewModel.AddVariableFromEditorOrByPlus(
+                        variable.TrimStart('&'),
+                        SqlDocumentViewModelHelper.KnownParams.TryGetValue(variable, out string? value) ? value : string.Empty);
+                }
+
+                query = query.ReplaceVariablesInSql(oracleVars, SqlDocumentViewModelHelper.KnownParams, variableStart: '&');
+            }
+        }
+
         return (query, false);
     }
 
@@ -165,7 +208,13 @@ public class SqlVariableProcessor : ISqlVariableProcessor
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        _variablesViewModel.AddVariableFromEditorOrByPlus(m.Groups["sessionVar"].Value[1..], val2?.ToString() ?? "");
+        string sessionVarName = m.Groups["sessionVar"].Value;
+        if (sessionVarName.StartsWith('&'))
+        {
+            sessionVarName = sessionVarName[1..];
+        }
+
+        _variablesViewModel.AddVariableFromEditorOrByPlus(sessionVarName, val2?.ToString() ?? "");
     }
 
     private void SetTimeoutForCommand(string? localTile, IDatabaseService? acutalDatabaseService, DbCommand cmd)

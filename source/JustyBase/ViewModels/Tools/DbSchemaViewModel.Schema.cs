@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using JustyBase.Common.Contracts;
 using JustyBase.PluginCommon.Contracts;
@@ -111,9 +111,11 @@ public sealed partial class DbSchemaViewModel
                     : MenuItemsForTable;
                 break;
             case TypeInDatabaseEnum.View:
+            case TypeInDatabaseEnum.MaterializedView:
                 MenuItems = MenuItemsForView;
                 break;
             case TypeInDatabaseEnum.baseViews:
+            case TypeInDatabaseEnum.baseMaterializedViews:
                 MenuItems = MenuItemsForViewGroups;
                 break;
             case TypeInDatabaseEnum.Procedure:

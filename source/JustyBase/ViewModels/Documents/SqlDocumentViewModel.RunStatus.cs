@@ -108,7 +108,7 @@ public sealed partial class SqlDocumentViewModel
             return;
         }
 
-        var askRes = await _sqlVariableProcessor.AskAndReplaceVariablesFromUserAsync(queryPreparation.Query);
+        var askRes = await _sqlVariableProcessor.AskAndReplaceVariablesFromUserAsync(queryPreparation.Query, sqlEditor.Dialect);
         if (askRes.IsCancel)
         {
             ReturnPhase();

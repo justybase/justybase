@@ -1,4 +1,4 @@
-﻿using System.Data;
+using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
 using JustyBase.Ai.Services;
@@ -214,6 +214,26 @@ public class SqlExecutionService : ISqlExecutionService
                     return true;
                 }
 
+                if (actualDatabaseService.DatabaseType == DatabaseTypeEnum.Oracle)
+                {
+                    var defineMatch = SqlDocumentViewModelHelper.RxOracleDefine.Match(sql);
+                    if (defineMatch.Success)
+                    {
+                        await _sqlVariableProcessor.AddSessionVariableAsync(defineMatch, con, localTitle, actualDatabaseService, selectedConnectionName);
+                        bridge.AddLogMessage($"DEFINE {defineMatch.Groups["sessionVar"].Value}", LogMessageType.ok, DateTime.Now, localTitle);
+                        return true;
+                    }
+
+                    var serverOutputMatch = SqlDocumentViewModelHelper.RxOracleServerOutput.Match(sql);
+                    if (serverOutputMatch.Success && actualDatabaseService is IPostStatementProcessor postProcessor)
+                    {
+                        bool enabled = string.Equals(serverOutputMatch.Groups["state"].Value, "ON", StringComparison.OrdinalIgnoreCase);
+                        postProcessor.SetStatementOutputEnabled(enabled);
+                        bridge.AddLogMessage($"DBMS_OUTPUT capture {(enabled ? "enabled" : "disabled")} (SET SERVEROUTPUT {(enabled ? "ON" : "OFF")}).", LogMessageType.ok, DateTime.Now, localTitle);
+                        return true;
+                    }
+                }
+
                 sql = SasMacroPreprocessor.Expand(sql);
                 sql = _sqlVariableProcessor.ReplaceSessionVariables(sql);
 
@@ -320,6 +340,18 @@ public class SqlExecutionService : ISqlExecutionService
                             bridge.AddLogMessage($"started {shortQuery}", LogMessageType.ok, DateTime.Now, localTitle);
 
                             long? rowsAffected = await HandleReaderResultsAsync(rdr, cmd, shortQuery, sql, currentLocalSqlNumber, forceAnotherOption, inlineExportMatch, exportUpFrontRowCount);
+
+                            if (actualDatabaseService is IPostStatementProcessor postProcessor)
+                            {
+                                try
+                                {
+                                    postProcessor.OnStatementExecuted(con, sql);
+                                }
+                                catch (Exception hookEx) when (hookEx is not OutOfMemoryException)
+                                {
+                                    _simpleLogger.TrackError(hookEx, isCrash: false);
+                                }
+                            }
 
                             bridge.AddLogMessage($"finished [{cmd.CommandText[..len].Trim().Replace('\n', ' ').Replace('\r', ' ')} ...]", LogMessageType.ok, DateTime.Now, localTitle);
                             bridge.AddToHistory(
@@ -620,6 +652,25 @@ public class SqlExecutionService : ISqlExecutionService
                     {
                         // HandleExceptions returns a 0-based offset within the executed statement.
                         bridge.SelectError(currentSqlPositionInEditor + position, length);
+                    }
+                }
+
+                if (actualDatabaseService is ICompileErrorSource compileSource)
+                {
+                    try
+                    {
+                        foreach (var compileError in compileSource.GetCompileErrorsForStatement(sql))
+                        {
+                            bridge.AddLogMessage(
+                                $"PL/SQL compile error at line {compileError.Line}, column {compileError.Column}: {compileError.Text}",
+                                LogMessageType.error,
+                                DateTime.Now,
+                                localTitle);
+                        }
+                    }
+                    catch (Exception compileEx) when (compileEx is not OutOfMemoryException)
+                    {
+                        _simpleLogger.TrackError(compileEx, isCrash: false);
                     }
                 }
 

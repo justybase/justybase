@@ -17,6 +17,9 @@ public sealed record DbConnectionOptions(
     /// <summary>Db2-only connection options; null when not configured.</summary>
     public Db2ConnectionOptions? Db2Options { get; init; }
 
+    /// <summary>Oracle-only connection options; null when not configured.</summary>
+    public OracleConnectionOptions? OracleOptions { get; init; }
+
     /// <summary>SSH tunnel settings; null when not configured.</summary>
     public SshTunnelOptions? SshOptions { get; init; }
 

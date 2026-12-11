@@ -1,4 +1,4 @@
-﻿using JustyBase.PluginCommon.Enums;
+using JustyBase.PluginCommon.Enums;
 using JustyBase.PluginCommon.Models;
 
 namespace JustyBase.Services.Schema;
@@ -88,10 +88,10 @@ public static class SchemaContextMenuCatalog
 
     public static IReadOnlyList<SchemaContextMenuEntry> Entries { get; } =
     [
-        new("DDL → new tab", SchemaContextActionKind.DdlToTab, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View, TypeInDatabaseEnum.ExternalTable], 10, SharedIds.Ddl, SchemaContextMenuGroup.Ddl),
-        new("DDL → clipboard", SchemaContextActionKind.DdlToClipboard, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 11, SharedIds.Ddl, SchemaContextMenuGroup.Ddl),
-        new("Top 100", SchemaContextActionKind.Top100, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 20, SharedIds.SelectTop100, SchemaContextMenuGroup.Inspect),
-        new("Count rows", SchemaContextActionKind.CountRows, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 21, SharedIds.Count, SchemaContextMenuGroup.Inspect),
+        new("DDL → new tab", SchemaContextActionKind.DdlToTab, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View, TypeInDatabaseEnum.MaterializedView, TypeInDatabaseEnum.ExternalTable], 10, SharedIds.Ddl, SchemaContextMenuGroup.Ddl),
+        new("DDL → clipboard", SchemaContextActionKind.DdlToClipboard, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View, TypeInDatabaseEnum.MaterializedView], 11, SharedIds.Ddl, SchemaContextMenuGroup.Ddl),
+        new("Top 100", SchemaContextActionKind.Top100, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View, TypeInDatabaseEnum.MaterializedView], 20, SharedIds.SelectTop100, SchemaContextMenuGroup.Inspect),
+        new("Count rows", SchemaContextActionKind.CountRows, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View, TypeInDatabaseEnum.MaterializedView], 21, SharedIds.Count, SchemaContextMenuGroup.Inspect),
         new("Duplicates", SchemaContextActionKind.Duplicates, [TypeInDatabaseEnum.Table], 22, SharedIds.Duplicates, SchemaContextMenuGroup.Inspect),
         new("Deleted rows", SchemaContextActionKind.DeletedRows, [TypeInDatabaseEnum.Table], 23, SharedIds.Deleted, SchemaContextMenuGroup.Inspect),
         new("GRANT template", SchemaContextActionKind.GrantTemplate, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 30, SharedIds.Grant, SchemaContextMenuGroup.Ddl),
@@ -102,21 +102,21 @@ public static class SchemaContextMenuCatalog
         new("Empty table", SchemaContextActionKind.EmptyTable, [TypeInDatabaseEnum.Table], 51, SharedIds.Empty, SchemaContextMenuGroup.Maintenance),
         new("Recreate", SchemaContextActionKind.Recreate, [TypeInDatabaseEnum.Table], 52, SharedIds.Recreate, SchemaContextMenuGroup.Maintenance),
         new("Import data", SchemaContextActionKind.ImportData, [TypeInDatabaseEnum.Table], 60, SharedIds.Import, SchemaContextMenuGroup.Transfer),
-        new("Export data", SchemaContextActionKind.ExportData, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 61, SharedIds.Export, SchemaContextMenuGroup.Transfer),
+        new("Export data", SchemaContextActionKind.ExportData, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View, TypeInDatabaseEnum.MaterializedView], 61, SharedIds.Export, SchemaContextMenuGroup.Transfer),
         new("Export DDL + data…", SchemaContextActionKind.ExportDdlAndData, [TypeInDatabaseEnum.Table], 62, null, SchemaContextMenuGroup.Transfer),
         new("Add comment", SchemaContextActionKind.Comment, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 31, SharedIds.Comment, SchemaContextMenuGroup.Design),
         new("Add primary key", SchemaContextActionKind.PrimaryKey, [TypeInDatabaseEnum.Table], 32, null, SchemaContextMenuGroup.Design),
         new("Add unique constraint", SchemaContextActionKind.Unique, [TypeInDatabaseEnum.Table], 33, null, SchemaContextMenuGroup.Design),
-        new("Explain plan", SchemaContextActionKind.Explain, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 24, null, SchemaContextMenuGroup.Inspect),
+        new("Explain plan", SchemaContextActionKind.Explain, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View, TypeInDatabaseEnum.MaterializedView], 24, null, SchemaContextMenuGroup.Inspect),
         new("Column profile", SchemaContextActionKind.ColumnProfile, [TypeInDatabaseEnum.Table], 25, null, SchemaContextMenuGroup.Inspect),
         new("Explain plan tree", SchemaContextActionKind.ExplainTree, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 26, null, SchemaContextMenuGroup.Inspect),
         new("Compare schema with another connection…", SchemaContextActionKind.CompareSchema, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 27, null, SchemaContextMenuGroup.Ddl),
         new("Rename", SchemaContextActionKind.Rename, [TypeInDatabaseEnum.Table], 53, null, SchemaContextMenuGroup.Design),
         new("Create table from this", SchemaContextActionKind.CreateTableFrom, [TypeInDatabaseEnum.Table], 54, null, SchemaContextMenuGroup.Design),
         new("Drop object", SchemaContextActionKind.Drop, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View, TypeInDatabaseEnum.Index, TypeInDatabaseEnum.Trigger], 80, null, SchemaContextMenuGroup.Danger),
-        new("Compare DDL with editor", SchemaContextActionKind.Compare, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 81, null, SchemaContextMenuGroup.Ddl),
-        new("Find usages", SchemaContextActionKind.FindUsages, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View, TypeInDatabaseEnum.Procedure, TypeInDatabaseEnum.Function], 82, null, SchemaContextMenuGroup.Analysis),
-        new("Impact analysis", SchemaContextActionKind.ImpactAnalysis, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View, TypeInDatabaseEnum.Procedure, TypeInDatabaseEnum.Function], 83, null, SchemaContextMenuGroup.Analysis),
+        new("Compare DDL with editor", SchemaContextActionKind.Compare, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View, TypeInDatabaseEnum.MaterializedView], 81, null, SchemaContextMenuGroup.Ddl),
+        new("Find usages", SchemaContextActionKind.FindUsages, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View, TypeInDatabaseEnum.MaterializedView, TypeInDatabaseEnum.Procedure, TypeInDatabaseEnum.Function], 82, null, SchemaContextMenuGroup.Analysis),
+        new("Impact analysis", SchemaContextActionKind.ImpactAnalysis, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View, TypeInDatabaseEnum.MaterializedView, TypeInDatabaseEnum.Procedure, TypeInDatabaseEnum.Function], 83, null, SchemaContextMenuGroup.Analysis),
         new("Copy to another connection…", SchemaContextActionKind.CopyToConnection, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View], 63, null, SchemaContextMenuGroup.Transfer),
     ];
 
@@ -241,16 +241,16 @@ public static class SchemaContextMenuCatalog
         {
             SchemaContextActionKind.DdlToTab => type switch
             {
-                TypeInDatabaseEnum.View => "DDL_VIEW",
+                TypeInDatabaseEnum.View or TypeInDatabaseEnum.MaterializedView => "DDL_VIEW",
                 TypeInDatabaseEnum.ExternalTable => "DDL_EXTERNAL",
                 _ => "DDL_TABLE"
             },
             SchemaContextActionKind.DdlToClipboard => type switch
             {
-                TypeInDatabaseEnum.View => "DDL_VIEW_CLIP",
+                TypeInDatabaseEnum.View or TypeInDatabaseEnum.MaterializedView => "DDL_VIEW_CLIP",
                 _ => "DDL_TABLE_CLIP"
             },
-            SchemaContextActionKind.Top100 => type == TypeInDatabaseEnum.View ? "SELECT_VIEW" : "SELECT",
+            SchemaContextActionKind.Top100 => type is TypeInDatabaseEnum.View or TypeInDatabaseEnum.MaterializedView ? "SELECT_VIEW" : "SELECT",
             SchemaContextActionKind.CountRows => "COUNT_ROWS",
             SchemaContextActionKind.Duplicates => "DUPLICATES_CLIP",
             SchemaContextActionKind.DeletedRows => "DELETED",

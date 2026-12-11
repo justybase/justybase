@@ -10,6 +10,7 @@ public class DatabaseServiceHelpersTests
     [Theory]
     [InlineData("TABLE", TypeInDatabaseEnum.Table)]
     [InlineData("VIEW", TypeInDatabaseEnum.View)]
+    [InlineData("MATERIALIZED VIEW", TypeInDatabaseEnum.MaterializedView)]
     [InlineData("PROCEDURE", TypeInDatabaseEnum.Procedure)]
     [InlineData("FUNCTION", TypeInDatabaseEnum.Function)]
     [InlineData("SEQUENCE", TypeInDatabaseEnum.Sequence)]

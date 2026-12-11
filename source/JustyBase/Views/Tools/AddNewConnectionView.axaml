@@ -182,6 +182,40 @@
                             </StackPanel>
                         </Border>
 
+                        <Border IsVisible="{Binding IsOracle}"
+                                BorderBrush="{DynamicResource ThemeBorderLowBrush}"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Padding="10"
+                                Margin="0,4,0,0">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Oracle options" FontWeight="SemiBold"/>
+                                <TextBlock Text="Leave empty for the default host:port/service connection. A connect string override replaces host/port/database entirely."
+                                           Classes="muted" FontSize="11" TextWrapping="Wrap"/>
+                                <TextBlock Text="Connect string override" Classes="formLabel"/>
+                                <TextBox Text="{Binding OracleConnectString}" PlaceholderText="e.g. dbhost:1521/ORCLPDB1 (empty = compose from host/port/database)"/>
+                                <TextBlock Text="TNS admin directory" Classes="formLabel"/>
+                                <TextBox Text="{Binding OracleTnsAdminDirectory}" PlaceholderText="Directory with tnsnames.ora / sqlnet.ora"/>
+                                <TextBlock Text="Wallet directory (TCPS)" Classes="formLabel"/>
+                                <TextBox Text="{Binding OracleWalletDirectory}" PlaceholderText="Defaults to the TNS admin directory"/>
+                                <TextBlock Text="DBA privilege role" Classes="formLabel"/>
+                                <ComboBox ItemsSource="{Binding OracleRoleOptions}"
+                                          SelectedItem="{Binding OracleRole}"
+                                          MinWidth="180"/>
+                                <CheckBox Content="Database field is a SID (host:port:SID)" IsChecked="{Binding OracleUseSid}"/>
+                                <TextBlock Text="Current schema (session)" Classes="formLabel"/>
+                                <TextBox Text="{Binding OracleCurrentSchema}" PlaceholderText="e.g. APP (empty = connected user)"/>
+                                <TextBlock Text="NLS date format (session)" Classes="formLabel"/>
+                                <TextBox Text="{Binding OracleNlsDateFormat}" PlaceholderText="e.g. YYYY-MM-DD HH24:MI:SS"/>
+                                <TextBlock Text="NLS timestamp format (session)" Classes="formLabel"/>
+                                <TextBox Text="{Binding OracleNlsTimestampFormat}" PlaceholderText="e.g. YYYY-MM-DD HH24:MI:SS.FF6"/>
+                                <TextBlock Text="NLS language (session)" Classes="formLabel"/>
+                                <TextBox Text="{Binding OracleNlsLanguage}" PlaceholderText="e.g. AMERICAN"/>
+                                <TextBlock Text="NLS territory (session)" Classes="formLabel"/>
+                                <TextBox Text="{Binding OracleNlsTerritory}" PlaceholderText="e.g. AMERICA"/>
+                            </StackPanel>
+                        </Border>
+
                         <Border IsVisible="{Binding IsSshVisible}"
                                 BorderBrush="{DynamicResource ThemeBorderLowBrush}"
                                 BorderThickness="1"

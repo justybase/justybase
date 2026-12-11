@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Dock.Model.Core;
 using JustyBase.Common.Contracts;
@@ -238,6 +238,7 @@ public sealed partial class AddNewConnectionViewModel
                 ? new AccessConnectionOptions { ReadOnly = AccessReadOnly }
                 : null,
             Db2Options = BuildDb2Options(),
+            OracleOptions = BuildOracleOptions(),
             SshOptions = BuildSshOptions(),
             SslMode = BuildSslMode(),
             SafetyMode = BuildSafetyMode(),
@@ -416,6 +417,8 @@ public sealed partial class AddNewConnectionViewModel
     public bool IsAccess => SelectedDriver?.Id == "Access";
     public bool IsExcel => SelectedDriver?.Id == "Excel";
     public bool IsDb2 => SelectedDriver?.Id == "DB2";
+    public bool IsOracle => SelectedDriver?.Id == "Oracle";
+    public IReadOnlyList<string> OracleRoleOptions { get; } = ["Normal", "SYSDBA", "SYSOPER", "SYSASM", "SYSBACKUP", "SYSDG", "SYSKM", "SYSRAC"];
     public bool IsPortVisible => SelectedDriver is not null && !SelectedDriver.UsesFilePath;
     public bool IsAuthenticationVisible => SelectedDriver?.RequiresAuthentication == true;
     public bool IsCredentialsVisible => IsAuthenticationVisible || IsAccess;
@@ -470,6 +473,16 @@ public sealed partial class AddNewConnectionViewModel
             Db2UseSsl = data.Db2Options?.UseSsl ?? false;
             Db2StatementTimeoutSeconds = data.Db2Options?.StatementTimeoutSeconds?.ToString(
                 System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
+            OracleConnectString = data.OracleOptions?.ConnectStringOverride ?? string.Empty;
+            OracleTnsAdminDirectory = data.OracleOptions?.TnsAdminDirectory ?? string.Empty;
+            OracleWalletDirectory = data.OracleOptions?.WalletDirectory ?? string.Empty;
+            OracleRole = string.IsNullOrWhiteSpace(data.OracleOptions?.Role) ? "Normal" : data.OracleOptions.Role;
+            OracleUseSid = data.OracleOptions?.UseSid ?? false;
+            OracleCurrentSchema = data.OracleOptions?.CurrentSchema ?? string.Empty;
+            OracleNlsDateFormat = data.OracleOptions?.NlsDateFormat ?? string.Empty;
+            OracleNlsTimestampFormat = data.OracleOptions?.NlsTimestampFormat ?? string.Empty;
+            OracleNlsLanguage = data.OracleOptions?.NlsLanguage ?? string.Empty;
+            OracleNlsTerritory = data.OracleOptions?.NlsTerritory ?? string.Empty;
             SshEnabled = data.SshOptions?.Enabled ?? false;
             SshHost = data.SshOptions?.Host ?? string.Empty;
             SshPort = (data.SshOptions?.Port ?? 22).ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -497,6 +510,7 @@ public sealed partial class AddNewConnectionViewModel
         OnPropertyChanged(nameof(IsAccess));
         OnPropertyChanged(nameof(IsExcel));
         OnPropertyChanged(nameof(IsDb2));
+        OnPropertyChanged(nameof(IsOracle));
         OnPropertyChanged(nameof(IsSshVisible));
         OnPropertyChanged(nameof(SupportsSslMode));
         OnPropertyChanged(nameof(IsPortVisible));
@@ -548,6 +562,16 @@ public sealed partial class AddNewConnectionViewModel
             Db2CurrentSchema = string.Empty;
             Db2UseSsl = false;
             Db2StatementTimeoutSeconds = string.Empty;
+            OracleConnectString = string.Empty;
+            OracleTnsAdminDirectory = string.Empty;
+            OracleWalletDirectory = string.Empty;
+            OracleRole = "Normal";
+            OracleUseSid = false;
+            OracleCurrentSchema = string.Empty;
+            OracleNlsDateFormat = string.Empty;
+            OracleNlsTimestampFormat = string.Empty;
+            OracleNlsLanguage = string.Empty;
+            OracleNlsTerritory = string.Empty;
             SshEnabled = false;
             SshHost = string.Empty;
             SshPort = "22";
@@ -604,6 +628,36 @@ public sealed partial class AddNewConnectionViewModel
 
     [ObservableProperty]
     public partial string Db2StatementTimeoutSeconds { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string OracleConnectString { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string OracleTnsAdminDirectory { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string OracleWalletDirectory { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string OracleRole { get; set; } = "Normal";
+
+    [ObservableProperty]
+    public partial bool OracleUseSid { get; set; }
+
+    [ObservableProperty]
+    public partial string OracleCurrentSchema { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string OracleNlsDateFormat { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string OracleNlsTimestampFormat { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string OracleNlsLanguage { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string OracleNlsTerritory { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial bool SshEnabled { get; set; }
@@ -824,6 +878,7 @@ public sealed partial class AddNewConnectionViewModel
             connectionName,
             IsAccess ? new AccessConnectionOptions { ReadOnly = AccessReadOnly } : null);
         _generalApplicationData.SetDb2Options(connectionName, BuildDb2Options());
+        _generalApplicationData.SetOracleOptions(connectionName, BuildOracleOptions());
         _generalApplicationData.SetSshOptions(connectionName, BuildSshOptions());
         _generalApplicationData.SetSslMode(connectionName, BuildSslMode());
         _generalApplicationData.SetSafetyOptions(
@@ -888,5 +943,48 @@ public sealed partial class AddNewConnectionViewModel
             UseSsl = Db2UseSsl,
             StatementTimeoutSeconds = statementTimeout,
         };
+    }
+
+    private OracleConnectionOptions? BuildOracleOptions()
+    {
+        if (!IsOracle)
+        {
+            return null;
+        }
+
+        static string? Clean(string value)
+            => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+        string? role = Clean(OracleRole);
+        if (string.Equals(role, "Normal", StringComparison.OrdinalIgnoreCase))
+        {
+            role = null;
+        }
+
+        var options = new OracleConnectionOptions
+        {
+            ConnectStringOverride = Clean(OracleConnectString),
+            TnsAdminDirectory = Clean(OracleTnsAdminDirectory),
+            WalletDirectory = Clean(OracleWalletDirectory),
+            Role = role,
+            UseSid = OracleUseSid,
+            CurrentSchema = Clean(OracleCurrentSchema),
+            NlsDateFormat = Clean(OracleNlsDateFormat),
+            NlsTimestampFormat = Clean(OracleNlsTimestampFormat),
+            NlsLanguage = Clean(OracleNlsLanguage),
+            NlsTerritory = Clean(OracleNlsTerritory),
+        };
+
+        bool anySet = options.ConnectStringOverride is not null
+            || options.TnsAdminDirectory is not null
+            || options.WalletDirectory is not null
+            || options.Role is not null
+            || options.UseSid
+            || options.CurrentSchema is not null
+            || options.NlsDateFormat is not null
+            || options.NlsTimestampFormat is not null
+            || options.NlsLanguage is not null
+            || options.NlsTerritory is not null;
+        return anySet ? options : null;
     }
 }

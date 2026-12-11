@@ -1,4 +1,4 @@
-﻿using JustyBase.PluginCommon.Contracts;
+using JustyBase.PluginCommon.Contracts;
 using JustyBase.PluginCommon.Enums;
 using JustyBase.PluginCommon.Models;
 using System.Globalization;
@@ -191,6 +191,7 @@ public sealed class DatabaseServiceRegistry
                 ConnectionTimeout: connectionTimeout)
             {
                 Db2Options = loginDataModel.Db2Options,
+                OracleOptions = loginDataModel.OracleOptions,
                 SshOptions = loginDataModel.SshOptions,
                 SslMode = loginDataModel.SslMode,
             };
@@ -296,6 +297,7 @@ public sealed class DatabaseServiceRegistry
             ConnectionTimeout: connectionTimeout > 0 ? connectionTimeout : 15)
         {
             Db2Options = loginData.Db2Options,
+            OracleOptions = loginData.OracleOptions,
             SshOptions = loginData.SshOptions,
             SslMode = loginData.SslMode,
         };
@@ -364,7 +366,8 @@ public sealed class DatabaseServiceRegistry
         return (targetHost, targetPort);
     }
 
-    private static int ResolveTargetPort(string? port, DatabaseTypeEnum typedDriver)    {
+    private static int ResolveTargetPort(string? port, DatabaseTypeEnum typedDriver)
+    {
         if (int.TryParse(port, out int parsed) && parsed > 0)
         {
             return parsed;

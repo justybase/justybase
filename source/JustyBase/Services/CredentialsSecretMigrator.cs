@@ -1,4 +1,4 @@
-﻿using JustyBase.Common.Contracts;
+using JustyBase.Common.Contracts;
 using JustyBase.PluginCommon.Contracts;
 using JustyBase.PluginCommon.Models;
 
@@ -148,6 +148,7 @@ internal static class CredentialsSecretMigrator
             SqliteOptions = source.SqliteOptions,
             AccessOptions = source.AccessOptions,
             Db2Options = source.Db2Options,
+            OracleOptions = source.OracleOptions,
             SshOptions = source.SshOptions,
             SslMode = source.SslMode,
         };

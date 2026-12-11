@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Text.RegularExpressions;
+using JustyBase.NetezzaSqlParser.Dialects;
 using JustyBase.PluginCommon.Contracts;
 
 namespace JustyBase.Services;
@@ -15,5 +16,5 @@ public interface ISqlVariableProcessor
         CancellationToken cancellationToken = default);
     string ReplaceVariablesP2(string query, List<string> toAsk);
     string ReplaceSessionVariables(string query);
-    Task<(string Query, bool IsCancel)> AskAndReplaceVariablesFromUserAsync(string query);
+    Task<(string Query, bool IsCancel)> AskAndReplaceVariablesFromUserAsync(string query, SqlDialect dialect = SqlDialect.Netezza);
 }

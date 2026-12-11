@@ -1,4 +1,4 @@
-﻿using JustyBase.PluginCommon.Enums;
+using JustyBase.PluginCommon.Enums;
 
 namespace JustyBase.PluginCommon.Models;
 
@@ -22,4 +22,10 @@ public record DatabaseObject(int Id, string Name, string? Desc, TypeInDatabaseEn
 
     /// <summary>True for internal/generated catalog rows hidden by default in UI.</summary>
     public bool IsSystemObject { get; init; }
+
+    /// <summary>
+    /// Catalog validity status when the engine exposes one (Oracle
+    /// <c>ALL_OBJECTS.STATUS</c>: <c>VALID</c>/<c>INVALID</c>); null otherwise.
+    /// </summary>
+    public string? Status { get; init; }
 }

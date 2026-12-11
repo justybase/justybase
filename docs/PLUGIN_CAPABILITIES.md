@@ -7,7 +7,7 @@ JustyBase is **Netezza-first**. Other engines are available with uneven maturity
 | **Netezza (dotnet)** | **stable** | Netezza | Full | Full | Primary product path |
 | **DB2** | **experimental** | Db2 | Tables, views, procedures, sequences, functions, synonyms, aggregates, indexes, partitions, triggers, tablespaces | Full except Netezza-only actions | Highly experimental: in-development managed DRDA driver (`JustyBase.Db2` 0.1.0, LUW-only). Do not use in production. External tables not implemented |
 | **Postgres** | **stable** | PostgreSQL | Tables, views, procedures, sequences, functions, indexes, partitions | No deleted/grant/synonym/CTAS actions; VACUUM/ANALYZE replace GROOM/STATISTICS | Synonyms, aggregates, triggers and tablespaces are not exposed by the driver |
-| **Oracle** | **experimental** | Oracle | Tables, views, procedures, functions, sequences, synonyms, indexes, triggers | Partial | Index/trigger DDL for existing objects is not implemented (browse only); statistics/GROOM hidden |
+| **Oracle** | **experimental** | Oracle | Tables, views, materialized views, procedures, functions, sequences, synonyms, indexes, triggers | Partial | DBMS_METADATA DDL for tables/views/materialized views/routines/packages/triggers/indexes/sequences/synonyms; per-connection TNS admin/wallet/role/connect-string options, session current-schema/NLS init, DBMS_OUTPUT capture after PL/SQL blocks, PL/SQL compile diagnostics; statistics/GROOM hidden (Phase 4) |
 | **DuckDB** | **experimental** | PostgreSQL (approximation) | Tables, views | Partial | Loaded as optional plugin DLL; no procedures, synonyms, sequences, index/trigger catalogs |
 | **MySQL** | **stub** | MySQL | Tables, views | Query/cleanup helpers only | Connection and query smoke only; DDL, procedures and synonyms are hidden until P4 |
 | **SQLite** | **stable** | SQLite | Tables, views, indexes, triggers | Full for the SQLite object model | Native catalog browsing, foreign keys, ATTACH, SQLite DDL and diagnostics; no procedures/functions/sequences/synonyms |
@@ -49,6 +49,7 @@ The shared severity options `LintSeverityNz001`/`002`/`003` map by rule name ont
 |---|---|---|---|---|---|---|---|---|---|
 | Tables | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Views | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Materialized views | – | – | – | ✓ | – | – | – | – | – |
 | External tables | ✓ | – | – | – | – | – | – | – | – |
 | Procedures | ✓ | ✓ | ✓ | ✓ | – | – | – | – | – |
 | Sequences | ✓ | ✓ | ✓ | ✓ | – | – | – | – | – |
@@ -74,14 +75,14 @@ The shared severity options `LintSeverityNz001`/`002`/`003` map by rule name ont
 | Statistics (ANALYZE/RUNSTATS) | ✓ | ✓ | ✓ | – | – | – | ✓ | – | – |
 | Distribution chart / code | ✓ | – | – | – | – | – | – | – | – |
 | Empty table | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – |
-| Recreate | ✓ | ✓ | – | – | – | – | – | – | – |
+| Recreate | ✓ | ✓ | – | ✓ | – | – | – | – | – |
 | Import data | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – |
 | Export data | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Comments | ✓ | ✓ | ✓ | ✓ | – | – | – | – | – |
 | PK / UNIQUE templates | ✓ | ✓ | ✓ | ✓ | – | ✓ | – | ✓ | – |
 | EXPLAIN | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | Rename | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – |
-| Create table from (CTAS) | ✓ | ✓ | – | – | – | – | ✓ | ✓ | – |
+| Create table from (CTAS) | ✓ | ✓ | – | ✓ | – | – | ✓ | ✓ | – |
 | Drop object | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – |
 | Compare DDL | ✓ | ✓ | ✓ | ✓ | ✓ | – | ✓ | ✓ | ✓ |
 | Find usages / impact | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -106,11 +107,22 @@ Saved connections carry a safety mode (Normal / Read-only / Production) — see
 
 - **DuckDB** uses the PostgreSQL intelligence surface until a dedicated `SqlDialect.DuckDb` exists. Its driver exposes only tables and views; procedures, synonyms, sequences and index/trigger catalogs are hidden.
 - **MySQL** is a stub. The connection and query helpers work, but the create-table template, procedures and synonyms are not implemented; DDL/comment/procedure/synonym actions are hidden. MySQL is included in the Slim build but must not be presented as feature-complete.
-- **Oracle** index and trigger groups are browse-only: the driver does not generate DDL for existing indexes/triggers yet. Statistics/GROOM actions are hidden because `DBMS_STATS` is not wired.
+- **Oracle** statistics/GROOM actions are hidden because `DBMS_STATS` is not wired yet (Phase 4), and partition/package/type groups are not exposed yet (Phase 5). Index, trigger and materialized-view DDL is implemented via `DBMS_METADATA`.
 - **PostgreSQL** has no synonym, aggregate, trigger or tablespace catalog in the driver; CTAS is hidden because the base template emits Netezza's `DISTRIBUTE ON RANDOM`.
 - **SQLite** has no procedures, functions, sequences, synonyms or aggregates. `ALTER TABLE ... ADD [PRIMARY KEY|UNIQUE]` is not supported, so PK/UNIQUE templates are hidden.
 - **Access** exposes tables and views only; comments, EXPLAIN, duplicates and schema value search are hidden.
 - **Excel** is a read-only materialization. Drop, empty, import, rename and constraint actions are hidden.
+
+### Oracle promotion gates
+
+Oracle is **experimental** today. The agreed target is **advanced** (parity with the VS Code companion described in `justybase-vscode/docs/oracle.md`), not `stable`, and Oracle stays in the **Full** package only (no Slim inclusion). The matrix row above flips only when every gate below has recorded evidence; a capability flag may be enabled only with unit/live proof behind it (see the flag rule at the top of this document).
+
+1. **Conformance** — the neutral corpus Oracle cases pass in the sibling `JustyBase.NetezzaSql` test suites (and `JustyBase.SqlConformance` where applicable) from a clean tree.
+2. **Live matrix** — `pwsh ./scripts/test-oracle-live.ps1` provisions an ephemeral `gvenzl/oracle-free:23-slim` container in WSL (loopback only, throwaway `JBL_LIVE` user, `PLAN_TABLE` installed) and runs, with `ORACLE_LIVE_TEST_REQUIRED=true` so nothing silently skips: the sibling parser/linter live suite (`FullyQualifiedName~OracleLive`) and this repo's driver suite (`Category=OracleLive` in `JustyBase.IntegrationTests`). `-Privileged` additionally grants `SELECT_CATALOG_ROLE` + `ALTER SYSTEM` for the session/explain phases. `-Action Down` removes the container and all data.
+3. **Version matrix** — the corpora are re-run on 19c and 23ai (21c XE where available) and version-gated divergences are recorded here. Known gates: native `BOOLEAN` columns and `INTERSECT`/`EXCEPT` are 23ai; `ALTER SYSTEM CANCEL SQL` needs 18c+; `ALL_TAB_COLUMNS.DEFAULT_ON_NULL` exists from 12.2.0.1. Version feature checks go through the numeric `OracleVersionInfo` parser in the Oracle plugin, never lexicographic string comparison.
+4. **Parser perf** — cold Oracle parser construction is measured and recorded when the grammar is next touched; budget `< 2000 ms` (the VS Code Chevrotain baseline after its December hardening was 831–992 ms).
+
+Phase 0 evidence (2026-12-11, ephemeral 23ai container via the harness above): sibling Oracle live suite 14/14 and Avalonia driver live suite 4/4 under `REQUIRED=true`, plus `OracleVersionInfo` unit tests. Phase 1 evidence (same day): catalog/DDL live fixture green (driver suite 5/5, including partitioned table, function-based index, package spec+body, trigger, sequence, synonym, materialized view and `INVALID` status), enabling `SupportsIndexDdl`/`SupportsTriggerDdl`/`SupportsMaterializedViews`/`SupportsCreateTableFrom`/`SupportsRecreateTable` on that evidence. Phase 2 evidence (same day): driver live suite 10/10 under the privileged harness variant, including per-connection TNS alias resolution, session current-schema/NLS initialization, DBMS_OUTPUT draining, `ALL_ERRORS` compile diagnostics and a real `ALTER SYSTEM CANCEL SQL` against a CPU-bound PL/SQL loop; the Oracle statement scanner now keeps DECLARE sections and CREATE PACKAGE/PROCEDURE units together (28/28 scanner tests in the sibling repo). The 19c leg of gate 3 and the measured number for gate 4 are still outstanding, so the matrix row stays `experimental`.
 
 ### Definition index, impact and definition search
 

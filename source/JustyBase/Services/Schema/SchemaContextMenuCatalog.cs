@@ -211,6 +211,8 @@ public static class SchemaContextMenuCatalog
             (DatabaseTypeEnum.PostgreSql, "STATS") => "Analyze table (ANALYZE)…",
             (DatabaseTypeEnum.Sqlite, "GROOM") => "Vacuum database (VACUUM)…",
             (DatabaseTypeEnum.Sqlite, "STATS") => "Update statistics (ANALYZE)…",
+            (DatabaseTypeEnum.Oracle, "GROOM") => "Move table (ALTER TABLE MOVE)…",
+            (DatabaseTypeEnum.Oracle, "STATS") => "Gather statistics (DBMS_STATS)…",
             _ => defaultTitle,
         };
 

@@ -19,6 +19,7 @@
 			<ComboBox Width="160" Margin="0,0,6,4" ItemsSource="{Binding ConnectionNames}" SelectedItem="{Binding SelectedConnectionName}"/>
 			<Button Content="Refresh" Margin="0,0,6,4" Padding="8,2" Command="{Binding RefreshCommand}" IsEnabled="{Binding !IsBusy}"/>
 			<Button Content="Terminate selected" Margin="0,0,6,4" Padding="8,2" Command="{Binding KillSelectedCommand}" IsEnabled="{Binding !IsBusy}"/>
+			<Button Content="Cancel SQL" Margin="0,0,6,4" Padding="8,2" Command="{Binding CancelSelectedCommand}" IsEnabled="{Binding !IsBusy}" IsVisible="{Binding CanCancelSelected}"/>
 			<CheckBox Content="Auto-refresh (5s)" Margin="0,0,6,4" IsChecked="{Binding AutoRefresh}" VerticalAlignment="Center"/>
 			<TextBlock Text="{Binding StatusMessage}" Margin="0,0,0,4" VerticalAlignment="Center" TextWrapping="Wrap"/>
 		</WrapPanel>

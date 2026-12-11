@@ -528,10 +528,47 @@ public sealed partial class Oracle : DatabaseService, IDatabaseConnectionConfigu
     public override string GetExplainCode(string database, string schema, string table)
     {
         string tableCl = GetQuotedTwoOrTreePartName(database, schema, table);
+        string statementId = NewExplainStatementId();
         return
             $"""
-            EXPLAIN PLAN FOR SELECT * FROM {tableCl};
-            SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY);
+            EXPLAIN PLAN SET STATEMENT_ID = '{statementId}' FOR SELECT * FROM {tableCl};
+            SELECT PLAN_TABLE_OUTPUT FROM TABLE(DBMS_XPLAN.DISPLAY(NULL, '{statementId}', 'ALL'));
+            """;
+    }
+
+    public override string GetGenerateStats(string database, string schema, string table)
+    {
+        return
+            $"""
+            BEGIN
+                DBMS_STATS.GATHER_TABLE_STATS(
+                    ownname => '{EscapeSqlLiteralValue(schema)}',
+                    tabname => '{EscapeSqlLiteralValue(table)}',
+                    cascade => TRUE);
+            END;
+            """;
+    }
+
+    public override string GetGroom(string database, string schema, string table)
+    {
+        string tableCl = GetQuotedTwoOrTreePartName(database, schema, table);
+        string schemaLiteral = EscapeSqlLiteralValue(schema);
+        string tableLiteral = EscapeSqlLiteralValue(table);
+        return
+            $"""
+            -- MOVE rebuilds the table segment; dependent indexes are left
+            -- unusable until the rebuild below runs.
+            ALTER TABLE {tableCl} MOVE;
+            BEGIN
+                FOR idx IN (
+                    SELECT INDEX_NAME
+                    FROM ALL_INDEXES
+                    WHERE TABLE_OWNER = '{schemaLiteral}'
+                      AND TABLE_NAME = '{tableLiteral}'
+                ) LOOP
+                    EXECUTE IMMEDIATE 'ALTER INDEX "' || REPLACE(idx.INDEX_NAME, '"', '""') || '" REBUILD';
+                END LOOP;
+            END;
             """;
     }
 

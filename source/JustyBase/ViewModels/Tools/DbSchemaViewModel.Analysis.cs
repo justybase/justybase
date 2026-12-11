@@ -1,8 +1,10 @@
-﻿using System.Data;
+using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
+using JustyBase.NetezzaSqlParser.Scripts;
 using JustyBase.PluginCommon.Contracts;
 using JustyBase.PluginCommon.Safety;
+using JustyBase.Services;
 using JustyBase.Services.Audit;
 using JustyBase.Services.Database;
 using JustyBase.Services.Documents;
@@ -95,15 +97,42 @@ public sealed partial class DbSchemaViewModel
                 configurator.ConfigureOpenConnection(connection);
             }
 
-            using DbCommand command = service.CreateCommandFromConnection(connection);
-            command.CommandText = explainSql;
-            using DbDataReader reader = command.ExecuteReader();
-
+            // Explain scripts may be multi-statement (Oracle: EXPLAIN PLAN
+            // followed by the DBMS_XPLAN readback). Execute each statement on
+            // this connection in order and collect every result column.
             var lines = new List<string>();
-            while (reader.Read())
+            foreach (string statement in SqlStatementScanner.Split(
+                explainSql,
+                SqlDialectResolver.ForDatabaseType(service.DatabaseType)))
             {
-                object? value = reader.GetValue(0);
-                lines.Add(value is DBNull ? string.Empty : value?.ToString() ?? string.Empty);
+                if (string.IsNullOrWhiteSpace(statement))
+                {
+                    continue;
+                }
+
+                using DbCommand command = service.CreateCommandFromConnection(connection);
+                command.CommandText = statement;
+                using DbDataReader reader = command.ExecuteReader();
+                while (reader.Read())
+                {
+                    object? value = reader.GetValue(0);
+                    lines.Add(value is DBNull ? string.Empty : value?.ToString() ?? string.Empty);
+                }
+            }
+
+            if (service is IExplainTuningAdvisor tuningAdvisor)
+            {
+                try
+                {
+                    foreach (string hint in tuningAdvisor.GetTuningHints(string.Join('\n', lines), sql: null))
+                    {
+                        lines.Add($"Tuning hint: {hint}");
+                    }
+                }
+                catch (Exception hintEx) when (hintEx is not OutOfMemoryException)
+                {
+                    _simpleLogger.TrackError(hintEx, isCrash: false);
+                }
             }
 
             Audit(AuditOutcomes.Success, null);

@@ -206,8 +206,9 @@ public static class DatabaseCapabilitiesCatalog
     /// Oracle: catalog browsing covers tables, views, materialized views,
     /// procedures/functions, sequences, synonyms, indexes and triggers, with
     /// DBMS_METADATA DDL for all of them (including indexes/triggers).
-    /// Comments, EXPLAIN PLAN, CTAS and recreate are implemented; statistics
-    /// (DBMS_STATS) and partitions stay hidden until their phases land.
+    /// Comments, EXPLAIN PLAN (tree included), CTAS, recreate, DBMS_STATS
+    /// gathering and ALTER TABLE MOVE maintenance are implemented; partitions
+    /// stay hidden until their phase lands.
     /// </summary>
     public static DatabaseCapabilities Oracle { get; } = new()
     {
@@ -238,6 +239,9 @@ public static class DatabaseCapabilitiesCatalog
         SupportsRecreateTable = true,
         SupportsDropObject = true,
         SupportsConstraints = true,
+        SupportsGroomTable = true,
+        SupportsTableStatistics = true,
+        SupportsExplainPlanTree = true,
         SupportsColumnProfile = true,
     };
 

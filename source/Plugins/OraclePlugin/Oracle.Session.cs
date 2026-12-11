@@ -344,6 +344,26 @@ public partial class Oracle
         cmd.ExecuteNonQuery();
     }
 
+    /// <summary>
+    /// Kills a session with <c>ALTER SYSTEM KILL SESSION</c> in its deferred
+    /// form (no <c>IMMEDIATE</c>): with the managed driver, IMMEDIATE also
+    /// tears down the calling connection. The victim session is terminated at
+    /// its next call and its open work is rolled back. Requires the
+    /// <c>ALTER SYSTEM</c> privilege.
+    /// </summary>
+    public void KillSessionSql(int sessionId, int serialNumber)
+    {
+        ValidateSessionId(sessionId, nameof(sessionId));
+        ValidateSessionId(serialNumber, nameof(serialNumber));
+        using DbConnection connection = GetConnection(Database, pooling: false);
+        connection.Open();
+        using DbCommand cmd = connection.CreateCommand();
+        cmd.CommandText = string.Create(
+            CultureInfo.InvariantCulture,
+            $"ALTER SYSTEM KILL SESSION '{sessionId},{serialNumber}'");
+        cmd.ExecuteNonQuery();
+    }
+
     private void ApplyNlsSessionStatement(DbConnection connection, string parameterName, string? value)
     {
         string? clean = CleanOption(value);

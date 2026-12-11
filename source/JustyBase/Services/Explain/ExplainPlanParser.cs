@@ -1,4 +1,6 @@
-﻿namespace JustyBase.Services.Explain;
+using System.Text.RegularExpressions;
+
+namespace JustyBase.Services.Explain;
 
 /// <summary>One node of a parsed EXPLAIN plan tree.</summary>
 public sealed record ExplainPlanNode(
@@ -52,6 +54,11 @@ public static class ExplainPlanParser
         if (materialized.Length == 0)
         {
             return ([], false, []);
+        }
+
+        if (IsOraclePipePlan(materialized))
+        {
+            return ParseOraclePipePlan(materialized);
         }
 
         bool anyArrow = materialized.Any(static line => line.TrimStart().StartsWith("->", StringComparison.Ordinal));
@@ -137,6 +144,137 @@ public static class ExplainPlanParser
 
         IReadOnlyList<ExplainPlanNode> builtRoots = roots.Select(Build).ToArray();
         return (builtRoots, anyArrow || builtRoots.Any(static r => r.Children.Count > 0), summary);
+    }
+
+    // ====== Oracle DBMS_XPLAN pipe format ======
+    // Rows look like: |   1 |  TABLE ACCESS FULL          | EMPLOYEES |  123 |  456 |    7 (54) | 00:00:01 |
+    // Nesting is encoded as leading spaces inside the Operation cell; the
+    // header row maps the remaining cells (Name/Rows/Bytes/Cost/Time and the
+    // optional A-Rows/A-Time actuals from EXPLAIN ANALYZE renderings).
+
+    private static readonly Regex OraclePipeRow = new(@"^\|\s*\d+\s*\|", RegexOptions.Compiled);
+
+    private static bool IsOraclePipePlan(string[] lines)
+        => lines.Any(line =>
+            OraclePipeRow.IsMatch(line.TrimStart())
+            || line.Contains("| Operation", StringComparison.OrdinalIgnoreCase));
+
+    private static (IReadOnlyList<ExplainPlanNode> Roots, bool HasStructure, IReadOnlyList<string> SummaryLines) ParseOraclePipePlan(
+        string[] materialized)
+    {
+        var summary = new List<string>();
+        var roots = new List<NodeBuilder>();
+        var stack = new List<NodeBuilder>();
+        Dictionary<string, int>? headerMap = null;
+        var rows = new List<(string OperationCell, string[] Cells, Dictionary<string, int>? Header)>();
+
+        string Cell(string[] cells, Dictionary<string, int>? map, string header, int fallback)
+        {
+            int index = map is not null && map.TryGetValue(header, out int mapped) ? mapped : fallback;
+            return index >= 0 && index < cells.Length ? cells[index].Trim() : string.Empty;
+        }
+
+        foreach (string line in materialized)
+        {
+            string trimmed = line.Trim();
+            bool isSeparator = trimmed.Length > 0 && trimmed.All(c => c is '-' or '|' or ' ');
+            if (isSeparator)
+            {
+                continue;
+            }
+
+            if (!trimmed.StartsWith('|', StringComparison.Ordinal))
+            {
+                if (trimmed.StartsWith("Plan hash value", StringComparison.OrdinalIgnoreCase)
+                    || trimmed.StartsWith("Note", StringComparison.OrdinalIgnoreCase)
+                    || trimmed.StartsWith("Predicate Information", StringComparison.OrdinalIgnoreCase)
+                    || trimmed.StartsWith("Tuning hint", StringComparison.OrdinalIgnoreCase)
+                    || Regex.IsMatch(trimmed, @"^\d+\s+-\s"))
+                {
+                    summary.Add(trimmed);
+                }
+                else if (stack.Count > 0)
+                {
+                    AppendContinuation(stack, trimmed);
+                }
+                else
+                {
+                    summary.Add(trimmed);
+                }
+
+                continue;
+            }
+
+            string[] cells = line.Split('|');
+            if (headerMap is null && cells.Any(c => c.Trim().Equals("Operation", StringComparison.OrdinalIgnoreCase)))
+            {
+                headerMap = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                for (int i = 0; i < cells.Length; i++)
+                {
+                    string header = cells[i].Trim();
+                    if (header.Length > 0)
+                    {
+                        headerMap[header] = i;
+                    }
+                }
+
+                continue;
+            }
+
+            string idCell = Cell(cells, headerMap, "Id", 1);
+            if (!int.TryParse(idCell, out _))
+            {
+                continue;
+            }
+
+            int operationIndex = headerMap is not null && headerMap.TryGetValue("Operation", out int mappedOperation)
+                ? mappedOperation
+                : 2;
+            string operationCell = operationIndex >= 0 && operationIndex < cells.Length ? cells[operationIndex] : string.Empty;
+            if (operationCell.Trim().Length == 0)
+            {
+                continue;
+            }
+
+            rows.Add((operationCell, cells, headerMap));
+        }
+
+        var indentRank = rows
+            .Select(r => CountLeadingSpaces(r.OperationCell))
+            .Distinct()
+            .OrderBy(static i => i)
+            .Select((indent, rank) => (indent, rank))
+            .ToDictionary(static x => x.indent, static x => x.rank);
+
+        foreach ((string operationCell, string[] cells, Dictionary<string, int>? map) in rows)
+        {
+            int depth = indentRank.TryGetValue(CountLeadingSpaces(operationCell), out int rank) ? rank : 0;
+            AddNode(roots, stack, operationCell.Trim(), depth);
+            if (stack.Count == 0)
+            {
+                continue;
+            }
+
+            NodeBuilder node = stack[^1];
+            void AddDetail(string label, string value)
+            {
+                if (value.Length > 0)
+                {
+                    node.DetailParts.Add($"{label}={value}");
+                }
+            }
+
+            AddDetail("Object", Cell(cells, map, "Name", 3));
+            AddDetail("Rows", Cell(cells, map, "Rows", 4));
+            AddDetail("Bytes", Cell(cells, map, "Bytes", 5));
+            AddDetail("Cost", Cell(cells, map, "Cost (%CPU)", 6));
+            AddDetail("Time", Cell(cells, map, "Time", 7));
+            AddDetail("A-Rows", Cell(cells, map, "A-Rows", 8));
+            AddDetail("A-Time", Cell(cells, map, "A-Time (ms)", 9));
+        }
+
+        IReadOnlyList<ExplainPlanNode> builtRoots = roots.Select(Build).ToArray();
+        return (builtRoots, builtRoots.Count > 0, summary);
     }
 
     private static bool IsSummaryLine(string content, List<string> summary)

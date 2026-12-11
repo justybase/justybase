@@ -77,7 +77,8 @@ public sealed class DatabasePluginStubTests
         var service = new OracleService(Options);
 
         Assert.Contains("COMMENT ON TABLE", service.GetAddComment("t", "db", "s"), StringComparison.Ordinal);
-        Assert.Contains("EXPLAIN PLAN FOR", service.GetExplainCode("db", "s", "t"), StringComparison.Ordinal);
+        Assert.Contains("EXPLAIN PLAN SET STATEMENT_ID", service.GetExplainCode("db", "s", "t"), StringComparison.Ordinal);
+        Assert.Contains("DBMS_XPLAN.DISPLAY", service.GetExplainCode("db", "s", "t"), StringComparison.Ordinal);
         Assert.Contains("CREATE SEQUENCE", service.GetCreateSequencePatternText(), StringComparison.Ordinal);
         Assert.DoesNotContain("AS BIGINT", service.GetCreateSequencePatternText(), StringComparison.OrdinalIgnoreCase);
     }

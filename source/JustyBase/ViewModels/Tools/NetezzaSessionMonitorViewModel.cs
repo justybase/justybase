@@ -127,7 +127,7 @@ public sealed partial class NetezzaSessionMonitorViewModel : Tool, IDisposable
         IsBusy = true;
         try
         {
-            await _monitorService.KillSessionAsync(SelectedConnectionName, SelectedSession.SessionId);
+            await _monitorService.KillSessionAsync(SelectedConnectionName, SelectedSession);
             StatusMessage = $"{SelectedSession.TerminationLabel} completed for {SelectedSession.SessionId}.";
             await RefreshAsync();
         }
@@ -136,6 +136,46 @@ public sealed partial class NetezzaSessionMonitorViewModel : Tool, IDisposable
             _logger.TrackError(ex, isCrash: false);
             StatusMessage = $"{SelectedSession.TerminationLabel} failed: {ex.Message}";
             _messageForUserTools.ShowSimpleMessageBoxInstance(ex.Message, SelectedSession.TerminationLabel);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public bool CanCancelSelected => SelectedSession?.CanCancel == true;
+
+    partial void OnSelectedSessionChanged(NetezzaSessionInfo? value)
+        => OnPropertyChanged(nameof(CanCancelSelected));
+
+    [RelayCommand]
+    private async Task CancelSelectedAsync()
+    {
+        if (SelectedSession is null || !SelectedSession.CanCancel || string.IsNullOrWhiteSpace(SelectedConnectionName))
+        {
+            return;
+        }
+
+        var confirm = await _messageForUserTools.ShowConfirmationDialogAsync(
+            $"Cancel the running SQL in session {SelectedSession.SessionId} ({SelectedSession.UserName})?\n\n{SelectedSession.CancelSql}",
+            "Cancel SQL");
+        if (!confirm)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            await _monitorService.CancelSessionAsync(SelectedConnectionName, SelectedSession);
+            StatusMessage = $"SQL cancel requested for session {SelectedSession.SessionId}.";
+            await RefreshAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.TrackError(ex, isCrash: false);
+            StatusMessage = $"Cancel SQL failed: {ex.Message}";
+            _messageForUserTools.ShowSimpleMessageBoxInstance(ex.Message, "Cancel SQL");
         }
         finally
         {

@@ -184,15 +184,15 @@ public class SchemaContextMenuCatalogTests
     }
 
     [Fact]
-    public void Oracle_HidesStatisticsAndDistributionButKeepsEditingHelpers()
+    public void Oracle_KeepsMaintenanceHelpersButHidesDistribution()
     {
         var kinds = SchemaContextMenuCatalog
             .ForType(TypeInDatabaseEnum.Table, DatabaseCapabilitiesCatalog.For(DatabaseTypeEnum.Oracle))
             .Select(e => e.Kind)
             .ToHashSet();
 
-        Assert.DoesNotContain(SchemaContextActionKind.Groom, kinds);
-        Assert.DoesNotContain(SchemaContextActionKind.GenerateStatistics, kinds);
+        Assert.Contains(SchemaContextActionKind.Groom, kinds);
+        Assert.Contains(SchemaContextActionKind.GenerateStatistics, kinds);
         Assert.DoesNotContain(SchemaContextActionKind.DistributionShow, kinds);
         Assert.DoesNotContain(SchemaContextActionKind.DeletedRows, kinds);
 

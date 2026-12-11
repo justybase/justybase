@@ -1,4 +1,4 @@
-﻿using JustyBase.Services.Explain;
+using JustyBase.Services.Explain;
 
 namespace JustyBase.Tests;
 
@@ -65,6 +65,65 @@ public sealed class ExplainPlanParserTests
 
         Assert.False(hasStructure);
         Assert.Equal(2, roots.Count);
+    }
+
+    [Fact]
+    public void Parse_OraclePipePlan_BuildsNestedTreeWithSummary()
+    {
+        string[] lines =
+        [
+            "Plan hash value: 1234567890",
+            "| Id  | Operation                     | Name          | Rows  | Bytes | Cost (%CPU)| Time     |",
+            "|----:| --------------------------- | ------------- | -----:| ------:| -----------:|----------|",
+            "|   0 | SELECT STATEMENT              |               |     1 |   100 |     9 (15) | 00:00:01 |",
+            "|   1 |  TABLE ACCESS BY INDEX ROWID  | EMPLOYEES     |     1 |   100 |     9 (15) | 00:00:01 |",
+            "|   2 |   INDEX UNIQUE SCAN           | EMP_PK        |     1 |     0 |     1  (2) | 00:00:00 |",
+            "Predicate Information (identified by operation id):",
+            "   1 - access(\"EMPLOYEE_ID\":1=505)",
+            "Note",
+            "-----",
+            "Tuning hint: [ORTA-001] Avoid SELECT * in Oracle production queries: Selecting all columns increases I/O."
+        ];
+
+        var (roots, hasStructure, summary) = ExplainPlanParser.Parse(lines);
+
+        Assert.True(hasStructure);
+        var root = Assert.Single(roots);
+        Assert.Equal("SELECT STATEMENT", root.Name);
+        var access = Assert.Single(root.Children);
+        Assert.Equal("TABLE ACCESS BY INDEX ROWID", access.Name);
+        Assert.Contains("EMPLOYEES", access.Detail, StringComparison.Ordinal);
+        Assert.Contains("Rows=1", access.Detail, StringComparison.Ordinal);
+        var index = Assert.Single(access.Children);
+        Assert.Equal("INDEX UNIQUE SCAN", index.Name);
+        Assert.Contains("EMP_PK", index.Detail, StringComparison.Ordinal);
+
+        Assert.Contains(summary, l => l.StartsWith("Plan hash value", StringComparison.Ordinal));
+        Assert.Contains(summary, l => l.StartsWith("Predicate Information", StringComparison.Ordinal));
+        Assert.Contains(summary, l => l.Contains("access(", StringComparison.Ordinal));
+        Assert.Contains(summary, l => l.StartsWith("Tuning hint:", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Parse_OracleAnalyzePlan_SurfacesActualsInDetail()
+    {
+        string[] lines =
+        [
+            "| Id  | Operation | Name | Rows | Bytes | Cost (%CPU) | Time | A-Rows | A-Time (ms) |",
+            "|----:|-----------|------|-----:|------:|-------------|------|-------:|------------:|",
+            "| 0 | SELECT STATEMENT |  | 1 | 100 | 9 (15) | 00:00:01 | 1 | 0.42 |",
+            "| 1 |  TABLE ACCESS FULL | EMPLOYEES | 100K | 3900K | 300 (100) | 00:00:01 | 107 | 0.4 |",
+        ];
+
+        var (roots, hasStructure, _) = ExplainPlanParser.Parse(lines);
+
+        Assert.True(hasStructure);
+        var root = Assert.Single(roots);
+        Assert.Contains("A-Rows=1", root.Detail, StringComparison.Ordinal);
+        var scan = Assert.Single(root.Children);
+        Assert.Equal("TABLE ACCESS FULL", scan.Name);
+        Assert.Contains("A-Rows=107", scan.Detail, StringComparison.Ordinal);
+        Assert.Contains("A-Time=0.4", scan.Detail, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -240,7 +240,10 @@ public sealed class OraclePhase4LiveTests
         // The groom script shape is fixed: [comments] ALTER ... MOVE; BEGIN ... END;
         int alterEnd = script.IndexOf("MOVE;", StringComparison.Ordinal);
         Assert.True(alterEnd > 0, $"Unexpected groom script shape: {script}");
-        yield return script[..(alterEnd + 5)];
+        // ODP.NET on 19c rejects a trailing statement terminator on
+        // ALTER TABLE ... MOVE with ORA-14133; the editor runner strips
+        // terminators, so the live test must do the same.
+        yield return script[..(alterEnd + 5)].TrimEnd(';');
         yield return script[(alterEnd + 5)..];
     }
 

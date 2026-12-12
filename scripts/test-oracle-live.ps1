@@ -3,14 +3,18 @@
   Ephemeral Oracle live-test harness for the Avalonia Oracle plugin (Phase 0).
 
 .DESCRIPTION
-  Starts a throwaway gvenzl/oracle-free:23-slim container (Docker inside WSL2),
-  waits until the PDB is READ WRITE, provisions the JBL_LIVE test user
-  (idempotent; PLAN_TABLE installed), then optionally runs the Oracle live
-  suites with ORACLE_LIVE_TEST_REQUIRED=true so missing configuration fails
-  instead of silently skipping:
+  Starts a throwaway Oracle container (default gvenzl/oracle-free:23-slim; set
+  JUSTYBASE_ORACLE_IMAGE for another image), waits until the database is open,
+  provisions the JBL_LIVE test user (idempotent; PLAN_TABLE installed), then
+  optionally runs the Oracle live suites with ORACLE_LIVE_TEST_REQUIRED=true
+  so missing configuration fails instead of silently skipping:
 
     * sibling JustyBase.NetezzaSql integration tests (FullyQualifiedName~OracleLive)
     * source/JustyBase.IntegrationTests (Category=OracleLive, plugin driver smoke)
+
+  Both CDB/PDB images (23ai Free) and non-CDB images (community 19c) are
+  supported; the mode is detected from V$DATABASE.CDB and the service name is
+  the discovered PDB or the configured SID respectively.
 
   Actions:
     Up     start/reuse the container, wait, provision, print the env block
@@ -41,6 +45,12 @@
   pwsh ./scripts/test-oracle-live.ps1 -Action Up -Privileged
   pwsh ./scripts/test-oracle-live.ps1 -Action Down
 
+  # 19c non-CDB leg (community image; Oracle's official 19c registry image
+  # needs an Oracle account and license acceptance):
+  $env:JUSTYBASE_ORACLE_IMAGE='doctorkirk/oracle-19c:19.3'
+  $env:JUSTYBASE_ORACLE_SID='JBL19'
+  pwsh ./scripts/test-oracle-live.ps1 -Action Test -Privileged -ReadyTimeoutSeconds 2400
+
 .NOTES
   Configuration via environment (all optional):
     ORACLE_LIVE_TEST_PASSWORD   throwaway password (default JbLive26Throwaway;
@@ -48,6 +58,10 @@
     ORACLE_LIVE_TEST_PORT       host port (default 1521)
     ORACLE_LIVE_TEST_USER       test schema (default JBL_LIVE)
     JUSTYBASE_ORACLE_IMAGE      image (default gvenzl/oracle-free:23-slim)
+    JUSTYBASE_ORACLE_SID        database SID for new containers (default FREE;
+                                use JBL19 for the 19c image)
+    JUSTYBASE_ORACLE_PDB        optional PDB name passed to images that create
+                                a CDB (default: image default)
     JUSTYBASE_ORACLE_MEMORY     docker --memory (default 5g)
     JUSTYBASE_ORACLE_PRIVILEGED=1  same as -Privileged
 #>
@@ -76,8 +90,12 @@ $image = if ([string]::IsNullOrWhiteSpace($env:JUSTYBASE_ORACLE_IMAGE)) { 'gvenz
 $memory = if ([string]::IsNullOrWhiteSpace($env:JUSTYBASE_ORACLE_MEMORY)) { '5g' } else { $env:JUSTYBASE_ORACLE_MEMORY }
 $port = if ($env:ORACLE_LIVE_TEST_PORT -match '^\d+$') { [int]$env:ORACLE_LIVE_TEST_PORT } else { 1521 }
 $user = if ([string]::IsNullOrWhiteSpace($env:ORACLE_LIVE_TEST_USER)) { 'JBL_LIVE' } else { $env:ORACLE_LIVE_TEST_USER.ToUpperInvariant() }
+$sid = if ([string]::IsNullOrWhiteSpace($env:JUSTYBASE_ORACLE_SID)) { 'FREE' } else { $env:JUSTYBASE_ORACLE_SID.ToUpperInvariant() }
+$pdb = $env:JUSTYBASE_ORACLE_PDB
 $script:Service = 'FREEPDB1'
 $script:PdbDiscovered = $false
+$script:IsCdb = $null
+$script:OracleSid = $sid
 $isPrivileged = $Privileged.IsPresent -or $env:JUSTYBASE_ORACLE_PRIVILEGED -eq '1'
 
 if ([string]::IsNullOrWhiteSpace($env:JUSTYBASE_WSL_DISTRO) -eq $false -and $Distro -eq 'Ubuntu') {
@@ -139,10 +157,10 @@ function Invoke-SqlInContainer {
         }
 
         if ($Quiet) {
-            return Invoke-Docker -Quiet @('exec', $containerName, 'sqlplus', '-s', '/', 'as', 'sysdba', "@$remoteFile")
+            return Invoke-Docker -Quiet @('exec', $containerName, 'timeout', '60s', 'sqlplus', '-s', '/', 'as', 'sysdba', "@$remoteFile")
         }
 
-        return Invoke-Docker @('exec', $containerName, 'sqlplus', '-s', '/', 'as', 'sysdba', "@$remoteFile")
+        return Invoke-Docker @('exec', $containerName, 'timeout', '60s', 'sqlplus', '-s', '/', 'as', 'sysdba', "@$remoteFile")
     }
     finally {
         # Best effort: files copied as root may not be removable by the exec user.
@@ -198,7 +216,44 @@ EXIT;
     return $null
 }
 
+function Get-CdbMode {
+    # Community 19c images (for example doctorkirk/oracle-19c) are non-CDB
+    # single-instance databases: there is no PDB to discover and no
+    # ALTER SESSION SET CONTAINER. V$DATABASE.CDB exists on 12c+ and tells us
+    # which provisioning path to use before the PDB probe runs.
+    $probe = Invoke-SqlInContainer -Quiet @"
+SET PAGESIZE 0 FEEDBACK OFF HEADING OFF TRIMSPOOL ON
+SELECT CDB FROM V`$DATABASE;
+EXIT;
+"@
+    if ($probe.ExitCode -ne 0) {
+        return $null
+    }
+
+    foreach ($line in ($probe.Output -split "`r?`n")) {
+        $trimmed = $line.Trim().ToUpperInvariant()
+        if ($trimmed -eq 'YES') {
+            return 'CDB'
+        }
+
+        if ($trimmed -eq 'NO') {
+            return 'NONCDB'
+        }
+    }
+
+    return $null
+}
+
 function Test-ContainerReady {
+    if ($script:IsCdb -eq 'NONCDB') {
+        $probe = Invoke-SqlInContainer -Quiet @"
+SET PAGESIZE 0 FEEDBACK OFF HEADING OFF TRIMSPOOL ON
+SELECT OPEN_MODE FROM V`$DATABASE;
+EXIT;
+"@
+        return $probe.ExitCode -eq 0 -and $probe.Output -match 'READ WRITE'
+    }
+
     $probe = Invoke-SqlInContainer -Quiet @"
 ALTER SESSION SET CONTAINER = $($script:Service);
 SELECT OPEN_MODE FROM V`$PDBS WHERE NAME = '$($script:Service.ToUpperInvariant())';
@@ -223,7 +278,20 @@ function Wait-OracleReady {
         }
 
         if ($state -eq 'running') {
-            if (-not $script:PdbDiscovered) {
+            if ($null -eq $script:IsCdb) {
+                $mode = Get-CdbMode
+                if ($mode -eq 'NONCDB') {
+                    $script:IsCdb = 'NONCDB'
+                    $script:Service = $script:OracleSid
+                    $script:PdbDiscovered = $true
+                    Write-Host "[oracle-live] non-CDB instance detected; using service $($script:Service)"
+                }
+                elseif ($mode -eq 'CDB') {
+                    $script:IsCdb = 'CDB'
+                }
+            }
+
+            if ($script:IsCdb -eq 'CDB' -and -not $script:PdbDiscovered) {
                 $discovered = Discover-PdbName
                 if ($discovered) {
                     if ($discovered -ne $script:Service) {
@@ -263,15 +331,22 @@ function Ensure-Container {
     }
 
     Write-Host "[oracle-live] creating `"$containerName`" from $image"
-    $created = Invoke-Docker @(
+    $dockerArgs = @(
         'run', '-d', '--name', $containerName,
         '--memory', $memory,
         '--shm-size=1g',
         '-p', "127.0.0.1:${port}:1521",
         '-e', "ORACLE_PASSWORD=$password",
-        '-e', 'ORACLE_SID=FREE',
-        $image
+        # Official/community 19c images read ORACLE_PWD; gvenzl images read ORACLE_PASSWORD.
+        '-e', "ORACLE_PWD=$password",
+        '-e', "ORACLE_SID=$sid",
+        '-e', 'ORACLE_CHARACTERSET=AL32UTF8'
     )
+    if (-not [string]::IsNullOrWhiteSpace($pdb)) {
+        $dockerArgs += @('-e', "ORACLE_PDB=$pdb")
+    }
+    $dockerArgs += $image
+    $created = Invoke-Docker $dockerArgs
     if ($created.ExitCode -ne 0) {
         throw 'Failed to create the Oracle container (is the host port free and the image available?).'
     }
@@ -282,8 +357,12 @@ function Build-ProvisionSql {
     # are delimited identifiers and need double quotes.
     $passwordLiteral = '"' + ($password -replace '"', '""') + '"'
     $lines = @(
-        'WHENEVER SQLERROR CONTINUE;',
-        "ALTER SESSION SET CONTAINER = $($script:Service);",
+        'WHENEVER SQLERROR CONTINUE;'
+    )
+    if ($script:IsCdb -ne 'NONCDB') {
+        $lines += "ALTER SESSION SET CONTAINER = $($script:Service);"
+    }
+    $lines += @(
         "CREATE USER $user IDENTIFIED BY $passwordLiteral DEFAULT TABLESPACE USERS QUOTA UNLIMITED ON USERS;",
         "ALTER USER $user IDENTIFIED BY $passwordLiteral;",
         "GRANT CREATE SESSION, CREATE TABLE, CREATE VIEW, CREATE PROCEDURE, CREATE SEQUENCE, CREATE SYNONYM, CREATE TRIGGER, CREATE TYPE, CREATE MATERIALIZED VIEW, QUERY REWRITE TO $user;"

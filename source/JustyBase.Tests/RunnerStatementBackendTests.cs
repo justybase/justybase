@@ -1,3 +1,4 @@
+using System.Data.Common;
 using JustyBase.Core.Execution;
 using JustyBase.Services.Documents;
 using Microsoft.Data.Sqlite;
@@ -50,6 +51,34 @@ public sealed class RunnerStatementBackendTests
         Assert.Equal(System.Data.ConnectionState.Open, conn.State);
         Assert.Equal(2, rows.OfType<SqlExecutionEvent.Completed>().Count());
         Assert.Contains(rows, e => e is SqlExecutionEvent.Batch b && b.Rows.Count == 2);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ReconnectsOnceWhenFirstConnectionIsBroken()
+    {
+        using var good = CreateDb();
+        using var empty = new SqliteConnection("Data Source=:memory:");
+        empty.Open();
+        var calls = 0;
+        DbConnection Factory() => Interlocked.Increment(ref calls) == 1 ? empty : good;
+        var backend = new RunnerStatementBackend(
+            Factory,
+            ownsConnection: false,
+            reconnectFactory: () => Task.FromResult<DbConnection>(Factory()),
+            isBrokenConnection: ex => ex.Message.Contains("no such table", StringComparison.OrdinalIgnoreCase));
+
+        var rows = new List<object?[]>();
+        var runner = new SqlExecutionRunner(backend);
+        await foreach (var ev in runner.RunStreamingAsync(new SqlExecutionRequest(["SELECT id FROM t ORDER BY id"])))
+        {
+            if (ev is SqlExecutionEvent.Batch batch)
+                rows.AddRange(batch.Rows.Select(r => (object?[])r));
+            if (ev is SqlExecutionEvent.Failed failed)
+                throw failed.Error;
+        }
+
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(2, calls);
     }
 
     [Fact]

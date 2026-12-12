@@ -653,6 +653,11 @@ public class SqlExecutionService : ISqlExecutionService
                             statementSw.ElapsedMilliseconds,
                             null,
                             failure.Message);
+                        if (isCancelled)
+                        {
+                            ResetSessionConnectionAfterCancel();
+                        }
+
                         return false;
                     }
 
@@ -806,6 +811,46 @@ public class SqlExecutionService : ISqlExecutionService
                 }
 
                 await rdr.HandleCsvOrParquetOutput(filePathToExport, opt, ProgressAction2).ConfigureAwait(false);
+            }
+
+            // After a user cancel, some drivers leave the session connection
+            // unusable while still reporting ConnectionState.Open (Netezza kills
+            // the transport on cancel): open-if-needed setup would then hand the
+            // dead connection to every following statement ("Connection closed
+            // in Command Execute"). Reopen proactively for those providers (and
+            // whenever the state already reports non-Open); other providers keep
+            // their session untouched.
+            void ResetSessionConnectionAfterCancel()
+            {
+                if (actualDatabaseService.DatabaseType != DatabaseTypeEnum.NetezzaSQL
+                    && con.State is ConnectionState.Open)
+                {
+                    return;
+                }
+
+                try
+                {
+                    con.Close();
+                }
+                catch (Exception closeEx) when (closeEx is not OutOfMemoryException)
+                {
+                    _simpleLogger.TrackError(closeEx, isCrash: false);
+                }
+
+                try
+                {
+                    if (con.State != ConnectionState.Open)
+                    {
+                        con.Open();
+                    }
+                    ConfigureConnectionForDriver();
+                    ApplyReadOnlySession();
+                    bridge.AddLogMessage("Connection reopened after cancellation.", LogMessageType.ok, DateTime.Now, localTitle);
+                }
+                catch (Exception openEx) when (openEx is not OutOfMemoryException)
+                {
+                    _simpleLogger.TrackError(openEx, isCrash: false);
+                }
             }
 
             void ConfigureConnectionForDriver()

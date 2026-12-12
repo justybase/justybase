@@ -26,6 +26,7 @@ public static class ConnectionRecoveryPolicy
             || message.Contains("Connection is broken", StringComparison.OrdinalIgnoreCase)
             || message.Contains("Timeout while getting a connection from pool", StringComparison.OrdinalIgnoreCase)
             || message.Contains("Connection was closed", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("Connection closed", StringComparison.OrdinalIgnoreCase)
             || message.Contains("not in a valid state", StringComparison.OrdinalIgnoreCase)
             || message.Contains("transport-level error", StringComparison.OrdinalIgnoreCase)
             || message.Contains("server was not found", StringComparison.OrdinalIgnoreCase)

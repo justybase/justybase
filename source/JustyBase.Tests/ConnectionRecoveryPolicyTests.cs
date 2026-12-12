@@ -16,6 +16,7 @@ public class ConnectionRecoveryPolicyTests
     [InlineData("Timeout while getting a connection from pool.", ConnectionState.Closed, true)]
     [InlineData("ERROR: relation does not exist", ConnectionState.Open, false)]
     [InlineData("ERROR: Query was cancelled.", ConnectionState.Open, false)]
+    [InlineData("Connection closed in Command Execute", ConnectionState.Open, true)]
     public void IsBrokenConnection_DetectsKnownFailures(string message, ConnectionState state, bool expected)
     {
         var ex = new InvalidOperationException(message);

@@ -5,7 +5,7 @@ using ExcelPlugin;
 using JustyBase.PluginCommon.Models;
 using JustyBase.PluginDatabaseBase.Database;
 using JustyBase.SqliteDriver;
-using PostgresPlugin;
+using PostgresService = PostgresPlugin.Postgres;
 using DuckDbService = DuckDBPlugin.DuckDB;
 using OracleService = OraclePlugin.Oracle;
 using MySqlService = MySqlPlugin.MySql;
@@ -31,7 +31,7 @@ public sealed class DatabasePluginStubTests
     {
         DatabaseService[] withoutSynonyms =
         [
-            new Postgres(Options),
+            new PostgresService(Options),
             new DuckDbService(Options),
             new MySqlService(Options),
             new MsSqlService(Options),
@@ -95,13 +95,13 @@ public sealed class DatabasePluginStubTests
     [Fact]
     public void DropView_UsesDropViewStatement()
     {
-        Assert.Contains("DROP VIEW", new Postgres(Options).GetDropView("v", "db", "public"), StringComparison.Ordinal);
+        Assert.Contains("DROP VIEW", new PostgresService(Options).GetDropView("v", "db", "public"), StringComparison.Ordinal);
         Assert.Contains("DROP VIEW", new DuckDbService(Options).GetDropView("v", "db", "main"), StringComparison.Ordinal);
     }
 
     private static IEnumerable<DatabaseService> CreateServices()
     {
-        yield return new Postgres(Options);
+        yield return new PostgresService(Options);
         yield return new DB2DatabaseService(Options);
         yield return new DuckDbService(Options);
         yield return new OracleService(Options);

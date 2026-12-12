@@ -211,6 +211,38 @@ public class SchemaContextMenuCatalogTests
     }
 
     [Fact]
+    public void OracleMaterializedView_OffersRefreshAndDdl()
+    {
+        var kinds = SchemaContextMenuCatalog
+            .ForType(TypeInDatabaseEnum.MaterializedView, DatabaseCapabilitiesCatalog.For(DatabaseTypeEnum.Oracle))
+            .Select(e => e.Kind)
+            .ToHashSet();
+
+        Assert.Contains(SchemaContextActionKind.RefreshMaterializedView, kinds);
+        Assert.Contains(SchemaContextActionKind.DdlToTab, kinds);
+        Assert.True(SchemaContextMenuCatalog.IsActionEnabled(
+            "REFRESH_MVIEW",
+            DatabaseCapabilitiesCatalog.For(DatabaseTypeEnum.Oracle)));
+        Assert.False(SchemaContextMenuCatalog.IsActionEnabled(
+            "REFRESH_MVIEW",
+            DatabaseCapabilitiesCatalog.For(DatabaseTypeEnum.NetezzaSQL)));
+    }
+
+    [Fact]
+    public void OraclePackageAndObjectType_OfferProcedureDdl()
+    {
+        foreach (TypeInDatabaseEnum type in new[] { TypeInDatabaseEnum.Package, TypeInDatabaseEnum.ObjectType })
+        {
+            Assert.Equal(
+                "DDL_PROCEDURE",
+                SchemaContextMenuCatalog.GetCommandParameter(SchemaContextActionKind.DdlToTab, type));
+            Assert.Equal(
+                "DDL_PROCEDURE_CLIP",
+                SchemaContextMenuCatalog.GetCommandParameter(SchemaContextActionKind.DdlToClipboard, type));
+        }
+    }
+
+    [Fact]
     public void MySql_HidesDdlTemplatesButKeepsQueryAndCleanupActions()
     {
         var kinds = SchemaContextMenuCatalog

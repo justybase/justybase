@@ -66,7 +66,7 @@ public sealed class DatabaseCapabilitiesCatalogTests
     }
 
     [Fact]
-    public void Oracle_EnablesIndexTriggerMaterializedViewCtasAndRecreateDdl()
+    public void Oracle_EnablesIndexTriggerMaterializedViewCtasRecreatePartitionAndTablespaceDdl()
     {
         DatabaseCapabilities capabilities = DatabaseCapabilitiesCatalog.For(DatabaseTypeEnum.Oracle);
 
@@ -87,9 +87,11 @@ public sealed class DatabaseCapabilitiesCatalogTests
         Assert.True(capabilities.SupportsGroomTable);
         Assert.True(capabilities.SupportsTableStatistics);
         Assert.True(capabilities.SupportsExplainPlanTree);
+        Assert.True(capabilities.SupportsPartitions);
+        Assert.True(capabilities.SupportsTablespaces);
+        Assert.True(capabilities.SupportsPackages);
+        Assert.True(capabilities.SupportsObjectTypes);
         Assert.False(capabilities.SupportsAggregates);
-        Assert.False(capabilities.SupportsPartitions);
-        Assert.False(capabilities.SupportsTablespaces);
         Assert.False(capabilities.SupportsExternalTables);
     }
 

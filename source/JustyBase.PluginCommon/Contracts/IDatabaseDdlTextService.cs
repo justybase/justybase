@@ -60,6 +60,7 @@ public interface IDatabaseDdlTextService
     string GetTop100SelectTextFromTables(string database, string schema, IEnumerable<DatabaseObject> tables);
     string GetPostgresIndexPartitionOverview(string database, string schema, string tableName);
     string GetPostgresMaintenanceCommandPack(string database, string schema, string tableName);
+    string GetRefreshMaterializedViewText(string database, string schema, string materializedViewName);
     (int position, int length) HandleExceptions(ReadOnlySpan<char> sqlText, Exception exception);
     string QuoteNameIfNeeded(string word);
     string CleanSqlWord(string? word, CurrentAutoCompletDatabaseMode autoCompletMode);

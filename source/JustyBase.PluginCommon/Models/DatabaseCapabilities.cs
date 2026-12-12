@@ -41,6 +41,8 @@ public sealed record DatabaseCapabilities
     public bool SupportsTriggerDdl { get; init; }
     public bool SupportsTablespaces { get; init; }
     public bool SupportsSynonyms { get; init; }
+    public bool SupportsPackages { get; init; }
+    public bool SupportsObjectTypes { get; init; }
     public bool SupportsMaterializedViews { get; init; }
     public bool SupportsExternalTables { get; init; }
     public bool SupportsSequences { get; init; }
@@ -228,6 +230,8 @@ public static class DatabaseCapabilitiesCatalog
         SupportsTriggers = true,
         SupportsTriggerDdl = true,
         SupportsSynonyms = true,
+        SupportsPackages = true,
+        SupportsObjectTypes = true,
         SupportsMaterializedViews = true,
         SupportsSequences = true,
         SupportsFunctions = true,
@@ -242,6 +246,8 @@ public static class DatabaseCapabilitiesCatalog
         SupportsGroomTable = true,
         SupportsTableStatistics = true,
         SupportsExplainPlanTree = true,
+        SupportsPartitions = true,
+        SupportsTablespaces = true,
         SupportsColumnProfile = true,
     };
 

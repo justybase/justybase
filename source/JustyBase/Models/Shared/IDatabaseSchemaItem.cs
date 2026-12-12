@@ -258,6 +258,10 @@ internal interface IDatabaseSchemaItem
         {
             sql = dbService.GetExplainCode(DATABASE, SCHEMA, ITEM_NAME);
         }
+        else if (optionName.StartsWith("REFRESH_MVIEW", StringComparison.Ordinal))
+        {
+            sql = dbService.GetRefreshMaterializedViewText(DATABASE, SCHEMA, ITEM_NAME);
+        }
         else if (optionName.StartsWith("DDL_EXTERNAL", StringComparison.Ordinal))
         {
             sql = await dbService.GetCreateExternalText(DATABASE, SCHEMA, ITEM_NAME);

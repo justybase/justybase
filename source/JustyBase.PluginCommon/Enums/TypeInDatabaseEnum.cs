@@ -62,5 +62,9 @@ public enum TypeInDatabaseEnum
     // Appended at the end on purpose: DatabaseServiceHelpers indexes the
     // display-name table by (int)enum value, so existing values must not move.
     baseMaterializedViews,
-    MaterializedView
+    MaterializedView,
+    basePackages,
+    Package,
+    baseObjectTypes,
+    ObjectType
 };

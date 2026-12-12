@@ -49,9 +49,19 @@ public static class SchemaTreeGroups
             groups.Add(new("Functions", "functions", TypeInDatabaseEnum.baseFunctions));
         }
 
+        if (capabilities.SupportsPackages)
+        {
+            groups.Add(new("Packages", "packages", TypeInDatabaseEnum.basePackages));
+        }
+
         if (capabilities.SupportsSynonyms)
         {
             groups.Add(new("Synonyms", "synonyms", TypeInDatabaseEnum.baseSynonyms));
+        }
+
+        if (capabilities.SupportsObjectTypes)
+        {
+            groups.Add(new("Object types", "object types", TypeInDatabaseEnum.baseObjectTypes));
         }
 
         if (capabilities.SupportsAggregates)

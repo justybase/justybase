@@ -34,7 +34,8 @@ public enum SchemaContextActionKind
     CreateTableFrom,
     ColumnProfile,
     ExplainTree,
-    CompareSchema
+    CompareSchema,
+    RefreshMaterializedView
 }
 
 /// <summary>Coarse sections used by the schema context menu to split a long flat list.</summary>
@@ -88,8 +89,9 @@ public static class SchemaContextMenuCatalog
 
     public static IReadOnlyList<SchemaContextMenuEntry> Entries { get; } =
     [
-        new("DDL → new tab", SchemaContextActionKind.DdlToTab, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View, TypeInDatabaseEnum.MaterializedView, TypeInDatabaseEnum.ExternalTable], 10, SharedIds.Ddl, SchemaContextMenuGroup.Ddl),
-        new("DDL → clipboard", SchemaContextActionKind.DdlToClipboard, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View, TypeInDatabaseEnum.MaterializedView], 11, SharedIds.Ddl, SchemaContextMenuGroup.Ddl),
+        new("DDL → new tab", SchemaContextActionKind.DdlToTab, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View, TypeInDatabaseEnum.MaterializedView, TypeInDatabaseEnum.Package, TypeInDatabaseEnum.ObjectType, TypeInDatabaseEnum.ExternalTable], 10, SharedIds.Ddl, SchemaContextMenuGroup.Ddl),
+        new("DDL → clipboard", SchemaContextActionKind.DdlToClipboard, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View, TypeInDatabaseEnum.MaterializedView, TypeInDatabaseEnum.Package, TypeInDatabaseEnum.ObjectType], 11, SharedIds.Ddl, SchemaContextMenuGroup.Ddl),
+        new("Refresh materialized view", SchemaContextActionKind.RefreshMaterializedView, [TypeInDatabaseEnum.MaterializedView], 44, null, SchemaContextMenuGroup.Maintenance),
         new("Top 100", SchemaContextActionKind.Top100, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View, TypeInDatabaseEnum.MaterializedView], 20, SharedIds.SelectTop100, SchemaContextMenuGroup.Inspect),
         new("Count rows", SchemaContextActionKind.CountRows, [TypeInDatabaseEnum.Table, TypeInDatabaseEnum.View, TypeInDatabaseEnum.MaterializedView], 21, SharedIds.Count, SchemaContextMenuGroup.Inspect),
         new("Duplicates", SchemaContextActionKind.Duplicates, [TypeInDatabaseEnum.Table], 22, SharedIds.Duplicates, SchemaContextMenuGroup.Inspect),
@@ -152,7 +154,8 @@ public static class SchemaContextMenuCatalog
         "DDL_TABLE" or "DDL_VIEW" or "DDL_ALL_TABLES" or "DDL_ALL_VIEWS" or "DDL_ALL_PROCEDURES" => capabilities.SupportsDdl,
         "DDL_EXTERNAL" => capabilities.SupportsDdl && capabilities.SupportsExternalTables,
         "DDL_ALL_EXTERNALS" => capabilities.SupportsExternalTables,
-        "DDL_TABLE_CLIP" or "DDL_VIEW_CLIP" => capabilities.SupportsDdlToClipboard,
+        "DDL_TABLE_CLIP" or "DDL_VIEW_CLIP" or "DDL_PROCEDURE_CLIP" => capabilities.SupportsDdlToClipboard,
+        "REFRESH_MVIEW" => capabilities.SupportsMaterializedViews,
         "SELECT" or "SELECT_VIEW" => capabilities.SupportsTop100Select,
         "COUNT_ROWS" => capabilities.SupportsRowCount,
         "DUPLICATES_CLIP" => capabilities.SupportsDuplicateSearch,
@@ -244,14 +247,17 @@ public static class SchemaContextMenuCatalog
             SchemaContextActionKind.DdlToTab => type switch
             {
                 TypeInDatabaseEnum.View or TypeInDatabaseEnum.MaterializedView => "DDL_VIEW",
+                TypeInDatabaseEnum.Package or TypeInDatabaseEnum.ObjectType => "DDL_PROCEDURE",
                 TypeInDatabaseEnum.ExternalTable => "DDL_EXTERNAL",
                 _ => "DDL_TABLE"
             },
             SchemaContextActionKind.DdlToClipboard => type switch
             {
                 TypeInDatabaseEnum.View or TypeInDatabaseEnum.MaterializedView => "DDL_VIEW_CLIP",
+                TypeInDatabaseEnum.Package or TypeInDatabaseEnum.ObjectType => "DDL_PROCEDURE_CLIP",
                 _ => "DDL_TABLE_CLIP"
             },
+            SchemaContextActionKind.RefreshMaterializedView => "REFRESH_MVIEW",
             SchemaContextActionKind.Top100 => type is TypeInDatabaseEnum.View or TypeInDatabaseEnum.MaterializedView ? "SELECT_VIEW" : "SELECT",
             SchemaContextActionKind.CountRows => "COUNT_ROWS",
             SchemaContextActionKind.Duplicates => "DUPLICATES_CLIP",

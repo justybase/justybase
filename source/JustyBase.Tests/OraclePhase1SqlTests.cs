@@ -19,13 +19,18 @@ public sealed class OraclePhase1SqlTests
     {
         string sql = InvokeSql(CreateService(), "GetSqlTablesAndOtherObjects", "db");
 
-        Assert.Contains("OBJECT_TYPE IN ('TABLE','VIEW','MATERIALIZED VIEW','PROCEDURE','FUNCTION','SEQUENCE','SYNONYM','TRIGGER','INDEX')", sql, StringComparison.Ordinal);
+        Assert.Contains("OBJECT_TYPE IN ('TABLE','VIEW','MATERIALIZED VIEW','PROCEDURE','FUNCTION','PACKAGE','PACKAGE BODY','TYPE','SEQUENCE','SYNONYM','TRIGGER','INDEX')", sql, StringComparison.Ordinal);
         Assert.Contains("ALL_TAB_COMMENTS", sql, StringComparison.Ordinal);
         Assert.Contains("C.COMMENTS AS DESC_", sql, StringComparison.Ordinal);
         Assert.Contains("O.STATUS", sql, StringComparison.Ordinal);
         Assert.Contains("NULL AS PARENT_NAME", sql, StringComparison.Ordinal);
         // MVIEW backing tables share the view name; they must not shadow it.
         Assert.Contains("MV.OBJECT_TYPE = 'MATERIALIZED VIEW'", sql, StringComparison.Ordinal);
+        // Partitions/subpartitions join their parent table and keep it in the parent slot.
+        Assert.Contains("ALL_TAB_PARTITIONS", sql, StringComparison.Ordinal);
+        Assert.Contains("ALL_TAB_SUBPARTITIONS", sql, StringComparison.Ordinal);
+        Assert.Contains("P.TABLE_NAME || '.' || P.PARTITION_NAME", sql, StringComparison.Ordinal);
+        Assert.Contains("P.TABLE_NAME AS PARENT_NAME", sql, StringComparison.Ordinal);
     }
 
     [Fact]

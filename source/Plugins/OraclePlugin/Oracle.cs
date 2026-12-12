@@ -119,6 +119,72 @@ public sealed partial class Oracle : DatabaseService, IDatabaseConnectionConfigu
     private static string? CleanOption(string? value)
         => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
+    public override IEnumerable<DatabaseObject> GetTablespaces(string database)
+    {
+        string resolvedDatabase = string.IsNullOrWhiteSpace(database) ? Database : database;
+        try
+        {
+            return QueryTablespaces(resolvedDatabase,
+                """
+                SELECT TABLESPACE_NAME, CONTENTS, STATUS
+                FROM DBA_TABLESPACES
+                ORDER BY TABLESPACE_NAME
+                """,
+                reader => $"{reader.GetString(1)} | {reader.GetString(2)}");
+        }
+        catch (DbException)
+        {
+            // DBA_TABLESPACES needs catalog privileges; fall back to the
+            // distinct tablespaces holding objects visible to this user.
+            try
+            {
+                return QueryTablespaces(resolvedDatabase,
+                    """
+                    SELECT TABLESPACE_NAME, 'USER', 'ONLINE'
+                    FROM (
+                        SELECT TABLESPACE_NAME FROM ALL_TABLES
+                        UNION
+                        SELECT TABLESPACE_NAME FROM ALL_INDEXES
+                    )
+                    WHERE TABLESPACE_NAME IS NOT NULL
+                    ORDER BY TABLESPACE_NAME
+                    """,
+                    _ => "User tablespace");
+            }
+            catch (DbException)
+            {
+                return [];
+            }
+        }
+    }
+
+    private List<DatabaseObject> QueryTablespaces(
+        string database,
+        string sql,
+        Func<DbDataReader, string> describe)
+    {
+        var tablespaces = new List<DatabaseObject>();
+        using DbConnection con = GetConnection(database, pooling: false);
+        con.Open();
+        using DbCommand cmd = con.CreateCommand();
+        cmd.CommandText = sql;
+        using DbDataReader reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            string name = reader.GetString(0);
+            tablespaces.Add(new DatabaseObject(
+                0,
+                name,
+                describe(reader),
+                TypeInDatabaseEnum.Tablespace,
+                "TABLESPACE",
+                "ORACLE",
+                null));
+        }
+
+        return tablespaces;
+    }
+
     public override DbCommand CreateCommandFromConnection(DbConnection con)
     {
         DbCommand command = base.CreateCommandFromConnection(con);
@@ -181,7 +247,7 @@ public sealed partial class Oracle : DatabaseService, IDatabaseConnectionConfigu
                         ELSE ''
                     END
             WHERE
-                O.OBJECT_TYPE IN ('TABLE','VIEW','MATERIALIZED VIEW','PROCEDURE','FUNCTION','SEQUENCE','SYNONYM','TRIGGER','INDEX')
+                O.OBJECT_TYPE IN ('TABLE','VIEW','MATERIALIZED VIEW','PROCEDURE','FUNCTION','PACKAGE','PACKAGE BODY','TYPE','SEQUENCE','SYNONYM','TRIGGER','INDEX')
                 -- A materialized view's backing table shares its name in
                 -- ALL_OBJECTS; the name-keyed catalog dictionary can hold only
                 -- one of them, and the MATERIALIZED VIEW row must win.
@@ -194,8 +260,43 @@ public sealed partial class Oracle : DatabaseService, IDatabaseConnectionConfigu
                           AND MV.OBJECT_TYPE = 'MATERIALIZED VIEW'
                     )
                 )
+            UNION ALL
+            -- Partitions/subpartitions are not ALL_OBJECTS rows; they ride
+            -- along with the parent table name in the parent slot (index 7)
+            -- so the tree can nest them under their table.
+            SELECT
+                T.OBJECT_ID
+                , P.TABLE_NAME || '.' || P.PARTITION_NAME
+                , NULL AS DESC_
+                , P.TABLE_OWNER AS SCHEMA_
+                , 'PARTITION' AS OBJECT_TYPE
+                , P.TABLE_OWNER AS OWNER
+                , T.CREATED
+                , P.TABLE_NAME AS PARENT_NAME
+                , 'VALID' AS STATUS
+            FROM ALL_TAB_PARTITIONS P
+            JOIN ALL_OBJECTS T
+                ON T.OWNER = P.TABLE_OWNER
+               AND T.OBJECT_NAME = P.TABLE_NAME
+               AND T.OBJECT_TYPE = 'TABLE'
+            UNION ALL
+            SELECT
+                T.OBJECT_ID
+                , S.TABLE_NAME || '.' || S.SUBPARTITION_NAME
+                , NULL AS DESC_
+                , S.TABLE_OWNER AS SCHEMA_
+                , 'SUBPARTITION' AS OBJECT_TYPE
+                , S.TABLE_OWNER AS OWNER
+                , T.CREATED
+                , S.TABLE_NAME AS PARENT_NAME
+                , 'VALID' AS STATUS
+            FROM ALL_TAB_SUBPARTITIONS S
+            JOIN ALL_OBJECTS T
+                ON T.OWNER = S.TABLE_OWNER
+               AND T.OBJECT_NAME = S.TABLE_NAME
+               AND T.OBJECT_TYPE = 'TABLE'
             ORDER BY
-                O.OWNER, O.OBJECT_TYPE, O.OBJECT_NAME
+                4, 5, 2
             """;
     }
     OracleVersionInfo _version = OracleVersionInfo.Unknown;
@@ -573,5 +674,12 @@ public sealed partial class Oracle : DatabaseService, IDatabaseConnectionConfigu
     }
 
     public override string GetCreateSequencePatternText()
-        => "CREATE SEQUENCE CUSTOMER_112 START WITH 1 INCREMENT BY 1 NOCACHE;";
+        => """
+           CREATE SEQUENCE CUSTOMER_112 START WITH 1 INCREMENT BY 1 NOCACHE;
+           -- Identity column alternative (12c+):
+           --     id NUMBER GENERATED ALWAYS AS IDENTITY (START WITH 1 INCREMENT BY 1 NOCACHE)
+           """;
+
+    public override IDatabaseRowReader GetDatabaseRowReader(DbDataReader reader)
+        => new OracleRowReader(reader);
 }

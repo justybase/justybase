@@ -138,28 +138,51 @@ public partial class Oracle
         return $"{prefix}_BAK_{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
     }
 
-    // Resolves the ALL_OBJECTS type of an object and asks DBMS_METADATA for
-    // that type; falls back to the caller's type when the lookup finds nothing
+    // Resolves every ALL_OBJECTS type that shares the object name and asks
+    // DBMS_METADATA for each scriptable one (package/type specs before their
+    // bodies); falls back to the caller's type when the lookup finds nothing
     // (preserving the historical behavior for views/procedures).
     private string GetDispatchedDdl(string schema, string objectName, string fallbackDbmsType)
     {
-        string? objectType = GetDbmsObjectType(schema, objectName);
-        string dbmsType = objectType switch
+        List<string> objectTypes = GetDbmsObjectTypes(schema, objectName);
+        if (objectTypes.Count == 0)
         {
-            "PACKAGE" => "PACKAGE",
-            "PACKAGE BODY" => "PACKAGE_BODY",
-            "FUNCTION" => "FUNCTION",
-            "TRIGGER" => "TRIGGER",
-            "MATERIALIZED VIEW" => "MATERIALIZED_VIEW",
-            "VIEW" => "VIEW",
-            "PROCEDURE" => "PROCEDURE",
-            _ => fallbackDbmsType,
-        };
-        return GetDDLOracle(schema, objectName, dbmsType);
+            return GetDDLOracle(schema, objectName, fallbackDbmsType);
+        }
+
+        // Oracle stores a package (or object type) as two ALL_OBJECTS rows with
+        // the same name: the spec and its body. GET_DDL('PACKAGE') returns only
+        // the spec, so emit both parts in declaration order.
+        var parts = new List<string>(objectTypes.Count);
+        foreach (string objectType in objectTypes)
+        {
+            string? dbmsType = objectType switch
+            {
+                "PACKAGE" => "PACKAGE",
+                "PACKAGE BODY" => "PACKAGE_BODY",
+                "TYPE" => "TYPE",
+                "TYPE BODY" => "TYPE_BODY",
+                "FUNCTION" => "FUNCTION",
+                "TRIGGER" => "TRIGGER",
+                "MATERIALIZED VIEW" => "MATERIALIZED_VIEW",
+                "VIEW" => "VIEW",
+                "PROCEDURE" => "PROCEDURE",
+                _ => null,
+            };
+            if (dbmsType is not null)
+            {
+                parts.Add(GetDDLOracle(schema, objectName, dbmsType));
+            }
+        }
+
+        return parts.Count == 0
+            ? GetDDLOracle(schema, objectName, fallbackDbmsType)
+            : string.Join("\n\n", parts);
     }
 
-    private string? GetDbmsObjectType(string schema, string objectName)
+    private List<string> GetDbmsObjectTypes(string schema, string objectName)
     {
+        var objectTypes = new List<string>();
         try
         {
             using DbConnection conn = GetConnection(Database, false);
@@ -176,8 +199,14 @@ public partial class Oracle
                 FROM ALL_OBJECTS
                 WHERE UPPER(OWNER) = UPPER(:owner)
                   AND UPPER(OBJECT_NAME) = UPPER(:name)
-                  AND OBJECT_TYPE IN ('TABLE','VIEW','MATERIALIZED VIEW','PROCEDURE','FUNCTION','PACKAGE','PACKAGE BODY','TRIGGER','INDEX','SEQUENCE','SYNONYM','TYPE')
-                ORDER BY OBJECT_TYPE
+                  AND OBJECT_TYPE IN ('TABLE','VIEW','MATERIALIZED VIEW','PROCEDURE','FUNCTION','PACKAGE','PACKAGE BODY','TYPE','TYPE BODY','TRIGGER','INDEX','SEQUENCE','SYNONYM')
+                ORDER BY CASE OBJECT_TYPE
+                    WHEN 'PACKAGE' THEN 0
+                    WHEN 'PACKAGE BODY' THEN 1
+                    WHEN 'TYPE' THEN 2
+                    WHEN 'TYPE BODY' THEN 3
+                    ELSE 4
+                END, OBJECT_TYPE
                 """;
             DbParameter ownerParameter = cmd.CreateParameter();
             ownerParameter.ParameterName = "owner";
@@ -190,12 +219,18 @@ public partial class Oracle
             nameParameter.DbType = DbType.String;
             nameParameter.Value = objectName;
             cmd.Parameters.Add(nameParameter);
-            return cmd.ExecuteScalar() as string;
+            using DbDataReader reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                objectTypes.Add(reader.GetString(0));
+            }
         }
         catch (Exception)
         {
-            return null;
+            objectTypes.Clear();
         }
+
+        return objectTypes;
     }
 
     private static string EscapeSqlLiteralValue(string value)
@@ -208,6 +243,231 @@ public partial class Oracle
         OracleClob clob => clob.Value,
         _ => value.ToString() ?? "",
     };
+
+    public override string GetRefreshMaterializedViewText(string database, string schema, string materializedViewName)
+    {
+        string qualified = GetQuotedTwoOrTreePartName(null, schema, materializedViewName);
+        return $"BEGIN DBMS_MVIEW.REFRESH('{EscapeSqlLiteralValue(qualified)}'); END;";
+    }
+
+    public override string GetCreateIndexPatternText(string database, string schema, string tableName)
+    {
+        var tableCl = GetQuotedTwoOrTreePartName(database, schema, tableName);
+        string indexName = QuoteNameIfNeeded($"IX_{tableName}_COL");
+        return
+            $"""
+            CREATE INDEX {indexName} ON {tableCl} (<column>)
+                TABLESPACE <tablespace>;
+
+            -- Unique:            CREATE UNIQUE INDEX {indexName} ON {tableCl} (<column>);
+            -- Function-based:    CREATE INDEX {indexName} ON {tableCl} (UPPER(<column>));
+            -- Bitmap:            CREATE BITMAP INDEX {indexName} ON {tableCl} (<column>);
+            -- Invisible:         CREATE INDEX {indexName} ON {tableCl} (<column>) INVISIBLE;
+            -- Partitioned local: CREATE INDEX {indexName} ON {tableCl} (<column>) LOCAL;
+            """;
+    }
+
+    public override string GetCreatePartitionPatternText(string database, string schema, string tableName)
+    {
+        var tableCl = GetQuotedTwoOrTreePartName(database, schema, tableName);
+        return
+            $"""
+            CREATE TABLE {tableCl} (
+                <columns>
+            )
+            PARTITION BY RANGE (<partition_key>)
+            (
+                PARTITION <p_before> VALUES LESS THAN (<bound_before>),
+                PARTITION <p_after> VALUES LESS THAN (MAXVALUE)
+            );
+
+            -- LIST alternative:
+            -- PARTITION BY LIST (<key>) (PARTITION <p1> VALUES ('A', 'B'), PARTITION <p_other> VALUES (DEFAULT))
+            -- HASH alternative (no VALUES clause on ADD PARTITION):
+            -- PARTITION BY HASH (<key>) PARTITIONS 8
+            -- Add a partition to an existing range/list table:
+            -- ALTER TABLE {tableCl} ADD PARTITION <name> VALUES LESS THAN (<bound>) TABLESPACE <tablespace>;
+            """;
+    }
+
+    public override string GetCreateProcedurePatternText()
+        => """
+           CREATE OR REPLACE PACKAGE <schema>.<package_name> AS
+               FUNCTION <function_name>(<params>) RETURN <type>;
+               PROCEDURE <procedure_name>(<params>);
+           END <package_name>;
+           /
+           CREATE OR REPLACE PACKAGE BODY <schema>.<package_name> AS
+               FUNCTION <function_name>(<params>) RETURN <type> IS
+               BEGIN
+                   RETURN <value>;
+               END <function_name>;
+
+               PROCEDURE <procedure_name>(<params>) IS
+               BEGIN
+                   NULL;
+               END <procedure_name>;
+           END <package_name>;
+           /
+
+           -- Standalone procedure:
+           -- CREATE OR REPLACE PROCEDURE <schema>.<procedure_name>(<params>) AS
+           -- BEGIN
+           --     NULL;
+           -- END;
+           """;
+
+    public override async ValueTask GetCreatePartitionTextStringBuilder(StringBuilder stringBuilder, string database, string schema, string partitionName)
+    {
+        var txt = await Task.Run(() => BuildPartitionScript(schema, partitionName));
+        stringBuilder.Append(txt);
+    }
+
+    // Builds an ALTER TABLE ... ADD PARTITION script from live partition
+    // metadata. partitionName follows the host convention "TABLE.PARTITION"
+    // when available; a bare partition name is resolved by lookup.
+    private string BuildPartitionScript(string schema, string partitionName)
+    {
+        string tableFilter = string.Empty;
+        string partitionFilter = partitionName;
+        int dot = partitionName.IndexOf('.');
+        if (dot > 0)
+        {
+            tableFilter = partitionName[..dot].Trim('"');
+            partitionFilter = partitionName[(dot + 1)..].Trim('"');
+        }
+
+        try
+        {
+            using DbConnection conn = GetConnection(Database, pooling: false);
+            conn.Open();
+
+            using (DbCommand cmd = conn.CreateCommand())
+            {
+                if (cmd is OracleCommand oracleCommand)
+                {
+                    oracleCommand.BindByName = true;
+                }
+
+                cmd.CommandText = """
+                    SELECT TABLE_NAME, PARTITION_NAME, HIGH_VALUE, TABLESPACE_NAME
+                    FROM ALL_TAB_PARTITIONS
+                    WHERE UPPER(TABLE_OWNER) = UPPER(:p_owner)
+                      AND (:p_table IS NULL OR UPPER(TABLE_NAME) = UPPER(:p_table))
+                      AND UPPER(PARTITION_NAME) = UPPER(:p_part)
+                    """;
+                AddBind(cmd, "p_owner", schema);
+                AddBind(cmd, "p_table", tableFilter);
+                AddBind(cmd, "p_part", partitionFilter);
+                using DbDataReader reader = cmd.ExecuteReader();
+                if (reader.Read())
+                {
+                    string table = reader.GetString(0);
+                    string partition = reader.GetString(1);
+                    string highValue = reader.IsDBNull(2) ? "MAXVALUE" : reader.GetString(2);
+                    string tablespace = reader.IsDBNull(3) ? string.Empty : reader.GetString(3);
+                    string partitioningType = GetPartitioningType(conn, schema, table);
+                    string qualified = GetQuotedTwoOrTreePartName(null, schema, table, force: true);
+                    string tablespaceSuffix = string.IsNullOrWhiteSpace(tablespace)
+                        ? string.Empty
+                        : $" TABLESPACE {QuoteNameIfNeeded(tablespace)}";
+                    string valuesClause = partitioningType switch
+                    {
+                        "LIST" => $"VALUES ({highValue})",
+                        "HASH" => string.Empty,
+                        _ => $"VALUES LESS THAN ({highValue})",
+                    };
+                    return
+                        $"-- Partition {partition} of {qualified} ({partitioningType} partitioning; existing bound: {highValue}).\n" +
+                        $"ALTER TABLE {qualified} ADD PARTITION {QuoteNameIfNeeded(partition)} {valuesClause}{tablespaceSuffix};\n";
+                }
+            }
+
+            using (DbCommand cmd = conn.CreateCommand())
+            {
+                if (cmd is OracleCommand oracleCommand)
+                {
+                    oracleCommand.BindByName = true;
+                }
+
+                cmd.CommandText = """
+                    SELECT TABLE_NAME, PARTITION_NAME, SUBPARTITION_NAME, HIGH_VALUE, TABLESPACE_NAME
+                    FROM ALL_TAB_SUBPARTITIONS
+                    WHERE UPPER(TABLE_OWNER) = UPPER(:p_owner)
+                      AND (:p_table IS NULL OR UPPER(TABLE_NAME) = UPPER(:p_table))
+                      AND UPPER(SUBPARTITION_NAME) = UPPER(:p_part)
+                    """;
+                AddBind(cmd, "p_owner", schema);
+                AddBind(cmd, "p_table", tableFilter);
+                AddBind(cmd, "p_part", partitionFilter);
+                using DbDataReader reader = cmd.ExecuteReader();
+                if (reader.Read())
+                {
+                    string table = reader.GetString(0);
+                    string partition = reader.GetString(1);
+                    string subpartition = reader.GetString(2);
+                    string highValue = reader.IsDBNull(3) ? "MAXVALUE" : reader.GetString(3);
+                    string tablespace = reader.IsDBNull(4) ? string.Empty : reader.GetString(4);
+                    string qualified = GetQuotedTwoOrTreePartName(null, schema, table, force: true);
+                    string tablespaceSuffix = string.IsNullOrWhiteSpace(tablespace)
+                        ? string.Empty
+                        : $" TABLESPACE {QuoteNameIfNeeded(tablespace)}";
+                    string subpartitioningType = GetPartitioningType(conn, schema, table, subpartition: true);
+                    string valuesClause = subpartitioningType switch
+                    {
+                        "LIST" => $" VALUES ({highValue})",
+                        "HASH" => string.Empty,
+                        _ => $" VALUES LESS THAN ({highValue})",
+                    };
+                    return
+                        $"-- Subpartition {subpartition} of {qualified}.{partition} ({subpartitioningType} subpartitioning; existing bound: {highValue}).\n" +
+                        $"ALTER TABLE {qualified} MODIFY PARTITION {QuoteNameIfNeeded(partition)} ADD SUBPARTITION {QuoteNameIfNeeded(subpartition)}{valuesClause}{tablespaceSuffix};\n";
+                }
+            }
+
+            return $"-- Partition {partitionName} was not found in schema {schema}.";
+        }
+        catch (Exception ex)
+        {
+            return ex.Message;
+        }
+    }
+
+    private string GetPartitioningType(DbConnection conn, string schema, string table, bool subpartition = false)
+    {
+        try
+        {
+            using DbCommand cmd = conn.CreateCommand();
+            if (cmd is OracleCommand oracleCommand)
+            {
+                oracleCommand.BindByName = true;
+            }
+
+            // Column name is chosen from two constants, never user input.
+            string column = subpartition ? "SUBPARTITIONING_TYPE" : "PARTITIONING_TYPE";
+            cmd.CommandText = $"""
+                SELECT {column} FROM ALL_PART_TABLES
+                WHERE UPPER(OWNER) = UPPER(:p_owner) AND UPPER(TABLE_NAME) = UPPER(:p_table)
+                """;
+            AddBind(cmd, "p_owner", schema);
+            AddBind(cmd, "p_table", table);
+            string? type = cmd.ExecuteScalar() as string;
+            return string.IsNullOrWhiteSpace(type) ? "RANGE" : type;
+        }
+        catch (DbException)
+        {
+            return "RANGE";
+        }
+    }
+
+    private static void AddBind(DbCommand cmd, string name, string? value)
+    {
+        DbParameter parameter = cmd.CreateParameter();
+        parameter.ParameterName = name;
+        parameter.DbType = DbType.String;
+        parameter.Value = string.IsNullOrEmpty(value) ? DBNull.Value : value;
+        cmd.Parameters.Add(parameter);
+    }
 
     private string GetDDLOracle(string schema, string objectName, string type)
     {

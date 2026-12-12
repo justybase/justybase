@@ -117,6 +117,12 @@ public sealed partial class DbSchemaModel : ObservableObject, IDatabaseSchemaIte
             case TypeInDatabaseEnum.baseProcedures:
                 LoadDbObjectChildren(newNodeCollection, TypeInDatabaseEnum.Procedure, "procedure");
                 break;
+            case TypeInDatabaseEnum.basePackages:
+                LoadDbObjectChildren(newNodeCollection, TypeInDatabaseEnum.Package, "package");
+                break;
+            case TypeInDatabaseEnum.baseObjectTypes:
+                LoadDbObjectChildren(newNodeCollection, TypeInDatabaseEnum.ObjectType, "object type");
+                break;
             case TypeInDatabaseEnum.baseSequence:
                 LoadDbObjectChildren(newNodeCollection, TypeInDatabaseEnum.Sequence, "sequence");
                 break;

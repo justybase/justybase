@@ -111,12 +111,39 @@ public sealed partial class DbSchemaViewModel
                     : MenuItemsForTable;
                 break;
             case TypeInDatabaseEnum.View:
-            case TypeInDatabaseEnum.MaterializedView:
                 MenuItems = MenuItemsForView;
+                break;
+            case TypeInDatabaseEnum.MaterializedView:
+                MenuItems = BuildMenuFromCatalog(TypeInDatabaseEnum.MaterializedView);
                 break;
             case TypeInDatabaseEnum.baseViews:
             case TypeInDatabaseEnum.baseMaterializedViews:
                 MenuItems = MenuItemsForViewGroups;
+                break;
+            case TypeInDatabaseEnum.Package:
+                MenuItems = ToControls(
+                [
+                    new SchemaMenuItemViewModel(
+                        "Create package template",
+                        ContextMenuActionCommand,
+                        "CREATE_PROCEDURE"),
+                    .. BuildMenuViewModelsFromCatalog(TypeInDatabaseEnum.Package)
+                ]);
+                break;
+            case TypeInDatabaseEnum.basePackages:
+                MenuItems = ToControls(
+                [
+                    new SchemaMenuItemViewModel(
+                        "Create package template",
+                        ContextMenuActionCommand,
+                        "CREATE_PROCEDURE")
+                ]);
+                break;
+            case TypeInDatabaseEnum.ObjectType:
+                MenuItems = BuildMenuFromCatalog(TypeInDatabaseEnum.ObjectType);
+                break;
+            case TypeInDatabaseEnum.baseObjectTypes:
+                MenuItems = [];
                 break;
             case TypeInDatabaseEnum.Procedure:
                 MenuItems = MenuItemsForProcedures;

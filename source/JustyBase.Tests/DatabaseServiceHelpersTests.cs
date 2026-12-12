@@ -13,6 +13,10 @@ public class DatabaseServiceHelpersTests
     [InlineData("MATERIALIZED VIEW", TypeInDatabaseEnum.MaterializedView)]
     [InlineData("PROCEDURE", TypeInDatabaseEnum.Procedure)]
     [InlineData("FUNCTION", TypeInDatabaseEnum.Function)]
+    [InlineData("PACKAGE", TypeInDatabaseEnum.Package)]
+    [InlineData("PACKAGE BODY", TypeInDatabaseEnum.Package)]
+    [InlineData("TYPE", TypeInDatabaseEnum.ObjectType)]
+    [InlineData("SUBPARTITION", TypeInDatabaseEnum.Partition)]
     [InlineData("SEQUENCE", TypeInDatabaseEnum.Sequence)]
     [InlineData("IDENTITY SEQUENCE", TypeInDatabaseEnum.Sequence)]
     [InlineData("SYNONYM", TypeInDatabaseEnum.Synonym)]
@@ -39,6 +43,9 @@ public class DatabaseServiceHelpersTests
     [InlineData(TypeInDatabaseEnum.ExternalTable, "External table")]
     [InlineData(TypeInDatabaseEnum.Index, "Index")]
     [InlineData(TypeInDatabaseEnum.Partition, "Partition")]
+    [InlineData(TypeInDatabaseEnum.MaterializedView, "Materialized view")]
+    [InlineData(TypeInDatabaseEnum.Package, "Package")]
+    [InlineData(TypeInDatabaseEnum.ObjectType, "Object type")]
     public void ToStringEx_ConvertsEnumToString(TypeInDatabaseEnum input, string expected)
     {
         var result = input.ToStringEx();

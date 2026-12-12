@@ -35,6 +35,10 @@ public static class DatabaseServiceHelpers
         _typeInDatabaseToNameInSchema[(int)TypeInDatabaseEnum.Trigger] = "Trigger";
         _typeInDatabaseToNameInSchema[(int)TypeInDatabaseEnum.baseMaterializedViews] = "Materialized views";
         _typeInDatabaseToNameInSchema[(int)TypeInDatabaseEnum.MaterializedView] = "Materialized view";
+        _typeInDatabaseToNameInSchema[(int)TypeInDatabaseEnum.basePackages] = "Packages";
+        _typeInDatabaseToNameInSchema[(int)TypeInDatabaseEnum.Package] = "Package";
+        _typeInDatabaseToNameInSchema[(int)TypeInDatabaseEnum.baseObjectTypes] = "Object types";
+        _typeInDatabaseToNameInSchema[(int)TypeInDatabaseEnum.ObjectType] = "Object type";
         _schemaNameToTypeInDatabaseEnum = new Dictionary<string, TypeInDatabaseEnum>(enumElements);
         for (int i = 0; i < enumElements; i++)
         {
@@ -73,6 +77,9 @@ public static class DatabaseServiceHelpers
             "MATERIALIZED VIEW" => TypeInDatabaseEnum.MaterializedView,
             "PROCEDURE" => TypeInDatabaseEnum.Procedure,
             "FUNCTION" => TypeInDatabaseEnum.Function,
+            "PACKAGE" => TypeInDatabaseEnum.Package,
+            "PACKAGE BODY" => TypeInDatabaseEnum.Package,
+            "TYPE" => TypeInDatabaseEnum.ObjectType,
             "SEQUENCE" => TypeInDatabaseEnum.Sequence,
             "IDENTITY SEQUENCE" => TypeInDatabaseEnum.Sequence,
             "SYNONYM" => TypeInDatabaseEnum.Synonym,
@@ -83,6 +90,7 @@ public static class DatabaseServiceHelpers
             "INDEX" => TypeInDatabaseEnum.Index,
             "TRIGGER" => TypeInDatabaseEnum.Trigger,
             "PARTITION" => TypeInDatabaseEnum.Partition,
+            "SUBPARTITION" => TypeInDatabaseEnum.Partition,
             "PARTITION TABLE" => TypeInDatabaseEnum.Partition,
             _ => TypeInDatabaseEnum.otherNoneGroup
         };

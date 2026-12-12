@@ -523,6 +523,11 @@ public abstract partial class DatabaseService
         return "not supported";
     }
 
+    public virtual string GetRefreshMaterializedViewText(string database, string schema, string materializedViewName)
+    {
+        return "-- Refresh materialized view is not supported for this engine.";
+    }
+
     public virtual string GetCheckDistributeText(string database, string schema, string tableName)
     {
         return "not implemented yet";

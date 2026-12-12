@@ -26,6 +26,8 @@ public sealed class SchemaTreeGroupsTests
         Assert.DoesNotContain(TypeInDatabaseEnum.basePartitions, types);
         Assert.DoesNotContain(TypeInDatabaseEnum.baseTriggers, types);
         Assert.DoesNotContain(TypeInDatabaseEnum.baseMaterializedViews, types);
+        Assert.DoesNotContain(TypeInDatabaseEnum.basePackages, types);
+        Assert.DoesNotContain(TypeInDatabaseEnum.baseObjectTypes, types);
     }
 
     [Fact]
@@ -69,12 +71,14 @@ public sealed class SchemaTreeGroupsTests
         Assert.Contains(TypeInDatabaseEnum.baseTriggers, types);
         Assert.Contains(TypeInDatabaseEnum.baseSynonyms, types);
         Assert.Contains(TypeInDatabaseEnum.baseMaterializedViews, types);
+        Assert.Contains(TypeInDatabaseEnum.basePackages, types);
+        Assert.Contains(TypeInDatabaseEnum.baseObjectTypes, types);
         Assert.Contains(TypeInDatabaseEnum.baseSequence, types);
         Assert.Contains(TypeInDatabaseEnum.baseFunctions, types);
         Assert.Contains(TypeInDatabaseEnum.baseProcedures, types);
+        Assert.Contains(TypeInDatabaseEnum.basePartitions, types);
 
         Assert.DoesNotContain(TypeInDatabaseEnum.baseAggregates, types);
-        Assert.DoesNotContain(TypeInDatabaseEnum.basePartitions, types);
         Assert.DoesNotContain(TypeInDatabaseEnum.baseExternals, types);
     }
 

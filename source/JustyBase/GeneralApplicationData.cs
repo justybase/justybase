@@ -498,6 +498,9 @@ public sealed partial class GeneralApplicationData : IGeneralApplicationData
 #if MYSQL
         DatabaseServiceHelpers.AddDatabaseImplementation(DatabaseTypeEnum.MySql, options => new MySqlPlugin.MySql(options with { Port = string.IsNullOrWhiteSpace(options.Port) ? "3306" : options.Port }));
 #endif
+#if MSSQL
+        DatabaseServiceHelpers.AddDatabaseImplementation(DatabaseTypeEnum.MsSqlTrusted, options => new MssqlPlugin.MsSql(options with { Port = string.IsNullOrWhiteSpace(options.Port) ? "1433" : options.Port }));
+#endif
 #if DB2
         DatabaseServiceHelpers.AddDatabaseImplementation(DatabaseTypeEnum.DB2, options => new DB2Plugin.DB2DatabaseService(options with { Port = string.IsNullOrWhiteSpace(options.Port) ? "50000" : options.Port }));
 #endif

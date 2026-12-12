@@ -9,6 +9,7 @@ using PostgresPlugin;
 using DuckDbService = DuckDBPlugin.DuckDB;
 using OracleService = OraclePlugin.Oracle;
 using MySqlService = MySqlPlugin.MySql;
+using MsSqlService = MssqlPlugin.MsSql;
 
 namespace JustyBase.Tests;
 
@@ -33,6 +34,7 @@ public sealed class DatabasePluginStubTests
             new Postgres(Options),
             new DuckDbService(Options),
             new MySqlService(Options),
+            new MsSqlService(Options),
             new Excel(Options),
             new Access(Options),
             new Sqlite(Options),
@@ -104,6 +106,7 @@ public sealed class DatabasePluginStubTests
         yield return new DuckDbService(Options);
         yield return new OracleService(Options);
         yield return new MySqlService(Options);
+        yield return new MsSqlService(Options);
         yield return new Excel(Options);
         yield return new Access(Options);
         yield return new Sqlite(Options);

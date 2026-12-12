@@ -9,6 +9,7 @@
 		<EnablePostgresPlugin Condition="'$(EnablePostgresPlugin)' == ''">true</EnablePostgresPlugin>
 		<EnableOraclePlugin Condition="'$(EnableOraclePlugin)' == ''">false</EnableOraclePlugin>
 		<EnableMySqlPlugin Condition="'$(EnableMySqlPlugin)' == ''">false</EnableMySqlPlugin>
+		<EnableMssqlPlugin Condition="'$(EnableMssqlPlugin)' == ''">false</EnableMssqlPlugin>
 		<EnableDuckDbPlugin Condition="'$(EnableDuckDbPlugin)' == ''">true</EnableDuckDbPlugin>
 		<EnableExcelPlugin Condition="'$(EnableExcelPlugin)' == ''">true</EnableExcelPlugin>
 		<!-- Slim builds set EnableLottie=false for a static splash screen instead of the animated one. -->
@@ -18,6 +19,7 @@
 		<DefineConstants Condition="'$(EnablePostgresPlugin)' == 'true'">$(DefineConstants);POSTGRES</DefineConstants>
 		<DefineConstants Condition="'$(EnableOraclePlugin)' == 'true'">$(DefineConstants);ORACLE</DefineConstants>
 		<DefineConstants Condition="'$(EnableMySqlPlugin)' == 'true'">$(DefineConstants);MYSQL</DefineConstants>
+		<DefineConstants Condition="'$(EnableMssqlPlugin)' == 'true'">$(DefineConstants);MSSQL</DefineConstants>
 		<DefineConstants Condition="'$(EnableDuckDbPlugin)' == 'true'">$(DefineConstants);DUCKDB</DefineConstants>
 		<DefineConstants Condition="'$(EnableExcelPlugin)' == 'true'">$(DefineConstants);EXCEL_SQL</DefineConstants>
 		<DefineConstants Condition="'$(EnableLottie)' == 'true'">$(DefineConstants);LOTTIE</DefineConstants>
@@ -193,6 +195,9 @@
 	</ItemGroup>
 	<ItemGroup Condition="'$(EnableMySqlPlugin)' == 'true'">
 		<ProjectReference Include="..\Plugins\MySqlPlugin\MySqlPlugin.csproj" />
+	</ItemGroup>
+	<ItemGroup Condition="'$(EnableMssqlPlugin)' == 'true'">
+		<ProjectReference Include="..\Plugins\MssqlPlugin\MssqlPlugin.csproj" />
 	</ItemGroup>
 	<ItemGroup Condition="'$(EnablePostgresPlugin)' == 'true'">
 		<ProjectReference Include="..\Plugins\PostgresPlugin\PostgresPlugin.csproj" />

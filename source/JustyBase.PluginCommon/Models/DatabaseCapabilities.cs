@@ -82,8 +82,7 @@ public sealed record DatabaseCapabilities
 
 /// <summary>
 /// Engine presets. Each shipped engine has a dedicated preset; the generic
-/// fallback is only used for engines without a driver (MsSqlTrusted) and for
-/// <see cref="DatabaseTypeEnum.NotSupportedDatabase"/>.
+/// fallback is only used for <see cref="DatabaseTypeEnum.NotSupportedDatabase"/>.
 /// </summary>
 public static class DatabaseCapabilitiesCatalog
 {
@@ -298,6 +297,37 @@ public static class DatabaseCapabilitiesCatalog
         SupportsColumnProfile = true,
     };
 
+    /// <summary>
+    /// SQL Server via the shared JustyBase.MsSql library (catalog loader, DDL
+    /// generator): full schema/DDL/import surface, procedures and sequences.
+    /// </summary>
+    public static DatabaseCapabilities MsSql { get; } = new()
+    {
+        SupportsDdl = true,
+        SupportsDdlToClipboard = true,
+        SupportsExplain = true,
+        SupportsFindUsages = true,
+        SupportsTop100Select = true,
+        SupportsRowCount = true,
+        SupportsDuplicateSearch = true,
+        SupportsTruncateTable = true,
+        SupportsImport = true,
+        SupportsExport = true,
+        SupportsIndexes = true,
+        SupportsIndexDdl = true,
+        SupportsTriggers = true,
+        SupportsTriggerDdl = true,
+        SupportsSequences = true,
+        SupportsFunctions = true,
+        SupportsProcedures = true,
+        SupportsCreateTemplates = true,
+        SupportsSchemaValueSearch = true,
+        SupportsRenameTable = true,
+        SupportsDropObject = true,
+        SupportsConstraints = true,
+        SupportsColumnProfile = true,
+    };
+
     public static DatabaseCapabilities Sqlite { get; } = new()
     {
         SupportsDdl = true,
@@ -394,7 +424,7 @@ public static class DatabaseCapabilitiesCatalog
             [DatabaseTypeEnum.Sqlite] = Sqlite,
             [DatabaseTypeEnum.Access] = Access,
             [DatabaseTypeEnum.Excel] = Excel,
-            [DatabaseTypeEnum.MsSqlTrusted] = Generic,
+            [DatabaseTypeEnum.MsSqlTrusted] = MsSql,
             [DatabaseTypeEnum.NotSupportedDatabase] = Generic,
         };
 

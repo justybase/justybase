@@ -13,6 +13,7 @@ public sealed class DefineConstantsConsistencyTests
         var expectedMappings = new Dictionary<string, (string Symbol, string Project, string DefaultValue)>(StringComparer.OrdinalIgnoreCase)
         {
             ["EnableMySqlPlugin"] = ("MYSQL", @"..\Plugins\MySqlPlugin\MySqlPlugin.csproj", "false"),
+            ["EnableMssqlPlugin"] = ("MSSQL", @"..\Plugins\MssqlPlugin\MssqlPlugin.csproj", "false"),
             ["EnablePostgresPlugin"] = ("POSTGRES", @"..\Plugins\PostgresPlugin\PostgresPlugin.csproj", "true"),
             ["EnableOraclePlugin"] = ("ORACLE", @"..\Plugins\OraclePlugin\OraclePlugin.csproj", "false"),
             ["EnableDb2Plugin"] = ("DB2", @"..\Plugins\DB2Plugin\DB2Plugin.csproj", "true"),

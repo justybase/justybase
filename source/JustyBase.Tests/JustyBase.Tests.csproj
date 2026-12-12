@@ -39,6 +39,7 @@
     <ProjectReference Include="..\Plugins\DuckDBPlugin\DuckDBPlugin.csproj" />
     <ProjectReference Include="..\Plugins\OraclePlugin\OraclePlugin.csproj" />
     <ProjectReference Include="..\Plugins\MySqlPlugin\MySqlPlugin.csproj" />
+<ProjectReference Include="..\Plugins\MssqlPlugin\MssqlPlugin.csproj" />
     <ProjectReference Include="..\SqlEditor.Avalonia\SqlEditor.Avalonia.csproj" />
   </ItemGroup>
 

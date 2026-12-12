@@ -22,6 +22,7 @@
     <Project Path="source/Plugins/ExcelPlugin/ExcelPlugin.csproj" />
     <Project Path="source/Plugins/AccessPlugin/AccessPlugin.csproj" />
     <Project Path="source/Plugins/MySqlPlugin/MySqlPlugin.csproj" />
+    <Project Path="source/Plugins/MssqlPlugin/MssqlPlugin.csproj" />
     <Project Path="source/Plugins/NetezzaBase/NetezzaBase.csproj" />
     <Project Path="source/Plugins/NetezzaDotnetPlugin/NetezzaDotnetPlugin.csproj" />
     <Project Path="source/Plugins/OraclePlugin/OraclePlugin.csproj" />
@@ -52,6 +53,7 @@
     <Project Path="../JustyBase.NetezzaSql/JustyBase.Core/JustyBase.Core.csproj" />
     <Project Path="../JustyBase.NetezzaSql/JustyBase.ImportExport/JustyBase.ImportExport.csproj" />
     <Project Path="../JustyBase.NetezzaSql/JustyBase.Parquet/JustyBase.Parquet.csproj" />
+    <Project Path="../JustyBase.NetezzaSql/JustyBase.MsSql/JustyBase.MsSql.csproj" />
     <Project Path="../JustyBase.NetezzaSql/JustyBase.Ai.Contracts/JustyBase.Ai.Contracts.csproj" />
   </Folder>
   <Folder Name="/JustyBase.Grid/">

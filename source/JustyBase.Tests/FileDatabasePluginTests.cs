@@ -1,4 +1,4 @@
-using AccessPlugin;
+using AccessService = AccessPlugin.Access;
 using JustyBase.Common.Tools;
 using JustyBase.Common.Tools.ImportHelpers;
 using JustyBase.ImportExport.Import;
@@ -119,7 +119,7 @@ public sealed class FileDatabasePluginTests
     [Fact]
     public void AccessPlugin_GeneratesAccessTopSyntaxWithoutSyntheticSchema()
     {
-        var service = new Access(new DbConnectionOptions(ConnectionTimeout: 15));
+        var service = new AccessService(new DbConnectionOptions(ConnectionTimeout: 15));
 
         Assert.Equal(
             "SELECT TOP 100 * FROM [t_people];",
@@ -140,7 +140,7 @@ public sealed class FileDatabasePluginTests
             return;
         }
 
-        var service = new Access(new DbConnectionOptions(Database: fixture, ConnectionTimeout: 15))
+        var service = new AccessService(new DbConnectionOptions(Database: fixture, ConnectionTimeout: 15))
         {
             TempDataDirectory = Path.GetTempPath()
         };

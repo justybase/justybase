@@ -1,10 +1,11 @@
+using JustyBase.Access.Ddl;
+using JustyBase.Access.Models;
+using JustyBase.Access.Schema;
 using JustyBase.PluginCommon.Contracts;
 using JustyBase.PluginCommon.Enums;
 using JustyBase.PluginCommon.Models;
 using JustyBase.PluginDatabaseBase.Database;
-using System.Data;
 using System.Data.Common;
-using System.Globalization;
 using System.Text;
 using UCanAccess;
 using UCanAccess.AccessCrypto;
@@ -20,6 +21,9 @@ public sealed class Access : DatabaseService, ILoginDataAwareDatabaseService
 
     private readonly Dictionary<string, Dictionary<string, Dictionary<string, DatabaseColumn[]>>> _columns =
         new(StringComparer.OrdinalIgnoreCase);
+
+    private AccessSchemaSnapshot? _snapshot;
+    private string? _snapshotDatabase;
 
     public AccessConnectionOptions ConnectionOptions { get; private set; } = new();
 
@@ -81,27 +85,19 @@ public sealed class Access : DatabaseService, ILoginDataAwareDatabaseService
         Dictionary<string, DatabaseObject> mainObjects = [];
         databaseObjects[DefaultDatabaseSchema] = mainObjects;
 
-        using DataTable tables = con.GetSchema("Tables");
+        var snapshot = GetSnapshot(database, con);
         int id = 1;
-        foreach (DataRow row in tables.Rows)
+        foreach (var table in snapshot.Tables)
         {
-            string? name = ReadString(row, "TABLE_NAME");
-            if (string.IsNullOrWhiteSpace(name))
-            {
-                continue;
-            }
-
-            string tableType = ReadString(row, "TABLE_TYPE") ?? "TABLE";
-            bool isView = tableType.Equals("VIEW", StringComparison.OrdinalIgnoreCase);
-            TypeInDatabaseEnum objectType = isView ? TypeInDatabaseEnum.View : TypeInDatabaseEnum.Table;
-            mainObjects[name] = new DatabaseObject(
+            TypeInDatabaseEnum objectType = table.IsView ? TypeInDatabaseEnum.View : TypeInDatabaseEnum.Table;
+            mainObjects[table.Name] = new DatabaseObject(
                 id++,
-                name,
-                ReadString(row, "DESCRIPTION"),
+                table.Name,
+                null,
                 objectType,
-                isView ? "VIEW" : "TABLE",
+                table.IsView ? "VIEW" : "TABLE",
                 "ACCESS",
-                ReadDateTime(row, "DATE_CREATED"));
+                null);
         }
     }
 
@@ -113,33 +109,41 @@ public sealed class Access : DatabaseService, ILoginDataAwareDatabaseService
             [DefaultDatabaseSchema] = new Dictionary<string, DatabaseColumn[]>(StringComparer.OrdinalIgnoreCase)
         };
 
-        using DataTable columns = con.GetSchema("Columns");
-        foreach (var group in columns.Rows.Cast<DataRow>()
-                     .Select(row => (Row: row, Name: ReadString(row, "TABLE_NAME")))
-                     .Where(item => !string.IsNullOrWhiteSpace(item.Name))
-                     .GroupBy(item => item.Name!, StringComparer.OrdinalIgnoreCase))
+        var snapshot = GetSnapshot(database, con);
+        foreach (var table in snapshot.Tables)
         {
-            var result = new List<DatabaseColumn>();
-            foreach (var item in group.OrderBy(item => ReadInt32(item.Row, "ORDINAL_POSITION")))
+            if (table.Columns is null)
             {
-                DataRow row = item.Row;
-                string columnName = ReadString(row, "COLUMN_NAME") ?? "COLUMN";
-                string typeName = ReadString(row, "DATA_TYPE_NAME")
-                    ?? ReadString(row, "DATA_TYPE")
-                    ?? "TEXT";
-                bool notNull = string.Equals(ReadString(row, "IS_NULLABLE"), "NO", StringComparison.OrdinalIgnoreCase);
-                result.Add(new DatabaseColumn(
-                    columnName,
-                    null,
-                    typeName,
-                    notNull,
-                    ReadString(row, "COLUMN_DEFAULT")));
+                continue;
             }
 
-            databaseColumns[DefaultDatabaseSchema][group.Key] = result.ToArray();
+            databaseColumns[DefaultDatabaseSchema][table.Name] = table.Columns
+                .Select(column => new DatabaseColumn(
+                    column.Name,
+                    null,
+                    string.IsNullOrWhiteSpace(column.DataType) ? "TEXT" : column.DataType,
+                    !column.Nullable,
+                    column.DefaultValue)
+                {
+                    IsPrimaryKey = column.IsPrimaryKey,
+                })
+                .ToArray();
         }
 
         _columns[database] = databaseColumns;
+    }
+
+    private AccessSchemaSnapshot GetSnapshot(string database, DbConnection con)
+    {
+        if (_snapshot is not null &&
+            string.Equals(_snapshotDatabase, database, StringComparison.OrdinalIgnoreCase))
+        {
+            return _snapshot;
+        }
+
+        _snapshot = AccessSchemaLoader.LoadCatalog(con, database);
+        _snapshotDatabase = database;
+        return _snapshot;
     }
 
     public override IEnumerable<DatabaseColumn> GetColumns(string? database, string? schema, string? table, string filter)
@@ -171,6 +175,8 @@ public sealed class Access : DatabaseService, ILoginDataAwareDatabaseService
     {
         base.ClearCachedData();
         _columns.Clear();
+        _snapshot = null;
+        _snapshotDatabase = null;
     }
 
     public override string QuoteNameIfNeeded(string word)
@@ -213,7 +219,7 @@ public sealed class Access : DatabaseService, ILoginDataAwareDatabaseService
         return $"SELECT TOP 100 * FROM {tableName};";
     }
 
-    public override async ValueTask GetCreateTableTextStringBuilder(
+    public override ValueTask GetCreateTableTextStringBuilder(
         StringBuilder sb,
         string database,
         string schema,
@@ -223,37 +229,19 @@ public sealed class Access : DatabaseService, ILoginDataAwareDatabaseService
         string? endingCode = null,
         List<string>? distOverride = null)
     {
-        string targetName = QuoteNameIfNeeded(overrideTableName ?? tableName);
         DatabaseColumn[] columns = GetColumns(database, schema, tableName, "").ToArray();
-        sb.Append("CREATE TABLE ").Append(targetName).AppendLine(" (");
-        if (columns.Length == 0)
-        {
-            sb.AppendLine("    [ID] LONG");
-        }
-        else
-        {
-            for (int i = 0; i < columns.Length; i++)
-            {
-                DatabaseColumn column = columns[i];
-                if (i > 0)
-                {
-                    sb.AppendLine(",");
-                }
-
-                sb.Append("    ")
-                    .Append(QuoteNameIfNeeded(column.Name))
-                    .Append(' ')
-                    .Append(string.IsNullOrWhiteSpace(column.FullTypeName) ? "TEXT" : column.FullTypeName);
-                if (column.ColumnNotNull)
-                {
-                    sb.Append(" NOT NULL");
-                }
-            }
-            sb.AppendLine();
-        }
-
-        sb.Append(");");
-        await ValueTask.CompletedTask;
+        var model = new AccessSchemaTable(
+            overrideTableName ?? tableName,
+            database,
+            AccessObjectKind.Table,
+            Columns: columns.Select(column => new AccessSchemaColumn(
+                column.Name,
+                string.IsNullOrWhiteSpace(column.FullTypeName) ? "TEXT" : column.FullTypeName,
+                Nullable: !column.ColumnNotNull,
+                IsPrimaryKey: column.IsPrimaryKey,
+                DefaultValue: column.COLDEFAULT)).ToList());
+        sb.Append(AccessDdlGenerator.CreateTable(model));
+        return ValueTask.CompletedTask;
     }
 
     private string ResolveDatabasePath(string? databaseName)
@@ -298,35 +286,4 @@ public sealed class Access : DatabaseService, ILoginDataAwareDatabaseService
 
     private static string QuoteConnectionValue(string value)
         => $"\"{value.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
-
-    private static string? ReadString(DataRow row, string columnName)
-    {
-        if (!row.Table.Columns.Contains(columnName) || row[columnName] is DBNull)
-        {
-            return null;
-        }
-
-        string value = Convert.ToString(row[columnName], CultureInfo.InvariantCulture) ?? string.Empty;
-        return value.Length == 0 ? null : value;
-    }
-
-    private static int ReadInt32(DataRow row, string columnName)
-    {
-        if (!row.Table.Columns.Contains(columnName) || row[columnName] is DBNull)
-        {
-            return 0;
-        }
-
-        return Convert.ToInt32(row[columnName], CultureInfo.InvariantCulture);
-    }
-
-    private static DateTime? ReadDateTime(DataRow row, string columnName)
-    {
-        if (!row.Table.Columns.Contains(columnName) || row[columnName] is DBNull)
-        {
-            return null;
-        }
-
-        return row[columnName] is DateTime dateTime ? dateTime : null;
-    }
 }

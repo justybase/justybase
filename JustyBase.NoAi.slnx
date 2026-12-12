@@ -54,6 +54,7 @@
     <Project Path="../JustyBase.NetezzaSql/JustyBase.ImportExport/JustyBase.ImportExport.csproj" />
     <Project Path="../JustyBase.NetezzaSql/JustyBase.Parquet/JustyBase.Parquet.csproj" />
     <Project Path="../JustyBase.NetezzaSql/JustyBase.MsSql/JustyBase.MsSql.csproj" />
+    <Project Path="../JustyBase.NetezzaSql/JustyBase.Access/JustyBase.Access.csproj" />
     <Project Path="../JustyBase.NetezzaSql/JustyBase.Ai.Contracts/JustyBase.Ai.Contracts.csproj" />
   </Folder>
   <Folder Name="/JustyBase.Grid/">

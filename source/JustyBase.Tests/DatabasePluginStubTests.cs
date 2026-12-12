@@ -1,5 +1,5 @@
 using System.Reflection;
-using AccessPlugin;
+using AccessService = AccessPlugin.Access;
 using DB2Plugin;
 using ExcelPlugin;
 using JustyBase.PluginCommon.Models;
@@ -36,7 +36,7 @@ public sealed class DatabasePluginStubTests
             new MySqlService(Options),
             new MsSqlService(Options),
             new Excel(Options),
-            new Access(Options),
+            new AccessService(Options),
             new Sqlite(Options),
         ];
 
@@ -88,7 +88,7 @@ public sealed class DatabasePluginStubTests
     [Fact]
     public void AccessAndDuckDbEmptyTable_UseDeleteFrom()
     {
-        Assert.Contains("DELETE FROM", new Access(Options).GetEmpty("t", "db", "s"), StringComparison.Ordinal);
+        Assert.Contains("DELETE FROM", new AccessService(Options).GetEmpty("t", "db", "s"), StringComparison.Ordinal);
         Assert.Contains("DELETE FROM", new DuckDbService(Options).GetEmpty("t", "db", "s"), StringComparison.Ordinal);
     }
 
@@ -108,7 +108,7 @@ public sealed class DatabasePluginStubTests
         yield return new MySqlService(Options);
         yield return new MsSqlService(Options);
         yield return new Excel(Options);
-        yield return new Access(Options);
+        yield return new AccessService(Options);
         yield return new Sqlite(Options);
     }
 

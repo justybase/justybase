@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="$(JustyBaseLocalAccessProject)" />
     <ProjectReference Include="$(JustyBaseLocalUCanAccessProject)" />
     <ProjectReference Include="$(JustyBaseLocalUCanAccessCryptoProject)" />
     <ProjectReference Include="..\..\JustyBase.PluginBase\JustyBase.PluginBase.csproj">

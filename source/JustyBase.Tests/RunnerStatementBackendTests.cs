@@ -82,6 +82,30 @@ public sealed class RunnerStatementBackendTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_MultiResultStatementYieldsSetPerQueryBatch()
+    {
+        using var conn = CreateDb();
+        var backend = new RunnerStatementBackend(() => conn, ownsConnection: false);
+        var runner = new SqlExecutionRunner(backend);
+
+        var batches = new List<SqlExecutionEvent.Batch>();
+        await foreach (var ev in runner.RunStreamingAsync(new SqlExecutionRequest(
+            ["SELECT id FROM t ORDER BY id; SELECT name FROM t ORDER BY name"])))
+        {
+            if (ev is SqlExecutionEvent.Batch batch)
+                batches.Add(batch);
+            if (ev is SqlExecutionEvent.Failed failed)
+                throw failed.Error;
+        }
+
+        var queryBatches = batches.Where(b => b.ColumnNames is not null).ToList();
+        Assert.Equal(2, queryBatches.Count);
+        Assert.Equal(["id"], queryBatches[0].ColumnNames);
+        Assert.Equal(["name"], queryBatches[1].ColumnNames);
+        Assert.Equal(typeof(long), queryBatches[0].FieldTypes![0]);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_FailureRethrowsDriverException()
     {
         using var conn = CreateDb();

@@ -1,3 +1,4 @@
+using System.Data;
 using System.Data.Common;
 using JustyBase.Core.Execution;
 
@@ -12,9 +13,10 @@ public sealed record RunnerQueryResult(
 
 /// <summary>
 /// Executes statements through the shared <see cref="SqlExecutionRunner"/> streaming
-/// pipeline (the same lifecycle the desktop host uses). Pilot adoption surface for
-/// self-contained query paths; the interactive editor orchestration in
-/// <see cref="SqlExecutionService"/> keeps its own stack for now.
+/// pipeline (the same lifecycle the desktop host uses). Self-contained query paths
+/// (e.g. column profiling) use <see cref="ExecuteAsync"/>; the interactive editor
+/// orchestration in <see cref="SqlExecutionService"/> drives the runner directly
+/// with a session backend and statement interceptors.
 /// </summary>
 public static class RunnerStatementExecutor
 {
@@ -62,16 +64,31 @@ public static class RunnerStatementExecutor
 }
 
 /// <summary>
+/// Adapter from a delegate to <see cref="ISqlStatementInterceptor"/> so hosts can
+/// implement per-statement hooks (safety gates, special commands, transforms) as
+/// local functions capturing session state.
+/// </summary>
+public sealed class DelegateStatementInterceptor(
+    Func<SqlStatementContext, CancellationToken, Task<SqlStatementDecision>> handler) : ISqlStatementInterceptor
+{
+    public async ValueTask<SqlStatementDecision> InterceptAsync(
+        SqlStatementContext context, CancellationToken cancellationToken = default) =>
+        await handler(context, cancellationToken).ConfigureAwait(false);
+}
+
+/// <summary>
 /// <see cref="ISqlExecutionBackend"/> over an ADO.NET connection factory: runs one
-/// statement per call and yields fixed-size row chunks (first chunk carries column
-/// metadata). By default the backend owns (and disposes) the factory-provided
-/// connection per statement; pass <c>ownsConnection: false</c> for session-owned
-/// connections that must survive across statements (editor orchestration), reading
-/// the current connection from a mutable holder so connection switches take effect.
-/// When <paramref name="reconnectFactory"/> and <paramref name="isBrokenConnection"/>
-/// are provided, a failure before the first chunk is yielded triggers one reconnect
-/// and a single statement retry; failures mid-stream surface as-is (rows already
-/// yielded cannot be replayed).
+/// statement per call and yields fixed-size row chunks (first chunk of each result
+/// set carries column metadata: names, type names, CLR field types and numeric
+/// scales when the driver reports them). Multi-result statements surface one
+/// column-carrying batch per set. By default the backend owns (and disposes) the
+/// factory-provided connection per statement; pass <c>ownsConnection: false</c>
+/// for session-owned connections that must survive across statements (editor
+/// orchestration), reading the current connection from a mutable holder so
+/// connection switches take effect. When <paramref name="reconnectFactory"/> and
+/// <paramref name="isBrokenConnection"/> are provided, a failure before the first
+/// chunk is yielded triggers one reconnect and a single statement retry; failures
+/// mid-stream surface as-is (rows already yielded cannot be replayed).
 /// </summary>
 public sealed class RunnerStatementBackend(
     Func<DbConnection> connectionFactory,
@@ -80,7 +97,8 @@ public sealed class RunnerStatementBackend(
     int chunkSize = 500,
     bool ownsConnection = true,
     Func<Task<DbConnection>>? reconnectFactory = null,
-    Func<Exception, bool>? isBrokenConnection = null) : ISqlExecutionBackend
+    Func<Exception, bool>? isBrokenConnection = null,
+    CommandBehavior? commandBehavior = null) : ISqlExecutionBackend
 {
     public async IAsyncEnumerable<SqlExecutionEvent> ExecuteAsync(
         int statementIndex,
@@ -97,98 +115,133 @@ public sealed class RunnerStatementBackend(
         {
             List<string>? names = null;
             List<string>? types = null;
+            List<Type>? fieldTypes = null;
+            List<short>? scales = null;
             var chunk = new List<IReadOnlyList<object?>>();
             var exhausted = false;
             var zeroFieldAffected = 0;
             var reconnectsUsed = 0;
+            var yieldedAny = false;
 
-            // Phase A (retryable, nothing yielded yet): open the reader and prime
-            // the first chunk. A broken-connection failure here reconnects once
-            // and retries the statement from scratch.
-            while (reader is null)
+            while (true)
             {
-                try
+                // Prime the current result set (retryable only before anything was
+                // yielded): open the reader semantics per set and read the first
+                // chunk. A broken-connection failure here reconnects once and
+                // retries from scratch.
+                while (true)
                 {
-                    var command = commandFactory?.Invoke(connection) ?? connection.CreateCommand();
-                    commands.Add(command);
-                    configureCommand?.Invoke(command);
-                    command.CommandText = sql;
-                    reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-
-                    if (reader.FieldCount == 0)
+                    try
                     {
-                        zeroFieldAffected = Math.Max(reader.RecordsAffected, 0);
-                        break;
-                    }
-
-                    names = new List<string>(reader.FieldCount);
-                    types = new List<string>(reader.FieldCount);
-                    for (var i = 0; i < reader.FieldCount; i++)
-                    {
-                        names.Add(reader.GetName(i));
-                        types.Add(reader.GetDataTypeName(i));
-                    }
-
-                    int ordinalCount = reader.FieldCount;
-                    while (chunk.Count < size)
-                    {
-                        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                        if (reader is null)
                         {
-                            exhausted = true;
+                            var command = commandFactory?.Invoke(connection) ?? connection.CreateCommand();
+                            commands.Add(command);
+                            configureCommand?.Invoke(command);
+                            command.CommandText = sql;
+                            reader = commandBehavior is { } behavior
+                                ? await command.ExecuteReaderAsync(behavior, cancellationToken).ConfigureAwait(false)
+                                : await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                        }
+
+                        if (reader.FieldCount == 0)
+                        {
+                            zeroFieldAffected = Math.Max(reader.RecordsAffected, 0);
                             break;
                         }
-                        cancellationToken.ThrowIfCancellationRequested();
-                        chunk.Add(ReadRow(reader, ordinalCount));
+
+                        names = new List<string>(reader.FieldCount);
+                        types = new List<string>(reader.FieldCount);
+                        fieldTypes = new List<Type>(reader.FieldCount);
+                        for (var i = 0; i < reader.FieldCount; i++)
+                        {
+                            names.Add(reader.GetName(i));
+                            types.Add(reader.GetDataTypeName(i));
+                            fieldTypes.Add(SafeGetFieldType(reader, i));
+                        }
+                        scales = CaptureNumericScales(reader);
+
+                        int ordinalCount = reader.FieldCount;
+                        while (chunk.Count < size)
+                        {
+                            if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                            {
+                                exhausted = true;
+                                break;
+                            }
+                            cancellationToken.ThrowIfCancellationRequested();
+                            chunk.Add(ReadRow(reader, ordinalCount));
+                        }
+                        break;
+                    }
+                    catch (Exception ex) when (!yieldedAny
+                        && reconnectsUsed == 0
+                        && reconnectFactory is not null
+                        && isBrokenConnection is not null
+                        && ex is not OperationCanceledException
+                        && isBrokenConnection(ex))
+                    {
+                        reconnectsUsed++;
+                        reader?.Dispose();
+                        reader = null;
+                        names = null;
+                        types = null;
+                        fieldTypes = null;
+                        scales = null;
+                        chunk.Clear();
+                        if (ownsConnection)
+                            connection.Dispose();
+                        connection = await reconnectFactory().ConfigureAwait(false);
                     }
                 }
-                catch (Exception ex) when (reconnectsUsed == 0
-                    && reconnectFactory is not null
-                    && isBrokenConnection is not null
-                    && ex is not OperationCanceledException
-                    && isBrokenConnection(ex))
+
+                if (names is null)
                 {
-                    reconnectsUsed++;
-                    reader?.Dispose();
-                    reader = null;
-                    names = null;
-                    types = null;
-                    chunk.Clear();
-                    if (ownsConnection)
-                        connection.Dispose();
-                    connection = await reconnectFactory().ConfigureAwait(false);
+                    yield return new SqlExecutionEvent.Batch(statementIndex, sql, [], zeroFieldAffected);
+                    yieldedAny = true;
                 }
-            }
+                else
+                {
+                    // Stream the primed chunk, then the remaining rows of this set.
+                    if (chunk.Count > 0 || names is not null)
+                    {
+                        yield return new SqlExecutionEvent.Batch(statementIndex, sql, chunk, -1, names, types, fieldTypes, scales);
+                        yieldedAny = true;
+                        names = null;
+                        types = null;
+                        fieldTypes = null;
+                        scales = null;
+                        chunk = new List<IReadOnlyList<object?>>();
+                    }
 
-            if (names is null)
-            {
-                yield return new SqlExecutionEvent.Batch(statementIndex, sql, [], zeroFieldAffected);
-                yield break;
-            }
+                    int ordinals = reader!.FieldCount;
+                    while (!exhausted && await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        chunk.Add(ReadRow(reader, ordinals));
+                        if (chunk.Count >= size)
+                        {
+                            yield return new SqlExecutionEvent.Batch(statementIndex, sql, chunk, -1, names, types, fieldTypes, scales);
+                            chunk = new List<IReadOnlyList<object?>>();
+                        }
+                    }
 
-            // Phase B: stream the primed chunk, then the remaining rows.
-            if (chunk.Count > 0 || names is not null)
-            {
-                yield return new SqlExecutionEvent.Batch(statementIndex, sql, chunk, -1, names, types);
+                    if (chunk.Count > 0)
+                    {
+                        yield return new SqlExecutionEvent.Batch(statementIndex, sql, chunk, -1, names, types, fieldTypes, scales);
+                    }
+                }
+
+                if (!await reader!.NextResultAsync(cancellationToken).ConfigureAwait(false))
+                    yield break;
+
                 names = null;
                 types = null;
+                fieldTypes = null;
+                scales = null;
                 chunk = new List<IReadOnlyList<object?>>();
-            }
-
-            int ordinals = reader!.FieldCount;
-            while (!exhausted && await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                chunk.Add(ReadRow(reader, ordinals));
-                if (chunk.Count >= size)
-                {
-                    yield return new SqlExecutionEvent.Batch(statementIndex, sql, chunk, -1, names, types);
-                    chunk = new List<IReadOnlyList<object?>>();
-                }
-            }
-
-            if (chunk.Count > 0)
-            {
-                yield return new SqlExecutionEvent.Batch(statementIndex, sql, chunk, -1, names, types);
+                exhausted = false;
+                zeroFieldAffected = 0;
             }
         }
         finally
@@ -198,6 +251,43 @@ public sealed class RunnerStatementBackend(
                 command.Dispose();
             if (ownsConnection)
                 connection.Dispose();
+        }
+    }
+
+    private static Type SafeGetFieldType(DbDataReader reader, int ordinal)
+    {
+        try
+        {
+            return reader.GetFieldType(ordinal) ?? typeof(object);
+        }
+        catch (Exception)
+        {
+            return typeof(object);
+        }
+    }
+
+    private static List<short>? CaptureNumericScales(DbDataReader reader)
+    {
+        try
+        {
+            var schemaTable = reader.GetSchemaTable();
+            if (schemaTable is null || !schemaTable.Columns.Contains("NumericScale"))
+                return null;
+
+            var scales = new List<short>(reader.FieldCount);
+            foreach (DataRow row in schemaTable.Rows)
+            {
+                var value = row["NumericScale"];
+                short scale = value is null || value == DBNull.Value
+                    ? (short)0
+                    : Convert.ToInt16(value, System.Globalization.CultureInfo.InvariantCulture);
+                scales.Add(scale);
+            }
+            return scales.Count == reader.FieldCount ? scales : null;
+        }
+        catch (Exception)
+        {
+            return null;
         }
     }
 

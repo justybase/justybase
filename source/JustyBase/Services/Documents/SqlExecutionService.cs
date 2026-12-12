@@ -2,6 +2,7 @@ using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
 using JustyBase.Ai.Services;
+using JustyBase.Core.Execution;
 using JustyBase.Common.Models;
 using JustyBase.Common.Contracts;
 using JustyBase.Helpers.Shared;
@@ -76,6 +77,13 @@ public class SqlExecutionService : ISqlExecutionService
             DbConnection con = bridge.GetConToGo(localDoPooling, keepConnectionOpenLocal, actualDatabaseService);
             bridge.ResetReconnectCounter();
 
+            // Shared-runner path state (set by the session interceptor, read by the
+            // per-statement consumer after the terminal runner event).
+            string runnerExecutedSql = "";
+            bool runnerSkipped = false;
+            bool runnerAbortRecorded = false;
+            Exception? runnerInterceptorError = null;
+
             try
             {
                 await SetupConnectionAsync();
@@ -91,51 +99,40 @@ public class SqlExecutionService : ISqlExecutionService
                         continue;
                     }
 
-                    if (await TryHandleSpecialCommandAsync(sql, currentLocalSqlNumber))
-                    {
-                        continue;
-                    }
+                    // Export statements stay on the legacy reader path for now
+                    // (driver-shaped export helpers expect a live DbDataReader);
+                    // everything else runs through the shared runner with the
+                    // session interceptor applying special commands + safety gate.
+                    bool routeToLegacyExport = SqlDocumentViewModelHelper.rxExportCsvXlsx.IsMatch(sql)
+                        || (!string.IsNullOrWhiteSpace(filePathToExport)
+                            && (option.Contains(".csv", StringComparison.Ordinal)
+                                || option.StartsWith(".xlsx", StringComparison.Ordinal)
+                                || option.StartsWith(".xlsb", StringComparison.Ordinal)
+                                || option.StartsWith(".parquet", StringComparison.Ordinal)));
 
-                    // Per-statement safety gate: re-evaluated here (not only in
-                    // the orchestration layer) because a script can switch the
-                    // active connection mid-run via @change_connection. Batches
-                    // (single-command runs) are split so every statement is seen.
-                    var classifications = SqlSafetyGate.ClassifyStatements(
-                        sql,
-                        SqlDialectResolver.ForDatabaseType(actualDatabaseService.DatabaseType));
-                    var safetySettings = SqlSafetyGate.Resolve(_generalApplicationData, selectedConnectionName);
-                    var safetyDecision = SqlSafetyGate.Evaluate(safetySettings, classifications);
-                    if (safetyDecision.Kind == SqlSafetyDecisionKind.Blocked)
+                    if (routeToLegacyExport)
                     {
-                        AuditStatement(sql, AuditOutcomes.Blocked, 0, null, safetyDecision.Message);
-                        bridge.AddLogMessage(safetyDecision.Message, LogMessageType.error, DateTime.Now, localTitle);
-                        bridge.AddToHistory(actualDatabaseService.Name, con.Database, sql, HistoryRunStatus.Failed, 0, safetyDecision.Message);
-                        return;
-                    }
-
-                    if (safetyDecision.Kind == SqlSafetyDecisionKind.ConfirmationRequired
-                        && !confirmedConnections.Contains(selectedConnectionName))
-                    {
-                        string preview = LogMessageRedactor.Redact(sql.Trim());
-                        if (preview.Length > 1000)
+                        if ((await TryHandleSpecialCommandAsync(sql, currentLocalSqlNumber)).Handled)
                         {
-                            preview = preview[..1000] + "…";
+                            continue;
                         }
 
-                        bool confirmed = await _messageForUserTools.ShowConfirmationDialogAsync(
-                            safetyDecision.Message + Environment.NewLine + Environment.NewLine + preview,
-                            "Production connection — confirm execution");
-                        if (!confirmed)
+                        // Per-statement safety gate: re-evaluated here (not only in
+                        // the orchestration layer) because a script can switch the
+                        // active connection mid-run via @change_connection. Batches
+                        // (single-command runs) are split so every statement is seen.
+                        var safety = await EvaluateSafetyGateAsync(sql);
+                        if (!safety.Passed)
                         {
-                            AuditStatement(sql, AuditOutcomes.Blocked, 0, null, "User declined the production confirmation.");
-                            bridge.AddLogMessage("Skipped by user (production confirmation declined).", LogMessageType.error, DateTime.Now, localTitle);
                             return;
                         }
 
-                        confirmedConnections.Add(selectedConnectionName);
+                        await ExecuteSingleStatementAsync(sql, currentLocalSqlNumber);
                     }
-
-                    await ExecuteSingleStatementAsync(sql, currentLocalSqlNumber);
+                    else if (await ExecuteRunnerStatementAsync(sql, currentLocalSqlNumber))
+                    {
+                        return;
+                    }
                 }
 
                 FinalizeExecution();
@@ -204,14 +201,19 @@ public class SqlExecutionService : ISqlExecutionService
                 return string.IsNullOrWhiteSpace(sql) || sql.IsAllSqlComment();
             }
 
-            async Task<bool> TryHandleSpecialCommandAsync(string sql, int currentLocalSqlNumber)
+            // Returns the transformed SQL (SAS macro expansion + session-variable
+            // replacement) alongside the handled flag: the legacy export path
+            // executes the original text as before, while the runner interceptor
+            // executes the transformed text (the per-statement replacement the
+            // variable processor always intended).
+            async Task<(bool Handled, string TransformedSql)> TryHandleSpecialCommandAsync(string sql, int currentLocalSqlNumber)
             {
                 var m1 = SqlDocumentViewModelHelper.RxSessionVariableDefine.Match(sql);
                 if (m1.Success)
                 {
                     await _sqlVariableProcessor.AddSessionVariableAsync(m1, con, localTitle, actualDatabaseService, selectedConnectionName);
                     await Task.Delay(20);
-                    return true;
+                    return (true, sql);
                 }
 
                 if (actualDatabaseService.DatabaseType == DatabaseTypeEnum.Oracle)
@@ -221,7 +223,7 @@ public class SqlExecutionService : ISqlExecutionService
                     {
                         await _sqlVariableProcessor.AddSessionVariableAsync(defineMatch, con, localTitle, actualDatabaseService, selectedConnectionName);
                         bridge.AddLogMessage($"DEFINE {defineMatch.Groups["sessionVar"].Value}", LogMessageType.ok, DateTime.Now, localTitle);
-                        return true;
+                        return (true, sql);
                     }
 
                     var serverOutputMatch = SqlDocumentViewModelHelper.RxOracleServerOutput.Match(sql);
@@ -230,7 +232,7 @@ public class SqlExecutionService : ISqlExecutionService
                         bool enabled = string.Equals(serverOutputMatch.Groups["state"].Value, "ON", StringComparison.OrdinalIgnoreCase);
                         postProcessor.SetStatementOutputEnabled(enabled);
                         bridge.AddLogMessage($"DBMS_OUTPUT capture {(enabled ? "enabled" : "disabled")} (SET SERVEROUTPUT {(enabled ? "ON" : "OFF")}).", LogMessageType.ok, DateTime.Now, localTitle);
-                        return true;
+                        return (true, sql);
                     }
                 }
 
@@ -241,31 +243,390 @@ public class SqlExecutionService : ISqlExecutionService
                 if (m.Success && int.TryParse(m.Groups["num"].Value, out var time))
                 {
                     await Task.Delay(time);
-                    return true;
+                    return (true, sql);
                 }
 
                 m = SqlDocumentViewModelHelper.ExtractRegex.Match(sql);
                 if (m.Success)
                 {
                     await AdHocCompressionHelper.Extract(m.Groups["path"].Value, (c, t) => bridge.ShowProgress((int)c, (int)t));
-                    return true;
+                    return (true, sql);
                 }
 
                 m = SqlDocumentViewModelHelper.CompressRegex.Match(sql);
                 if (m.Success)
                 {
                     await AdHocCompressionHelper.Compress(m.Groups["path"].Value, m.Groups["mode"].Value, (c, t) => bridge.ShowProgress((int)c, (int)t));
-                    return true;
+                    return (true, sql);
                 }
 
                 var connectionChangeMatch = SqlDocumentViewModelHelper.ChangeConnectionRegex.Match(sql);
                 if (connectionChangeMatch.Success)
                 {
                     await SwitchConnectionAsync(connectionChangeMatch.Groups["connectionName"].Value);
-                    return true;
+                    return (true, sql);
                 }
 
-                return false;
+                return (false, sql);
+            }
+
+            // Per-statement safety gate shared by the legacy export path and the
+            // runner interceptor. Blocked/declined outcomes are audited, logged
+            // and (for blocked) historied here, exactly as the inline gate did.
+            async Task<(bool Passed, string? AbortReason)> EvaluateSafetyGateAsync(string sqlText)
+            {
+                var classifications = SqlSafetyGate.ClassifyStatements(
+                    sqlText,
+                    SqlDialectResolver.ForDatabaseType(actualDatabaseService.DatabaseType));
+                var safetySettings = SqlSafetyGate.Resolve(_generalApplicationData, selectedConnectionName);
+                var safetyDecision = SqlSafetyGate.Evaluate(safetySettings, classifications);
+                if (safetyDecision.Kind == SqlSafetyDecisionKind.Blocked)
+                {
+                    AuditStatement(sqlText, AuditOutcomes.Blocked, 0, null, safetyDecision.Message);
+                    bridge.AddLogMessage(safetyDecision.Message, LogMessageType.error, DateTime.Now, localTitle);
+                    bridge.AddToHistory(actualDatabaseService.Name, con.Database, sqlText, HistoryRunStatus.Failed, 0, safetyDecision.Message);
+                    return (false, safetyDecision.Message);
+                }
+
+                if (safetyDecision.Kind == SqlSafetyDecisionKind.ConfirmationRequired
+                    && !confirmedConnections.Contains(selectedConnectionName))
+                {
+                    string preview = LogMessageRedactor.Redact(sqlText.Trim());
+                    if (preview.Length > 1000)
+                    {
+                        preview = preview[..1000] + "…";
+                    }
+
+                    bool confirmed = await _messageForUserTools.ShowConfirmationDialogAsync(
+                        safetyDecision.Message + Environment.NewLine + Environment.NewLine + preview,
+                        "Production connection — confirm execution");
+                    if (!confirmed)
+                    {
+                        AuditStatement(sqlText, AuditOutcomes.Blocked, 0, null, "User declined the production confirmation.");
+                        bridge.AddLogMessage("Skipped by user (production confirmation declined).", LogMessageType.error, DateTime.Now, localTitle);
+                        return (false, "User declined the production confirmation.");
+                    }
+
+                    confirmedConnections.Add(selectedConnectionName);
+                }
+
+                return (true, null);
+            }
+
+            // Runner interceptor: special commands and skip-worthy statements
+            // become Skip; the safety gate becomes Abort (already recorded);
+            // everything else executes with the transformed SQL.
+            async Task<SqlStatementDecision> InterceptSessionStatementAsync(
+                SqlStatementContext context, CancellationToken cancellationToken)
+            {
+                runnerSkipped = false;
+                runnerAbortRecorded = false;
+                runnerInterceptorError = null;
+                string sqlText = context.Sql;
+                runnerExecutedSql = sqlText;
+                try
+                {
+                    if (ShouldSkipStatement(sqlText))
+                    {
+                        runnerSkipped = true;
+                        return new SqlStatementDecision.Skip();
+                    }
+
+                    var special = await TryHandleSpecialCommandAsync(sqlText, context.StatementIndex);
+                    if (special.Handled)
+                    {
+                        runnerSkipped = true;
+                        return new SqlStatementDecision.Skip();
+                    }
+
+                    sqlText = special.TransformedSql;
+                    runnerExecutedSql = sqlText;
+
+                    var safety = await EvaluateSafetyGateAsync(sqlText);
+                    if (!safety.Passed)
+                    {
+                        runnerAbortRecorded = true;
+                        return new SqlStatementDecision.Abort(safety.AbortReason ?? "Blocked by safety gate.");
+                    }
+
+                    return new SqlStatementDecision.Execute(sqlText);
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    // Mirrors the old outer-catch behavior for special-command
+                    // failures: recorded once, logged, script stops. The
+                    // consumer detects runnerInterceptorError and does not go
+                    // through the per-statement failure path.
+                    runnerInterceptorError = ex;
+                    return new SqlStatementDecision.Abort(ex.Message);
+                }
+            }
+
+            // Executes one statement through the shared runner (session backend +
+            // session interceptor) and maps the runner lifecycle onto the legacy
+            // log/history/audit surface. Returns true when the script must stop
+            // (safety abort or interceptor failure), mirroring the old inline
+            // `return`s; per-statement backend failures continue the script, as
+            // the legacy ExecuteSingleStatementAsync did for every error.
+            async Task<bool> ExecuteRunnerStatementAsync(string sql, int currentLocalSqlNumber)
+            {
+                int sourceStatementLength = executionPlan.SourceStatementLengths is { } sourceLengths
+                    && currentLocalSqlNumber < sourceLengths.Count
+                    ? sourceLengths[currentLocalSqlNumber]
+                    : sql.Length;
+                var statementSw = Stopwatch.StartNew();
+                DbCommand? capturedCmd = null;
+                DbCommand? dummyCmd = null;
+                Exception? lastBroken = null;
+                runnerSkipped = false;
+                runnerAbortRecorded = false;
+                runnerInterceptorError = null;
+                runnerExecutedSql = sql;
+
+                DbCommand CreateDummyCommand()
+                {
+                    var cmd = con.CreateCommand();
+                    cmd.CommandText = sql;
+                    return cmd;
+                }
+
+                try
+                {
+                    if (globalQueryNumber < globalAbortUBound)
+                    {
+                        return false;
+                    }
+
+                    var backend = new RunnerStatementBackend(
+                        connectionFactory: () => con,
+                        configureCommand: cmd =>
+                        {
+                            capturedCmd = cmd;
+                            bridge.TrackQueryState(globalQueryNumber, cmd, SqlCommandState.created);
+                            SetTimeoutForCommand(bridge, localTitle, actualDatabaseService, cmd, executionPlan.ForcedTimeout);
+                            bridge.TrackQueryState(globalQueryNumber, cmd, SqlCommandState.started);
+                        },
+                        chunkSize: 500,
+                        ownsConnection: false,
+                        reconnectFactory: () =>
+                        {
+                            var recovered = bridge.TryReconnectOnce(
+                                actualDatabaseService,
+                                con,
+                                localDoPooling,
+                                keepConnectionOpenLocal,
+                                isCancelled: false,
+                                lastBroken);
+                            if (recovered is null)
+                            {
+                                throw lastBroken ?? new InvalidOperationException("Reconnect failed.");
+                            }
+
+                            con = recovered;
+                            if (con.State != ConnectionState.Open)
+                            {
+                                con.Open();
+                            }
+                            ConfigureConnectionForDriver();
+                            ApplyReadOnlySession();
+                            bridge.AddLogMessage("Auto-recovery: reconnected once, retrying statement.", LogMessageType.ok, DateTime.Now, localTitle);
+                            return Task.FromResult<DbConnection>(con);
+                        },
+                        isBrokenConnection: ex =>
+                        {
+                            lastBroken = ex;
+                            bool cancelled = globalQueryNumber < globalAbortUBound
+                                || ex.Message.StartsWith("ERROR: Query was cancelled", StringComparison.Ordinal);
+                            return !cancelled && ConnectionRecoveryPolicy.IsBrokenConnection(ex, con.State);
+                        },
+                        commandBehavior: CommandBehavior.SequentialAccess);
+
+                    var runner = new SqlExecutionRunner(backend,
+                        [new DelegateStatementInterceptor(InterceptSessionStatementAsync)]);
+                    var request = new SqlExecutionRequest([sql], ContinueOnError: true);
+
+                    long? rowsAffected = null;
+                    bool loggedStarted = false;
+                    bool completed = false;
+                    Exception? failure = null;
+
+                    var enumerator = runner.RunStreamingAsync(request).GetAsyncEnumerator();
+                    try
+                    {
+                        SqlExecutionEvent? ev = await enumerator.MoveNextAsync() ? enumerator.Current : null;
+                        while (ev is not null && failure is null && !completed)
+                        {
+                            switch (ev)
+                            {
+                                case SqlExecutionEvent.Started:
+                                    ev = await enumerator.MoveNextAsync() ? enumerator.Current : null;
+                                    break;
+
+                                case SqlExecutionEvent.Batch batch:
+                                {
+                                    if (!loggedStarted)
+                                    {
+                                        int len = Math.Min(runnerExecutedSql.Length, 100);
+                                        string shortQuery = runnerExecutedSql[..len].Trim().ReplaceLineEndings(" ");
+                                        bridge.AddLogMessage($"started {shortQuery}", LogMessageType.ok, DateTime.Now, localTitle);
+                                        if (capturedCmd is not null)
+                                        {
+                                            bridge.TrackQueryState(globalQueryNumber, capturedCmd, SqlCommandState.executed);
+                                        }
+                                        loggedStarted = true;
+                                    }
+
+                                    dummyCmd ??= CreateDummyCommand();
+                                    using var fakeReader = new BatchStreamReader(enumerator, batch);
+                                    while (true)
+                                    {
+                                        if (option.StartsWith("Grid", StringComparison.Ordinal) && fakeReader.FieldCount > 0)
+                                        {
+                                            bridge.HandleStandardGrid(
+                                                actualDatabaseService,
+                                                $"{localTitle}_{currentLocalSqlNumber}",
+                                                query,
+                                                null,
+                                                executionPlan.TabsWithRows,
+                                                globalQueryNumber,
+                                                fakeReader,
+                                                capturedCmd ?? dummyCmd,
+                                                ShortQueryFor(runnerExecutedSql));
+                                        }
+
+                                        if (fakeReader.RecordsAffected >= 0)
+                                        {
+                                            rowsAffected = (rowsAffected ?? 0) + fakeReader.RecordsAffected;
+                                            bridge.HandleAnotherResult(null, fakeReader);
+                                        }
+
+                                        if (globalQueryNumber < globalAbortUBound)
+                                        {
+                                            break;
+                                        }
+                                        if (!fakeReader.NextResult())
+                                        {
+                                            break;
+                                        }
+                                    }
+
+                                    ev = fakeReader.EndEvent;
+                                    break;
+                                }
+
+                                case SqlExecutionEvent.Completed:
+                                    completed = true;
+                                    break;
+
+                                case SqlExecutionEvent.Failed failed:
+                                    failure = failed.Error;
+                                    break;
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        // Includes driver cancellation exceptions from an abort
+                        // (cmd.Cancel via command tracking): the failure path
+                        // below maps them to a Cancelled history/audit outcome,
+                        // as the legacy per-statement catch did.
+                        failure ??= ex;
+                    }
+                    finally
+                    {
+                        await enumerator.DisposeAsync();
+                    }
+
+                    if (runnerSkipped)
+                    {
+                        return false;
+                    }
+
+                    if (failure is SqlStatementAbortedException && runnerAbortRecorded)
+                    {
+                        return true;
+                    }
+
+                    if (runnerInterceptorError is not null)
+                    {
+                        _sqlExecutionErrorStore.Record(runnerInterceptorError, localTitle, selectedConnectionName, selectedDatabase);
+                        bridge.AddLogMessage(runnerInterceptorError.Message, LogMessageType.error, DateTime.Now, localTitle);
+                        return true;
+                    }
+
+                    if (failure is not null)
+                    {
+                        bool isCancelled = globalQueryNumber < globalAbortUBound
+                            || failure.Message.StartsWith("ERROR: Query was cancelled", StringComparison.Ordinal);
+                        var errorCmd = dummyCmd ?? capturedCmd ?? CreateDummyCommand();
+                        HandleStatementError(failure, errorCmd, sql, currentLocalSqlNumber);
+                        bridge.AddToHistory(
+                            actualDatabaseService.Name,
+                            con.Database,
+                            sql,
+                            isCancelled ? HistoryRunStatus.Cancelled : HistoryRunStatus.Failed,
+                            statementSw.ElapsedMilliseconds,
+                            failure.Message);
+                        AuditStatement(
+                            sql,
+                            isCancelled ? AuditOutcomes.Cancelled : AuditOutcomes.Failed,
+                            statementSw.ElapsedMilliseconds,
+                            null,
+                            failure.Message);
+                        return false;
+                    }
+
+                    if (actualDatabaseService is IPostStatementProcessor postProcessor)
+                    {
+                        try
+                        {
+                            postProcessor.OnStatementExecuted(con, sql);
+                        }
+                        catch (Exception hookEx) when (hookEx is not OutOfMemoryException)
+                        {
+                            _simpleLogger.TrackError(hookEx, isCrash: false);
+                        }
+                    }
+
+                    int finishLen = Math.Min(runnerExecutedSql.Length, 100);
+                    bridge.AddLogMessage($"finished [{runnerExecutedSql[..finishLen].Trim().Replace('\n', ' ').Replace('\r', ' ')} ...]", LogMessageType.ok, DateTime.Now, localTitle);
+                    bridge.AddToHistory(
+                        actualDatabaseService.Name,
+                        con.Database,
+                        sql,
+                        HistoryRunStatus.Success,
+                        statementSw.ElapsedMilliseconds,
+                        errorMessage: null);
+                    AuditStatement(sql, AuditOutcomes.Success, statementSw.ElapsedMilliseconds, rowsAffected, null);
+                    return false;
+                }
+                finally
+                {
+                    if (capturedCmd is not null)
+                    {
+                        try
+                        {
+                            bridge.TrackQueryState(globalQueryNumber, capturedCmd, SqlCommandState.finished);
+                        }
+                        catch (Exception trackEx) when (trackEx is not OutOfMemoryException)
+                        {
+                            _simpleLogger.TrackError(trackEx, isCrash: false);
+                        }
+                    }
+
+                    dummyCmd?.Dispose();
+                    currentSqlPositionInEditor += sourceStatementLength + 1;
+                }
+
+                static string ShortQueryFor(string text)
+                {
+                    int len = Math.Min(text.Length, 100);
+                    return text[..len].Trim().ReplaceLineEndings(" ");
+                }
             }
 
             async Task SwitchConnectionAsync(string connectionToSwitch)

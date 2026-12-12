@@ -63,14 +63,17 @@ public static class RunnerStatementExecutor
 
 /// <summary>
 /// <see cref="ISqlExecutionBackend"/> over an ADO.NET connection factory: runs one
-/// statement per call, yields fixed-size row chunks (first chunk carries column
-/// metadata), and disposes the factory-provided connection after the statement.
+/// statement per call and yields fixed-size row chunks (first chunk carries column
+/// metadata). By default the backend owns (and disposes) the factory-provided
+/// connection per statement; pass <c>ownsConnection: false</c> for session-owned
+/// connections that must survive across statements (editor orchestration).
 /// </summary>
 public sealed class RunnerStatementBackend(
     Func<DbConnection> connectionFactory,
     Func<DbConnection, DbCommand>? commandFactory = null,
     Action<DbCommand>? configureCommand = null,
-    int chunkSize = 500) : ISqlExecutionBackend
+    int chunkSize = 500,
+    bool ownsConnection = true) : ISqlExecutionBackend
 {
     public async IAsyncEnumerable<SqlExecutionEvent> ExecuteAsync(
         int statementIndex,
@@ -80,7 +83,9 @@ public sealed class RunnerStatementBackend(
         ArgumentNullException.ThrowIfNull(connectionFactory);
         int size = chunkSize > 0 ? chunkSize : 500;
 
-        using var connection = connectionFactory();
+        var connection = connectionFactory();
+        try
+        {
         await using var command = commandFactory?.Invoke(connection) ?? connection.CreateCommand();
         configureCommand?.Invoke(command);
         command.CommandText = sql;
@@ -123,6 +128,12 @@ public sealed class RunnerStatementBackend(
         if (chunk.Count > 0 || names is not null)
         {
             yield return new SqlExecutionEvent.Batch(statementIndex, sql, chunk, -1, names, types);
+        }
+        }
+        finally
+        {
+            if (ownsConnection)
+                connection.Dispose();
         }
     }
 }

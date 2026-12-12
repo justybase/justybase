@@ -1,3 +1,4 @@
+using JustyBase.Core.Execution;
 using JustyBase.Services.Documents;
 using Microsoft.Data.Sqlite;
 
@@ -30,6 +31,25 @@ public sealed class RunnerStatementBackendTests
 
         Assert.Empty(result.Rows);
         Assert.Equal(1, result.RecordsAffected);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_SharedConnectionSurvivesWhenNotOwned()
+    {
+        using var conn = CreateDb();
+        var backend = new RunnerStatementBackend(() => conn, ownsConnection: false);
+        var runner = new SqlExecutionRunner(backend);
+
+        var rows = new List<SqlExecutionEvent>();
+        await foreach (var ev in runner.RunStreamingAsync(new SqlExecutionRequest(
+            ["SELECT id FROM t ORDER BY id", "SELECT COUNT(*) FROM t"])))
+        {
+            rows.Add(ev);
+        }
+
+        Assert.Equal(System.Data.ConnectionState.Open, conn.State);
+        Assert.Equal(2, rows.OfType<SqlExecutionEvent.Completed>().Count());
+        Assert.Contains(rows, e => e is SqlExecutionEvent.Batch b && b.Rows.Count == 2);
     }
 
     [Fact]

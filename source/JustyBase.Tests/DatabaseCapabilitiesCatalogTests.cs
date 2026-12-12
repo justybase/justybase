@@ -1,3 +1,4 @@
+using JustyBase.Core.Database;
 using JustyBase.PluginCommon.Enums;
 using JustyBase.PluginCommon.Models;
 
@@ -233,5 +234,22 @@ public sealed class DatabaseCapabilitiesCatalogTests
         Assert.False(capabilities.SupportsIndexes);
         Assert.False(capabilities.SupportsTriggers);
         Assert.False(capabilities.SupportsCreateTemplates);
+    }
+
+    [Fact]
+    public void ToEngineCapabilities_MapsSharedAndAvaloniaOnlyFlags()
+    {
+        var caps = DatabaseCapabilitiesCatalog.ToEngineCapabilities(DatabaseTypeEnum.NetezzaSQL);
+
+        Assert.True(caps.SupportsDdl);
+        Assert.True(caps.SupportsImport);
+        Assert.True(caps.SupportsProcedures);
+        Assert.True(caps.SupportsExplain);
+        Assert.True(caps.SupportsDdlToClipboard);
+        Assert.True(caps.SupportsColumnProfile);
+        Assert.Equal(EngineKind.Netezza, EngineKinds.Parse(EngineKinds.ToKindString(DatabaseTypeEnum.NetezzaSQL.ToEngineKind())));
+        Assert.Equal(EngineKind.Db2, DatabaseTypeEnum.DB2.ToEngineKind());
+        Assert.Equal(EngineKind.MsSql, DatabaseTypeEnum.MsSqlTrusted.ToEngineKind());
+        Assert.Equal(EngineKind.NotSupported, DatabaseTypeEnum.NotSupportedDatabase.ToEngineKind());
     }
 }

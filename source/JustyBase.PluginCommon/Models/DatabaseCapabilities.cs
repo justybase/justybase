@@ -433,4 +433,8 @@ public static class DatabaseCapabilitiesCatalog
         => ByDatabaseType.TryGetValue(databaseType, out DatabaseCapabilities? capabilities)
             ? capabilities
             : Generic;
+
+    /// <summary>Converts the preset for <paramref name="databaseType"/> onto the shared Core model.</summary>
+    public static JustyBase.Core.Database.EngineCapabilities ToEngineCapabilities(DatabaseTypeEnum databaseType)
+        => For(databaseType).ToEngineCapabilities();
 }

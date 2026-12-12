@@ -70,7 +70,7 @@ public sealed class ColumnProfileService
         string table)
     {
         IDatabaseService service = ResolveService(connectionName);
-        return await Task.Run(() => LoadProfileCore(service, connectionName, database, schema, table));
+        return await Task.Run(() => LoadProfileCoreAsync(service, connectionName, database, schema, table));
     }
 
     public async Task<IReadOnlyList<ColumnProfileTopValue>> LoadTopValuesAsync(
@@ -82,7 +82,7 @@ public sealed class ColumnProfileService
         int count = 10)
     {
         IDatabaseService service = ResolveService(connectionName);
-        return await Task.Run(() => LoadTopValuesCore(service, connectionName, database, schema, table, columnName, count));
+        return await Task.Run(() => LoadTopValuesCoreAsync(service, connectionName, database, schema, table, columnName, count));
     }
 
     /// <summary>Aggregate SQL for the profile pass; columns must already be driver-quoted.</summary>
@@ -165,7 +165,7 @@ public sealed class ColumnProfileService
         };
     }
 
-    private ColumnProfileResult LoadProfileCore(
+    private async Task<ColumnProfileResult> LoadProfileCoreAsync(
         IDatabaseService service,
         string connectionName,
         string database,
@@ -221,20 +221,21 @@ public sealed class ColumnProfileService
 
         try
         {
-            using DbConnection connection = OpenConnection(service, database);
-            using DbCommand command = CreateCommand(service, connection, sql);
-            using DbDataReader reader = command.ExecuteReader();
-            if (!reader.Read())
+            var result = await RunnerStatementExecutor.ExecuteAsync(
+                () => OpenConnection(service, database),
+                sql,
+                commandFactory: connection => CreateCommand(service, connection, sql)).ConfigureAwait(false);
+            if (result.Rows.Count == 0)
             {
                 throw new InvalidOperationException($"Profiling '{table}' returned no statistics row.");
             }
 
-            long rowCount = GetInt64(reader, "__row_count");
+            long rowCount = GetInt64(result, 0, "__row_count");
             var rows = new List<ColumnProfileRow>(profileColumns.Count);
             for (int i = 0; i < profileColumns.Count; i++)
             {
-                long nonNull = GetInt64(reader, $"__nn_{i}");
-                long distinct = GetInt64(reader, $"__dc_{i}");
+                long nonNull = GetInt64(result, 0, $"__nn_{i}");
+                long distinct = GetInt64(result, 0, $"__dc_{i}");
                 double nullPercent = rowCount == 0 ? 0 : (rowCount - nonNull) * 100.0 / rowCount;
                 rows.Add(new ColumnProfileRow(
                     profileColumns[i].Name,
@@ -243,8 +244,8 @@ public sealed class ColumnProfileService
                     nonNull,
                     distinct,
                     nullPercent,
-                    GetText(reader, $"__min_{i}"),
-                    GetText(reader, $"__max_{i}")));
+                    GetText(result, 0, $"__min_{i}"),
+                    GetText(result, 0, $"__max_{i}")));
             }
 
             Audit(AuditOutcomes.Success, stopwatch.ElapsedMilliseconds, null);
@@ -257,7 +258,7 @@ public sealed class ColumnProfileService
         }
     }
 
-    private List<ColumnProfileTopValue> LoadTopValuesCore(
+    private async Task<List<ColumnProfileTopValue>> LoadTopValuesCoreAsync(
         IDatabaseService service,
         string connectionName,
         string database,
@@ -290,13 +291,14 @@ public sealed class ColumnProfileService
 
         try
         {
-            using DbConnection connection = OpenConnection(service, database);
-            using DbCommand command = CreateCommand(service, connection, sql);
-            using DbDataReader reader = command.ExecuteReader();
-            var rows = new List<ColumnProfileTopValue>();
-            while (reader.Read())
+            var result = await RunnerStatementExecutor.ExecuteAsync(
+                () => OpenConnection(service, database),
+                sql,
+                commandFactory: connection => CreateCommand(service, connection, sql)).ConfigureAwait(false);
+            var rows = new List<ColumnProfileTopValue>(result.Rows.Count);
+            for (var i = 0; i < result.Rows.Count; i++)
             {
-                rows.Add(new ColumnProfileTopValue(GetText(reader, "__value"), GetInt64(reader, "__cnt")));
+                rows.Add(new ColumnProfileTopValue(GetText(result, i, "__value"), GetInt64(result, i, "__cnt")));
             }
 
             Audit(AuditOutcomes.Success, stopwatch.ElapsedMilliseconds, null);
@@ -338,22 +340,35 @@ public sealed class ColumnProfileService
         return command;
     }
 
-    private static long GetInt64(DbDataReader reader, string columnName)
+    private static long GetInt64(RunnerQueryResult result, int rowIndex, string columnName)
     {
-        object? value = GetValue(reader, columnName);
+        object? value = GetValue(result, rowIndex, columnName);
         return value is null ? 0 : Convert.ToInt64(value, CultureInfo.InvariantCulture);
     }
 
-    private static string GetText(DbDataReader reader, string columnName)
+    private static string GetText(RunnerQueryResult result, int rowIndex, string columnName)
     {
-        object? value = GetValue(reader, columnName);
+        object? value = GetValue(result, rowIndex, columnName);
         return value is null ? "(null)" : Convert.ToString(value, CultureInfo.InvariantCulture) ?? "(null)";
     }
 
-    private static object? GetValue(DbDataReader reader, string columnName)
+    private static object? GetValue(RunnerQueryResult result, int rowIndex, string columnName)
     {
-        int ordinal = reader.GetOrdinal(columnName);
-        object? value = reader.GetValue(ordinal);
-        return value is DBNull ? null : value;
+        int ordinal = -1;
+        for (var i = 0; i < result.Columns.Count; i++)
+        {
+            if (string.Equals(result.Columns[i], columnName, StringComparison.OrdinalIgnoreCase))
+            {
+                ordinal = i;
+                break;
+            }
+        }
+        if (ordinal < 0)
+        {
+            throw new IndexOutOfRangeException(columnName);
+        }
+
+        var row = result.Rows[rowIndex];
+        return ordinal < row.Length ? row[ordinal] : null;
     }
 }

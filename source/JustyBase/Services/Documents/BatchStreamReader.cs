@@ -260,14 +260,16 @@ public sealed class BatchStreamReader : DbDataReader
         return table;
     }
 
-    public override void Close() => Dispose();
+    public override void Close() => _disposed = true;
 
     protected override void Dispose(bool disposing)
     {
         // Ownership of the enumerator stays with the caller (see class docs):
         // disposing it here would race the caller's terminal-event handling.
+        // Deliberately no base.Dispose(disposing) call: DbDataReader's
+        // implementation routes back into the virtual Close(), which would
+        // recurse through these two members.
         _disposed = true;
-        base.Dispose(disposing);
     }
 
     private IReadOnlyList<object?> CurrentRow =>

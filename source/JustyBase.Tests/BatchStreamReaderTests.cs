@@ -114,6 +114,25 @@ public sealed class BatchStreamReaderTests
         Assert.Contains("stream broke", ex.Message);
     }
 
+    [Fact]
+    public async Task CloseAndDispose_DoNotRecurse()
+    {
+        // Regression: Dispose(bool) must not route through the virtual Close()
+        // (and vice versa) — that pairing overflowed the stack on first dispose.
+        var backend = new SequenceBackend(
+        [
+            (i, sql) => QueryBatch(i, sql, [[1]], ["id"], [typeof(int)]),
+        ]);
+
+        var (enumerator, reader) = await CreateReaderAsync(backend);
+        await using var _ = enumerator;
+
+        reader.Close();
+        Assert.True(reader.IsClosed);
+        reader.Dispose();
+        Assert.True(reader.IsClosed);
+    }
+
     private static async Task<(IAsyncEnumerator<SqlExecutionEvent> Enumerator, BatchStreamReader Reader)> CreateReaderAsync(
         ISqlExecutionBackend backend)
     {

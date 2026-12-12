@@ -27,6 +27,13 @@ public class SqlExecutionService : ISqlExecutionService
     private readonly SqlExecutionErrorStore _sqlExecutionErrorStore;
     private readonly IAuditService _auditService;
 
+    private enum RunnerExportKind
+    {
+        None,
+        Excel,
+        CsvParquet,
+    }
+
     public SqlExecutionService(
         IGeneralApplicationData generalApplicationData,
         ISimpleLogger simpleLogger,
@@ -84,6 +91,13 @@ public class SqlExecutionService : ISqlExecutionService
             bool runnerAbortRecorded = false;
             Exception? runnerInterceptorError = null;
 
+            // Export plan for the current statement, populated by the session
+            // interceptor (inline @expCsv/@expXlsx unwrapping or option-driven
+            // export) and consumed by the runner consumer's batch handling.
+            RunnerExportKind runnerExportKind = RunnerExportKind.None;
+            string? runnerInlineExportOptions = null;
+            long? runnerExportUpFrontRowCount = null;
+
             try
             {
                 await SetupConnectionAsync();
@@ -99,37 +113,11 @@ public class SqlExecutionService : ISqlExecutionService
                         continue;
                     }
 
-                    // Export statements stay on the legacy reader path for now
-                    // (driver-shaped export helpers expect a live DbDataReader);
-                    // everything else runs through the shared runner with the
-                    // session interceptor applying special commands + safety gate.
-                    bool routeToLegacyExport = SqlDocumentViewModelHelper.rxExportCsvXlsx.IsMatch(sql)
-                        || (!string.IsNullOrWhiteSpace(filePathToExport)
-                            && (option.Contains(".csv", StringComparison.Ordinal)
-                                || option.StartsWith(".xlsx", StringComparison.Ordinal)
-                                || option.StartsWith(".xlsb", StringComparison.Ordinal)
-                                || option.StartsWith(".parquet", StringComparison.Ordinal)));
-
-                    if (routeToLegacyExport)
-                    {
-                        if ((await TryHandleSpecialCommandAsync(sql, currentLocalSqlNumber)).Handled)
-                        {
-                            continue;
-                        }
-
-                        // Per-statement safety gate: re-evaluated here (not only in
-                        // the orchestration layer) because a script can switch the
-                        // active connection mid-run via @change_connection. Batches
-                        // (single-command runs) are split so every statement is seen.
-                        var safety = await EvaluateSafetyGateAsync(sql);
-                        if (!safety.Passed)
-                        {
-                            return;
-                        }
-
-                        await ExecuteSingleStatementAsync(sql, currentLocalSqlNumber);
-                    }
-                    else if (await ExecuteRunnerStatementAsync(sql, currentLocalSqlNumber))
+                    // Every statement runs through the shared runner: the session
+                    // interceptor applies special commands, the safety gate and
+                    // export unwrapping; the consumer routes batches to the grid
+                    // or to the export helpers (via BatchStreamReader).
+                    if (await ExecuteRunnerStatementAsync(sql, currentLocalSqlNumber))
                     {
                         return;
                     }
@@ -322,6 +310,9 @@ public class SqlExecutionService : ISqlExecutionService
                 runnerSkipped = false;
                 runnerAbortRecorded = false;
                 runnerInterceptorError = null;
+                runnerExportKind = RunnerExportKind.None;
+                runnerInlineExportOptions = null;
+                runnerExportUpFrontRowCount = null;
                 string sqlText = context.Sql;
                 runnerExecutedSql = sqlText;
                 try
@@ -349,7 +340,52 @@ public class SqlExecutionService : ISqlExecutionService
                         return new SqlStatementDecision.Abort(safety.AbortReason ?? "Blocked by safety gate.");
                     }
 
-                    return new SqlStatementDecision.Execute(sqlText);
+                    // Export unwrapping (mirrors the legacy
+                    // PrepareAndExecuteReaderAsync): inline @expCsv/@expXlsx
+                    // statements execute only their inner SQL; the exact
+                    // "@expXlsx"/"@expCsv" name comparisons are preserved,
+                    // including that the "___" prefixed variants were never
+                    // treated as exports. Option-driven exports use the
+                    // orchestration-provided filePathToExport.
+                    string executedText = sqlText;
+                    var inlineExportMatch = SqlDocumentViewModelHelper.rxExportCsvXlsx.Match(sqlText);
+                    if (inlineExportMatch.Success)
+                    {
+                        filePathToExport = inlineExportMatch.Groups["filePath"].Value;
+                        executedText = inlineExportMatch.Groups["sql"].Value;
+                        runnerInlineExportOptions = inlineExportMatch.Groups["options"].Value;
+
+                        string exportName = inlineExportMatch.Groups["exportName"].Value;
+                        if (exportName == "@expXlsx")
+                        {
+                            runnerExportKind = RunnerExportKind.Excel;
+                        }
+                        else if (exportName == "@expCsv")
+                        {
+                            runnerExportKind = RunnerExportKind.CsvParquet;
+                        }
+
+                        if (runnerInlineExportOptions.Contains("#upFrontRowsCount true", StringComparison.OrdinalIgnoreCase))
+                        {
+                            runnerExportUpFrontRowCount = await CountRowsForExportAsync(executedText);
+                        }
+                    }
+                    else if (!string.IsNullOrWhiteSpace(filePathToExport))
+                    {
+                        if (option.StartsWith(".xlsb", StringComparison.Ordinal)
+                            || option.StartsWith(".xlsx", StringComparison.Ordinal))
+                        {
+                            runnerExportKind = RunnerExportKind.Excel;
+                        }
+                        else if (option.Contains(".csv", StringComparison.Ordinal)
+                            || option.StartsWith(".parquet", StringComparison.Ordinal))
+                        {
+                            runnerExportKind = RunnerExportKind.CsvParquet;
+                        }
+                    }
+
+                    runnerExecutedSql = executedText;
+                    return new SqlStatementDecision.Execute(executedText);
                 }
                 catch (OperationCanceledException)
                 {
@@ -385,6 +421,9 @@ public class SqlExecutionService : ISqlExecutionService
                 runnerSkipped = false;
                 runnerAbortRecorded = false;
                 runnerInterceptorError = null;
+                runnerExportKind = RunnerExportKind.None;
+                runnerInlineExportOptions = null;
+                runnerExportUpFrontRowCount = null;
                 runnerExecutedSql = sql;
 
                 DbCommand CreateDummyCommand()
@@ -482,6 +521,24 @@ public class SqlExecutionService : ISqlExecutionService
 
                                     dummyCmd ??= CreateDummyCommand();
                                     using var fakeReader = new BatchStreamReader(enumerator, batch);
+                                    if (runnerExportKind != RunnerExportKind.None
+                                        && !string.IsNullOrWhiteSpace(filePathToExport))
+                                    {
+                                        // The export helpers consume every result set
+                                        // themselves (do/while NextResult), exactly as
+                                        // they did with the live reader; the fake
+                                        // reader is positioned at the end afterwards.
+                                        if (runnerExportKind == RunnerExportKind.Excel)
+                                        {
+                                            await HandleExcelExportAsync(fakeReader, sql);
+                                        }
+                                        else
+                                        {
+                                            await HandleCsvParquetExportAsync(fakeReader, runnerInlineExportOptions, runnerExportUpFrontRowCount);
+                                        }
+                                    }
+                                    else
+                                    {
                                     while (true)
                                     {
                                         if (option.StartsWith("Grid", StringComparison.Ordinal) && fakeReader.FieldCount > 0)
@@ -512,6 +569,7 @@ public class SqlExecutionService : ISqlExecutionService
                                         {
                                             break;
                                         }
+                                    }
                                     }
 
                                     ev = fakeReader.EndEvent;
@@ -653,208 +711,13 @@ public class SqlExecutionService : ISqlExecutionService
                 bridge.RefreshDatabaseList(actualDatabaseService);
             }
 
-            async Task ExecuteSingleStatementAsync(string sql, int currentLocalSqlNumber)
-            {
-                bool retriedAfterReconnect = false;
-                int sourceStatementLength = executionPlan.SourceStatementLengths is { } sourceLengths
-                    && currentLocalSqlNumber < sourceLengths.Count
-                    ? sourceLengths[currentLocalSqlNumber]
-                    : sql.Length;
-                var statementSw = Stopwatch.StartNew();
-                try
-                {
-                    while (true)
-                    {
-                        using var cmd = con.CreateCommand();
-
-                        bridge.TrackQueryState(globalQueryNumber, cmd, SqlCommandState.created);
-                        SetTimeoutForCommand(bridge, localTitle, actualDatabaseService, cmd, executionPlan.ForcedTimeout);
-
-                        cmd.CommandText = sql;
-
-                        if (globalQueryNumber < globalAbortUBound)
-                        {
-                            return;
-                        }
-
-                        try
-                        {
-                            var result = await PrepareAndExecuteReaderAsync(cmd, sql);
-                            if (result is null)
-                            {
-                                // Abort after ExecuteReader — record cancelled with elapsed time.
-                                bridge.AddToHistory(
-                                    actualDatabaseService.Name,
-                                    con.Database,
-                                    cmd.CommandText,
-                                    HistoryRunStatus.Cancelled,
-                                    statementSw.ElapsedMilliseconds,
-                                    errorMessage: null);
-                                AuditStatement(sql, AuditOutcomes.Cancelled, statementSw.ElapsedMilliseconds, null, null);
-                                return;
-                            }
-
-                            var (rdr, forceAnotherOption, inlineExportMatch, exportUpFrontRowCount) = result.Value;
-                            int len = cmd.CommandText.Length;
-                            len = Math.Min(len, 100);
-                            string shortQuery = cmd.CommandText[..len].Trim().ReplaceLineEndings(" ");
-                            bridge.AddLogMessage($"started {shortQuery}", LogMessageType.ok, DateTime.Now, localTitle);
-
-                            long? rowsAffected = await HandleReaderResultsAsync(rdr, cmd, shortQuery, sql, currentLocalSqlNumber, forceAnotherOption, inlineExportMatch, exportUpFrontRowCount);
-
-                            if (actualDatabaseService is IPostStatementProcessor postProcessor)
-                            {
-                                try
-                                {
-                                    postProcessor.OnStatementExecuted(con, sql);
-                                }
-                                catch (Exception hookEx) when (hookEx is not OutOfMemoryException)
-                                {
-                                    _simpleLogger.TrackError(hookEx, isCrash: false);
-                                }
-                            }
-
-                            bridge.AddLogMessage($"finished [{cmd.CommandText[..len].Trim().Replace('\n', ' ').Replace('\r', ' ')} ...]", LogMessageType.ok, DateTime.Now, localTitle);
-                            bridge.AddToHistory(
-                                actualDatabaseService.Name,
-                                con.Database,
-                                cmd.CommandText,
-                                HistoryRunStatus.Success,
-                                statementSw.ElapsedMilliseconds,
-                                errorMessage: null);
-                            AuditStatement(sql, AuditOutcomes.Success, statementSw.ElapsedMilliseconds, rowsAffected, null);
-                            return;
-                        }
-                        catch (Exception exx1)
-                        {
-                            bool isCancelled = globalQueryNumber < globalAbortUBound
-                                || (exx1.Message?.StartsWith("ERROR: Query was cancelled", StringComparison.Ordinal) == true);
-
-                            if (!retriedAfterReconnect
-                                && !isCancelled
-                                && ConnectionRecoveryPolicy.IsBrokenConnection(exx1, con.State))
-                            {
-                                var recovered = bridge.TryReconnectOnce(
-                                    actualDatabaseService,
-                                    con,
-                                    localDoPooling,
-                                    keepConnectionOpenLocal,
-                                    isCancelled: false,
-                                    exx1);
-                                if (recovered is not null)
-                                {
-                                    con = recovered;
-                                    try
-                                    {
-                                        if (con.State != ConnectionState.Open)
-                                        {
-                                            con.Open();
-                                        }
-                                        ConfigureConnectionForDriver();
-                                        // The replacement connection starts with a
-                                        // fresh session; restore the server-side
-                                        // read-only switch the old one had.
-                                        ApplyReadOnlySession();
-                                    }
-                                    catch (Exception openEx)
-                                    {
-                                        _simpleLogger.TrackError(openEx, isCrash: false);
-                                        HandleStatementError(openEx, cmd, sql, currentLocalSqlNumber);
-                                        bridge.AddToHistory(
-                                            actualDatabaseService.Name,
-                                            con.Database,
-                                            cmd.CommandText,
-                                            HistoryRunStatus.Failed,
-                                            statementSw.ElapsedMilliseconds,
-                                            openEx.Message);
-                                        AuditStatement(sql, AuditOutcomes.Failed, statementSw.ElapsedMilliseconds, null, openEx.Message);
-                                        return;
-                                    }
-
-                                    bridge.AddLogMessage("Auto-recovery: reconnected once, retrying statement.", LogMessageType.ok, DateTime.Now, localTitle);
-                                    retriedAfterReconnect = true;
-                                    continue;
-                                }
-                            }
-
-                            HandleStatementError(exx1, cmd, sql, currentLocalSqlNumber);
-                            bridge.AddToHistory(
-                                actualDatabaseService.Name,
-                                con.Database,
-                                cmd.CommandText,
-                                isCancelled ? HistoryRunStatus.Cancelled : HistoryRunStatus.Failed,
-                                statementSw.ElapsedMilliseconds,
-                                exx1.Message);
-                            AuditStatement(
-                                sql,
-                                isCancelled ? AuditOutcomes.Cancelled : AuditOutcomes.Failed,
-                                statementSw.ElapsedMilliseconds,
-                                null,
-                                exx1.Message);
-                            if (!executionPlan.ContinueOnError && exx1.Message != "ERROR: Query was cancelled.")
-                            {
-                                return;
-                            }
-
-                            return;
-                        }
-                        finally
-                        {
-                            bridge.TrackQueryState(globalQueryNumber, cmd, SqlCommandState.finished);
-                        }
-                    }
-                }
-                finally
-                {
-                    currentSqlPositionInEditor += sourceStatementLength + 1;
-                }
-            }
-
-            async Task<(DbDataReader rdr, string forceAnotherOption, System.Text.RegularExpressions.Match inlineExportMatch, long? exportUpFrontRowCount)?> PrepareAndExecuteReaderAsync(DbCommand cmd, string sql)
-            {
-                string forceAnotherOption = "";
-                long? exportUpFrontRowCount = null;
-                var inlineExportMatch = SqlDocumentViewModelHelper.rxExportCsvXlsx.Match(sql);
-
-                if (inlineExportMatch.Success)
-                {
-                    forceAnotherOption = inlineExportMatch.Groups["exportName"].Value;
-                    cmd.CommandText = inlineExportMatch.Groups["sql"].Value;
-                    filePathToExport = inlineExportMatch.Groups["filePath"].Value;
-
-                    if (inlineExportMatch.Groups["options"].Value.Contains("#upFrontRowsCount true", StringComparison.OrdinalIgnoreCase))
-                    {
-                        exportUpFrontRowCount = await CountRowsForExportAsync(inlineExportMatch);
-                    }
-                }
-
-                bridge.TrackQueryState(globalQueryNumber, cmd, SqlCommandState.started);
-
-                CommandBehavior cb = CommandBehavior.SequentialAccess;
-                if (option.StartsWith(".csv", StringComparison.Ordinal))
-                {
-                    cb = CommandBehavior.Default;
-                }
-
-                var rdr = cmd.ExecuteReader(cb);
-                bridge.TrackQueryState(globalQueryNumber, cmd, SqlCommandState.executed);
-
-                if (globalQueryNumber < globalAbortUBound)
-                {
-                    rdr.Dispose();
-                    return null;
-                }
-
-                return (rdr, forceAnotherOption, inlineExportMatch, exportUpFrontRowCount);
-            }
-
-            async Task<long?> CountRowsForExportAsync(System.Text.RegularExpressions.Match inlineExportMatch)
+            async Task<long?> CountRowsForExportAsync(string innerSql)
             {
                 try
                 {
                     using var cmdX = con.CreateCommand();
                     cmdX.CommandTimeout = 60;
-                    cmdX.CommandText = $"SELECT COUNT(1) FROM ({inlineExportMatch.Groups["sql"].Value}) TMP";
+                    cmdX.CommandText = $"SELECT COUNT(1) FROM ({innerSql}) TMP";
                     var count = cmdX.ExecuteScalar() as long?;
                     bridge.AddLogMessage($"{count:N0} rows to export..", LogMessageType.ok, DateTime.Now, localTitle);
                     bridge.AddLogMessage($"command timeout is set to {new TimeSpan(0, 0, cmdX.CommandTimeout):g}", LogMessageType.ok, DateTime.Now, localTitle);
@@ -865,46 +728,6 @@ public class SqlExecutionService : ISqlExecutionService
                     _simpleLogger.LogAndShowError(ex, _messageForUserTools);
                     return null;
                 }
-            }
-
-            async Task<long?> HandleReaderResultsAsync(DbDataReader rdr, DbCommand cmd, string shortQuery, string sql, int currentLocalSqlNumber, string forceAnotherOption, System.Text.RegularExpressions.Match inlineExportMatch, long? exportUpFrontRowCount)
-            {
-                long? rowsAffected = null;
-                while (true)
-                {
-                    if (string.IsNullOrEmpty(forceAnotherOption) && option.StartsWith("Grid", StringComparison.Ordinal) && rdr.FieldCount > 0)
-                    {
-                        bridge.HandleStandardGrid(actualDatabaseService, $"{localTitle}_{currentLocalSqlNumber}", query, null, executionPlan.TabsWithRows, globalQueryNumber, rdr, cmd, shortQuery);
-                    }
-                    else if ((forceAnotherOption == "@expXlsx"
-                        || option.StartsWith(".xlsb", StringComparison.Ordinal)
-                        || option.StartsWith(".xlsx", StringComparison.Ordinal)) && !string.IsNullOrWhiteSpace(filePathToExport))
-                    {
-                        await HandleExcelExportAsync(rdr, sql);
-                    }
-                    else if ((forceAnotherOption == "@expCsv" || option.Contains(".csv", StringComparison.Ordinal) || option.StartsWith(".parquet", StringComparison.Ordinal)) && !string.IsNullOrWhiteSpace(filePathToExport))
-                    {
-                        await HandleCsvParquetExportAsync(rdr, inlineExportMatch, exportUpFrontRowCount);
-                    }
-
-                    if (rdr.RecordsAffected != -1)
-                    {
-                        rowsAffected = (rowsAffected ?? 0) + rdr.RecordsAffected;
-                        bridge.HandleAnotherResult(null, rdr);
-                    }
-
-                    if (globalQueryNumber < globalAbortUBound)
-                    {
-                        break;
-                    }
-
-                    if (!rdr.NextResult())
-                    {
-                        break;
-                    }
-                }
-
-                return rowsAffected;
             }
 
             Task HandleExcelExportAsync(DbDataReader rdr, string sql)
@@ -927,13 +750,14 @@ public class SqlExecutionService : ISqlExecutionService
                 return Task.CompletedTask;
             }
 
-            async Task HandleCsvParquetExportAsync(DbDataReader rdr, System.Text.RegularExpressions.Match inlineExportMatch, long? exportUpFrontRowCount)
+            async Task HandleCsvParquetExportAsync(DbDataReader rdr, string? inlineExportOptions, long? exportUpFrontRowCount)
             {
-                AdvancedExportOptions? opt = null;
-                if (inlineExportMatch.Success)
-                {
-                    opt = AdvancedExportOptions.ParseFromString(inlineExportMatch.Groups["options"].Value);
-                }
+                // Null means "no inline export" (helper derives defaults from the
+                // file extension); any inline match — even with empty options —
+                // parses through AdvancedExportOptions, as the legacy path did.
+                AdvancedExportOptions? opt = inlineExportOptions is null
+                    ? null
+                    : AdvancedExportOptions.ParseFromString(inlineExportOptions);
 
                 Stopwatch sw = Stopwatch.StartNew();
 

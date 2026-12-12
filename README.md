@@ -64,7 +64,7 @@ It is especially useful for:
 - **Netezza-first database support** for IBM Netezza Performance Server
 - **Excel File SQL** for `.xlsx` and `.xlsb` workbooks, with each worksheet exposed as a SQL table and exports to separate `.xlsx`/`.xlsb` result tabs
 - **Microsoft Access** `.mdb`/`.accdb` support through the local pure-.NET UCanAccess provider and a dedicated Access SQL dialect
-- **Other database engines** (Postgres, DB2, Oracle, DuckDB, MySQL) remain experimental or work in progress; SQLite is supported for native browsing, SQL execution, and SQLite-specific DDL/diagnostics
+- **Other database engines**: PostgreSQL and SQLite are stable, Oracle is advanced (live-verified on 19c and 23ai), and DB2, DuckDB and MySQL remain experimental or work in progress
 - **Self-contained ReadyToRun** release packages for deployment without a separately installed .NET runtime
 
 > The result grid, the import preview, the schema tree, the schema search and the SQL outline are rendered by the vendored owner-drawn `CellGrid`/`TreeGrid` in `source/JustyBase.Grid`. They build with the app, need no extra package or sibling checkout, and replace the former table and schema tree controls.

@@ -19,6 +19,7 @@
 		  <Private>true</Private>
 		  <ExcludeAssets>runtime</ExcludeAssets>
 	  </ProjectReference>
+	  <ProjectReference Include="$(JustyBaseLocalCoreProject)" />
   </ItemGroup>
 
 </Project>

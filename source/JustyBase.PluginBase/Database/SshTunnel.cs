@@ -1,9 +1,7 @@
 ﻿using System.Collections.Concurrent;
-using System.Diagnostics;
-using System.Net;
-using System.Net.Sockets;
-using System.Text;
 using JustyBase.PluginCommon.Models;
+using CoreArguments = JustyBase.Core.Networking.SshTunnelArguments;
+using CoreTunnel = JustyBase.Core.Networking.SshTunnel;
 
 namespace JustyBase.PluginDatabaseBase.Database;
 
@@ -14,146 +12,39 @@ public static class SshTunnelArguments
         SshTunnelOptions options, int localPort, string targetHost, int targetPort)
     {
         ArgumentNullException.ThrowIfNull(options);
-
-        var arguments = new List<string>
-        {
-            "-N",
-            "-L",
-            $"{localPort}:{targetHost}:{targetPort}",
-            "-o",
-            "ExitOnForwardFailure=yes",
-            "-o",
-            "BatchMode=yes",
-            "-o",
-            "ConnectTimeout=15",
-        };
-
-        if (options.Port > 0 && options.Port != 22)
-        {
-            arguments.Add("-p");
-            arguments.Add(options.Port.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        }
-
-        if (!string.IsNullOrWhiteSpace(options.IdentityFile))
-        {
-            arguments.Add("-i");
-            arguments.Add(options.IdentityFile.Trim());
-        }
-
-        string host = (options.Host ?? string.Empty).Trim();
-        string destination = string.IsNullOrWhiteSpace(options.UserName)
-            ? host
-            : $"{options.UserName.Trim()}@{host}";
-        arguments.Add(destination);
-        return arguments;
+        return CoreArguments.Build(ToEndpoint(options), localPort, targetHost, targetPort);
     }
 
     /// <summary>Locates the OpenSSH client: PATH first, then the Windows inbox OpenSSH location.</summary>
-    public static string? FindSshExecutable()
-    {
-        string fileName = OperatingSystem.IsWindows() ? "ssh.exe" : "ssh";
-        string? pathVariable = Environment.GetEnvironmentVariable("PATH");
-        if (!string.IsNullOrWhiteSpace(pathVariable))
-        {
-            foreach (string directory in pathVariable.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-            {
-                string candidate = Path.Combine(directory.Trim(), fileName);
-                if (File.Exists(candidate))
-                {
-                    return candidate;
-                }
-            }
-        }
+    public static string? FindSshExecutable() => CoreArguments.FindSshExecutable();
 
-        if (OperatingSystem.IsWindows())
-        {
-            string systemRoot = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-            string inbox = Path.Combine(systemRoot, "System32", "OpenSSH", fileName);
-            if (File.Exists(inbox))
-            {
-                return inbox;
-            }
-        }
-
-        string unixDefault = OperatingSystem.IsWindows() ? string.Empty : "/usr/bin/ssh";
-        return unixDefault.Length > 0 && File.Exists(unixDefault) ? unixDefault : null;
-    }
+    internal static JustyBase.Core.Networking.SshTunnelEndpoint ToEndpoint(SshTunnelOptions options) =>
+        new(options.Host, options.Port, options.UserName, options.IdentityFile);
 }
 
 /// <summary>
 /// One live <c>ssh -N -L</c> forwarding process. Starts the process, waits until the
 /// local port accepts connections, and captures stderr for diagnostics.
+/// Implementation lives in the shared <c>JustyBase.Core.Networking.SshTunnel</c>.
 /// </summary>
 public sealed class SshTunnel : IDisposable
 {
-    private static readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(15);
-
-    private readonly Process _process;
-    private readonly StringBuilder _stderr = new();
-    private readonly Lock _stderrLock = new();
+    private readonly CoreTunnel _inner;
     private bool _disposed;
 
-    private SshTunnel(Process process, int localPort)
+    private SshTunnel(CoreTunnel inner)
     {
-        _process = process;
-        LocalPort = localPort;
+        _inner = inner;
     }
 
-    public int LocalPort { get; }
+    public int LocalPort => _inner.LocalPort;
 
-    public bool IsAlive => !_disposed && !_process.HasExited;
+    public bool IsAlive => !_disposed && _inner.IsAlive;
 
     public static SshTunnel Start(SshTunnelOptions options, string targetHost, int targetPort)
     {
         ArgumentNullException.ThrowIfNull(options);
-        string host = (options.Host ?? string.Empty).Trim();
-        if (host.Length == 0)
-        {
-            throw new InvalidOperationException("SSH tunnel host is empty.");
-        }
-
-        if (string.IsNullOrWhiteSpace(targetHost) || targetPort <= 0)
-        {
-            throw new InvalidOperationException("SSH tunnel target host/port is empty.");
-        }
-
-        string executable = SshTunnelArguments.FindSshExecutable()
-            ?? throw new InvalidOperationException(
-                "OpenSSH client (ssh) was not found. Install OpenSSH or add ssh to PATH.");
-
-        int localPort = GetFreePort();
-        var startInfo = new ProcessStartInfo
-        {
-            FileName = executable,
-            RedirectStandardError = true,
-            RedirectStandardOutput = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        foreach (string argument in SshTunnelArguments.Build(options, localPort, targetHost, targetPort))
-        {
-            startInfo.ArgumentList.Add(argument);
-        }
-
-        var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
-        var tunnel = new SshTunnel(process, localPort);
-        process.ErrorDataReceived += (_, e) => tunnel.AppendStderr(e.Data);
-        process.OutputDataReceived += (_, e) => tunnel.AppendStderr(e.Data);
-        process.Start();
-        process.BeginErrorReadLine();
-        process.BeginOutputReadLine();
-
-        try
-        {
-            tunnel.WaitForListener();
-        }
-        catch
-        {
-            tunnel.Dispose();
-            throw;
-        }
-
-        return tunnel;
+        return new SshTunnel(CoreTunnel.Start(SshTunnelArguments.ToEndpoint(options), targetHost, targetPort));
     }
 
     public void Dispose()
@@ -164,85 +55,7 @@ public sealed class SshTunnel : IDisposable
         }
 
         _disposed = true;
-        try
-        {
-            if (!_process.HasExited)
-            {
-                _process.Kill(entireProcessTree: true);
-                _process.WaitForExit(2000);
-            }
-        }
-        catch (Exception ex) when (ex is InvalidOperationException
-            or System.ComponentModel.Win32Exception
-            or AggregateException
-            or NotSupportedException)
-        {
-            // Already exited between the check and Kill, or the OS refused the kill
-            // (access denied). Cleanup stays best-effort: never throw from Dispose.
-        }
-        finally
-        {
-            _process.Dispose();
-        }
-    }
-
-    private void WaitForListener()
-    {
-        DateTime deadline = DateTime.UtcNow + StartupTimeout;
-        while (DateTime.UtcNow < deadline)
-        {
-            if (_process.HasExited)
-            {
-                throw new InvalidOperationException(
-                    $"SSH tunnel exited early (code {_process.ExitCode}). {TailStderr()}".Trim());
-            }
-
-            try
-            {
-                using var client = new TcpClient();
-                client.Connect(IPAddress.Loopback, LocalPort);
-                return;
-            }
-            catch (SocketException)
-            {
-                Thread.Sleep(100);
-            }
-        }
-
-        throw new InvalidOperationException(
-            $"SSH tunnel did not start listening within {StartupTimeout.TotalSeconds:0} s. {TailStderr()}".Trim());
-    }
-
-    private void AppendStderr(string? line)
-    {
-        if (line is null)
-        {
-            return;
-        }
-
-        lock (_stderrLock)
-        {
-            _stderr.AppendLine(line);
-            if (_stderr.Length > 8192)
-            {
-                _stderr.Remove(0, _stderr.Length - 8192);
-            }
-        }
-    }
-
-    private string TailStderr()
-    {
-        lock (_stderrLock)
-        {
-            return _stderr.ToString().Trim();
-        }
-    }
-
-    private static int GetFreePort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
+        _inner.Dispose();
     }
 }
 

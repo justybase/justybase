@@ -49,6 +49,7 @@
     <JustyBaseLocalMsSqlProject>$(JustyBaseLibrariesRoot)JustyBase.NetezzaSql\JustyBase.MsSql\JustyBase.MsSql.csproj</JustyBaseLocalMsSqlProject>
     <JustyBaseLocalAccessProject>$(JustyBaseLibrariesRoot)JustyBase.NetezzaSql\JustyBase.Access\JustyBase.Access.csproj</JustyBaseLocalAccessProject>
     <JustyBaseLocalPostgresProject>$(JustyBaseLibrariesRoot)JustyBase.NetezzaSql\JustyBase.Postgres\JustyBase.Postgres.csproj</JustyBaseLocalPostgresProject>
+    <JustyBaseLocalMySqlProject>$(JustyBaseLibrariesRoot)JustyBase.NetezzaSql\JustyBase.MySql\JustyBase.MySql.csproj</JustyBaseLocalMySqlProject>
     <JustyBaseLocalAiContractsProject>$(JustyBaseLibrariesRoot)JustyBase.NetezzaSql\JustyBase.Ai.Contracts\JustyBase.Ai.Contracts.csproj</JustyBaseLocalAiContractsProject>
     <JustyBaseLocalAiProject>$(JustyBaseLibrariesRoot)JustyBase.NetezzaSql\JustyBase.Ai\JustyBase.Ai.csproj</JustyBaseLocalAiProject>
     <JustyBaseLocalAiEmbeddedProject>$(JustyBaseLibrariesRoot)JustyBase.NetezzaSql\JustyBase.Ai.Embedded\JustyBase.Ai.Embedded.csproj</JustyBaseLocalAiEmbeddedProject>

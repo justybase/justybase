@@ -1,4 +1,7 @@
-﻿using JustyBase.PluginCommon.Enums;
+﻿using JustyBase.MySql.Catalog;
+using JustyBase.MySql.Ddl;
+using JustyBase.MySql.Schema;
+using JustyBase.PluginCommon.Enums;
 using JustyBase.PluginCommon.Models;
 using JustyBase.PluginDatabaseBase.Database;
 using MySql.Data.MySqlClient;
@@ -73,23 +76,8 @@ public sealed class MySql : DatabaseService
         con.Open();
 
         using var cmd = con.CreateCommand();
-        string tableFilter = string.IsNullOrWhiteSpace(table)
-            ? string.Empty
-            : $"AND kcu.table_name = '{EscapeSqlLiteral(table)}'";
-        cmd.CommandText =
-            $"""
-            SELECT kcu.constraint_name, kcu.table_name, kcu.column_name,
-                   kcu.referenced_table_name, kcu.referenced_column_name,
-                   kcu.referenced_table_schema
-            FROM information_schema.KEY_COLUMN_USAGE kcu
-            JOIN information_schema.REFERENTIAL_CONSTRAINTS rc
-              ON rc.constraint_name = kcu.constraint_name
-             AND rc.constraint_schema = kcu.constraint_schema
-            WHERE kcu.constraint_schema = '{EscapeSqlLiteral(schema ?? string.Empty)}'
-              AND kcu.referenced_table_name IS NOT NULL
-              {tableFilter}
-            ORDER BY kcu.table_name, kcu.constraint_name, kcu.ordinal_position;
-            """;
+        cmd.CommandText = MySqlCatalogSql.ForeignKeysSql(schema ?? string.Empty,
+            string.IsNullOrWhiteSpace(table) ? null : table);
 
         using var rdr = cmd.ExecuteReader();
         while (rdr.Read())
@@ -102,13 +90,34 @@ public sealed class MySql : DatabaseService
         return BuildForeignKeys(rows);
     }
 
-    public override ValueTask GetCreateTableTextStringBuilder(StringBuilder sb, string database, string schema, string tableName, string? overrideTableName = null, string? middleCode = null, string? endingCode = null, List<string>? distOverride = null)
+    public override async ValueTask GetCreateTableTextStringBuilder(StringBuilder sb, string database, string schema, string tableName, string? overrideTableName = null, string? middleCode = null, string? endingCode = null, List<string>? distOverride = null)
     {
-        // P4: implement SHOW CREATE TABLE. Until then the host hides DDL
-        // actions, but a direct call must not crash the caller.
+        // Server-rendered DDL via the shared loader (SHOW CREATE TABLE). A direct
+        // call without a reachable server must not crash the caller.
+        try
+        {
+            using var con = GetConnection(database);
+            con.Open();
+            var ddl = await MySqlSchemaLoader.LoadCreateTableSqlAsync(con, schema, tableName).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(ddl))
+            {
+                sb.AppendLine(MySqlDdlGenerator.EnsureStatement(ddl.Trim()));
+                if (!string.IsNullOrWhiteSpace(middleCode))
+                    sb.AppendLine(middleCode);
+                if (!string.IsNullOrWhiteSpace(endingCode))
+                    sb.AppendLine(endingCode);
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            sb.Append("-- MySQL DDL for ").Append(tableName)
+                .Append(" could not be read: ").AppendLine(ex.Message);
+            return;
+        }
+
         sb.Append("-- MySQL DDL for ").Append(tableName)
-            .AppendLine(" is not implemented yet; create the table manually.");
-        return ValueTask.CompletedTask;
+            .AppendLine(" could not be read; create the table manually.");
     }
 
     protected override string DefaultDatabaseSchema => "def";
@@ -121,54 +130,32 @@ public sealed class MySql : DatabaseService
 
     protected override string? GetProceduresSql(string database, string objectFilterName)
     {
-        // The procedures catalog is not implemented yet; the host hides the group.
-        return null;
+        return MySqlCatalogSql.ProceduresSql(objectFilterName);
+    }
+
+    protected override List<(string databaseName, string defaultSchema)> GetDatabases()
+    {
+        var databases = new List<(string, string)>();
+        using var con = GetConnection(Database);
+        con.Open();
+
+        using var cmd = con.CreateCommand();
+        cmd.CommandText = MySqlCatalogSql.DatabasesSql;
+        using var rdr = cmd.ExecuteReader();
+        while (rdr.Read())
+            databases.Add((rdr.GetString(0), DefaultDatabaseSchema));
+
+        return databases;
     }
 
     protected override string GetSqlOfColumns(string dbName)
     {
-        return """
-            SELECT 
-                RF.REF_ID
-                , C.COLUMN_NAME
-                , C.COLUMN_COMMENT
-                , C.COLUMN_TYPE
-                , CASE WHEN C.IS_NULLABLE = 'NO' THEN 1 ELSE 0 END AS IS_NOT_NULL
-                , C.COLUMN_DEFAULT
-            FROM INFORMATION_SCHEMA.COLUMNS C
-            JOIN
-            (
-                SELECT 
-                    DENSE_RANK() OVER (ORDER BY I.TABLE_CATALOG, I.TABLE_SCHEMA, I.TABLE_NAME) AS REF_ID
-                    , I.TABLE_NAME
-                    , I.TABLE_COMMENT
-                    , I.TABLE_SCHEMA
-                    , I.TABLE_TYPE
-                    , '' AS OWNER
-                    , I.CREATE_TIME AS CREATEDATATIME
-                    , I.TABLE_CATALOG
-                FROM INFORMATION_SCHEMA.TABLES I
-            ) RF ON RF.TABLE_CATALOG = C.TABLE_CATALOG AND RF.TABLE_NAME = C.TABLE_NAME 
-                AND RF.TABLE_CATALOG = C.TABLE_CATALOG
-            ORDER BY C.TABLE_CATALOG,C.TABLE_SCHEMA,C.TABLE_NAME
-            """;
+        return MySqlCatalogSql.ColumnsSql;
     }
 
     protected override string GetSqlTablesAndOtherObjects(string dbName)
     {
-        return
-            """
-            SELECT 
-                DENSE_RANK() OVER (ORDER BY I.TABLE_CATALOG, I.TABLE_SCHEMA, I.TABLE_NAME) AS REF_ID
-                , I.TABLE_NAME
-                , I.TABLE_COMMENT
-                , I.TABLE_SCHEMA
-                , I.TABLE_TYPE
-                , '' AS OWNER
-                , I.CREATE_TIME AS CREATEDATATIME
-                , I.TABLE_CATALOG
-            FROM INFORMATION_SCHEMA.TABLES I
-            """;
+        return MySqlCatalogSql.ObjectsSql;
     }
 
     protected override string? GetSynonymSql(string database)

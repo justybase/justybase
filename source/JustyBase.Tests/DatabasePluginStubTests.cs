@@ -59,18 +59,17 @@ public sealed class DatabasePluginStubTests
     [Fact]
     public void ProceduresCatalog_ReturnsNullForStubEngines()
     {
-        Assert.Null(Invoke<string?>(new MySqlService(Options), "GetProceduresSql", "db", ""));
         Assert.Null(Invoke<string?>(new DuckDbService(Options), "GetProceduresSql", "db", ""));
     }
 
     [Fact]
-    public async Task MySqlCreateTableTemplate_ReturnsACommentInsteadOfThrowing()
+    public async Task MySqlCreateTableTemplate_ReturnsACommentWhenServerUnavailable()
     {
         var service = new MySqlService(Options);
 
         string sql = await service.GetCreateTableText("db", "public", "sample");
 
-        Assert.Contains("not implemented", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("could not be read", sql, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

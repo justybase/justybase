@@ -274,14 +274,15 @@ public static class DatabaseCapabilitiesCatalog
     };
 
     /// <summary>
-    /// MySQL is an experimental stub: only tables/views, query helpers and the
-    /// stateless DDL helpers (drop/rename/constraints) are usable. The
-    /// create-table template returns an explanatory comment and the procedure
-    /// and synonym catalogs are empty, so DDL/comment/procedure/synonym groups
-    /// stay hidden until P4.
+    /// <summary>
+    /// MySQL via the shared JustyBase.MySql library: catalog (tables/views/routines/
+    /// indexes/triggers), SHOW CREATE TABLE DDL and foreign keys. Comments,
+    /// synonyms, sequences and session monitor stay unavailable.
     /// </summary>
     public static DatabaseCapabilities MySql { get; } = new()
     {
+        SupportsDdl = true,
+        SupportsDdlToClipboard = true,
         SupportsExplain = true,
         SupportsFindUsages = true,
         SupportsTop100Select = true,

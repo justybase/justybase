@@ -111,8 +111,8 @@ public sealed class DatabaseCapabilitiesCatalogTests
         Assert.True(capabilities.SupportsDropObject);
         Assert.True(capabilities.SupportsConstraints);
 
-        Assert.False(capabilities.SupportsDdl);
-        Assert.False(capabilities.SupportsDdlToClipboard);
+        Assert.True(capabilities.SupportsDdl);
+        Assert.True(capabilities.SupportsDdlToClipboard);
         Assert.False(capabilities.SupportsComments);
         Assert.False(capabilities.SupportsGroomTable);
         Assert.False(capabilities.SupportsTableStatistics);

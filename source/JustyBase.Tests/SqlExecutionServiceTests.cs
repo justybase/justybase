@@ -115,4 +115,31 @@ public class SqlExecutionServiceTests
     {
         Assert.True(typeof(ISqlExecutionService).IsAssignableFrom(typeof(SqlExecutionService)));
     }
+
+    /// <summary>
+    /// Cancellation-like driver messages (user abort responses) must be
+    /// recognized so no error dialog pops and history records Cancelled:
+    /// SQLite SQLITE_INTERRUPT and both Netezza cancel responses.
+    /// </summary>
+    [Theory]
+    [InlineData("SQLite Error 9: 'interrupted'.")]
+    [InlineData("query interrupted")]
+    [InlineData("ERROR: Query was cancelled.")]
+    [InlineData("ERROR: Transaction rolled back by client")]
+    [InlineData("ERROR:  Transaction rolled back by client")]
+    public void IsCancellationLikeMessage_TrueForCancelResponses(string message)
+    {
+        Assert.True(SqlExecutionService.IsCancellationLikeMessage(message));
+    }
+
+    [Theory]
+    [InlineData("ERROR: relation does not exist")]
+    [InlineData("SQLite Error 1: 'no such table: t'")]
+    [InlineData("A timeout has occured. If you were establishing a connection")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void IsCancellationLikeMessage_FalseForOtherErrors(string? message)
+    {
+        Assert.False(SqlExecutionService.IsCancellationLikeMessage(message));
+    }
 }

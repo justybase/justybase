@@ -34,6 +34,24 @@ public class SqlExecutionService : ISqlExecutionService
         CsvParquet,
     }
 
+    /// <summary>
+    /// True for driver messages that mean "the running statement was cancelled":
+    /// Netezza server responses to a client cancel (<c>ERROR: Query was
+    /// cancelled.</c> / transaction rolled back by client, in either spacing)
+    /// and SQLite's SQLITE_INTERRUPT (<c>SQLite Error 9: 'interrupted'.</c>,
+    /// raised by <see cref="SqliteInterrupt"/>). Cancellation-like failures are
+    /// recorded as Cancelled without an error dialog — the user asked for the
+    /// stop themselves. Message matching also covers the race where the abort
+    /// bound is assigned right after <c>Cancel()</c> is issued.
+    /// </summary>
+    internal static bool IsCancellationLikeMessage(string? message) =>
+        message is not null && (
+            message.Contains("Query was cancelled", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("rolled back by client", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("query interrupted", StringComparison.OrdinalIgnoreCase)
+            || (message.Contains("SQLite", StringComparison.OrdinalIgnoreCase)
+                && message.Contains("interrupted", StringComparison.OrdinalIgnoreCase)));
+
     public SqlExecutionService(
         IGeneralApplicationData generalApplicationData,
         ISimpleLogger simpleLogger,
@@ -619,9 +637,9 @@ public class SqlExecutionService : ISqlExecutionService
                     if (failure is not null)
                     {
                         bool isCancelled = globalQueryNumber < globalAbortUBound
-                            || failure.Message.StartsWith("ERROR: Query was cancelled", StringComparison.Ordinal);
+                            || IsCancellationLikeMessage(failure.Message);
                         var errorCmd = dummyCmd ?? capturedCmd ?? CreateDummyCommand();
-                        HandleStatementError(failure, errorCmd, sql, currentLocalSqlNumber);
+                        HandleStatementError(failure, errorCmd, sql, currentLocalSqlNumber, isCancelled);
                         bridge.AddToHistory(
                             actualDatabaseService.Name,
                             con.Database,
@@ -798,10 +816,14 @@ public class SqlExecutionService : ISqlExecutionService
                 }
             }
 
-            void HandleStatementError(Exception exx1, DbCommand cmd, string sql, int currentLocalSqlNumber)
+            void HandleStatementError(Exception exx1, DbCommand cmd, string sql, int currentLocalSqlNumber, bool isCancelled = false)
             {
                 _sqlExecutionErrorStore.Record(exx1, localTitle, selectedConnectionName, selectedDatabase);
-                if (exx1.Message is not null
+                // User-initiated aborts (or cancel-like driver responses) never
+                // pop an error dialog: history/audit still record Cancelled and
+                // the error tab is still created below.
+                bool suppressDialog = isCancelled || IsCancellationLikeMessage(exx1.Message);
+                if (!suppressDialog && exx1.Message is not null
                     && exx1.Message != "ERROR: Transaction rolled back by client"
                 && !exx1.Message.StartsWith("ERROR: Query was cancelled", StringComparison.Ordinal)
                 && !exx1.Message.StartsWith("ERROR: 15 : Header precompile failed.", StringComparison.Ordinal)
@@ -826,11 +848,11 @@ public class SqlExecutionService : ISqlExecutionService
                     con.Open();
                 }
 
-                if (exx1.Message == "ERROR: Query was cancelled.")
+                if (!suppressDialog && exx1.Message == "ERROR: Query was cancelled.")
                 {
                     _messageForUserTools.ShowSimpleMessageBoxInstance(exx1.Message, "Error");
                 }
-                else
+                else if (!suppressDialog)
                 {
                     var (position, length) = actualDatabaseService.HandleExceptions(sql, exx1);
                     if (position != -1)

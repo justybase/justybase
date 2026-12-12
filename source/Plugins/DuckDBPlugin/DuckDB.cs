@@ -1,4 +1,7 @@
 ﻿using DuckDB.NET.Data;
+using JustyBase.DuckDb.Catalog;
+using JustyBase.DuckDb.Ddl;
+using JustyBase.DuckDb.Schema;
 using JustyBase.PluginCommon.Enums;
 using JustyBase.PluginCommon.Models;
 using JustyBase.PluginDatabaseBase.Database;
@@ -42,32 +45,7 @@ public sealed class DuckDB : DatabaseService
 
     protected override string GetSqlTablesAndOtherObjects(string dbName)
     {
-        return
-            """
-            SELECT
-                table_oid AS OBJECT_ID,
-                table_name AS OBJECT_NAME,
-                comment AS DESCRIPTION,
-                schema_name AS SCHEMA_NAME,
-                'BASE TABLE' AS OBJECT_TYPE,
-                '' AS OWNER,
-                NULL AS CREATEDATATIME
-            FROM duckdb_tables()
-            WHERE NOT internal AND database_name = current_database()
-
-            UNION ALL
-
-            SELECT
-                view_oid AS OBJECT_ID,
-                view_name AS OBJECT_NAME,
-                comment AS DESCRIPTION,
-                schema_name AS SCHEMA_NAME,
-                'VIEW' AS OBJECT_TYPE,
-                '' AS OWNER,
-                NULL AS CREATEDATATIME
-            FROM duckdb_views()
-            WHERE NOT internal AND database_name = current_database()
-            """;
+        return DuckDbCatalogSql.ObjectsSql;
     }
 
     protected override string? GetProceduresSql(string database, string objectFilterName)
@@ -79,12 +57,7 @@ public sealed class DuckDB : DatabaseService
 
     protected override string? GetViewsSql(string database, string objectFilterName)
     {
-        return
-        """
-        select schema_name, view_name, sql
-        from duckdb_views()
-        where not internal and database_name = current_database()
-        """;
+        return DuckDbCatalogSql.ViewsSql;
     }
 
     protected override List<(string, string)> GetDatabases()
@@ -96,7 +69,7 @@ public sealed class DuckDB : DatabaseService
             con.Open();
         }
         using var cmd = con.CreateCommand();
-        cmd.CommandText = "SELECT current_database()";
+        cmd.CommandText = DuckDbCatalogSql.CurrentDatabaseSql;
         var databaseName = cmd.ExecuteScalar() as string;
         if (!string.IsNullOrWhiteSpace(databaseName))
         {
@@ -108,19 +81,7 @@ public sealed class DuckDB : DatabaseService
 
     protected override string GetSqlOfColumns(string dbName)
     {
-        return
-            """
-                SELECT 
-                    table_oid AS OBJECT_ID
-                    , column_name
-                    , comment AS DESCRIPTION
-                    , data_type AS FULL_TYPE_NAME
-                    , NOT is_nullable AS ATTNOTNULL
-                    , column_default
-                FROM duckdb_columns()
-                WHERE NOT internal AND database_name = current_database()
-                ORDER BY table_oid, column_index
-                """;
+        return DuckDbCatalogSql.ColumnsSql;
     }
 
     protected override string? GetExternalTableSql(string database)
@@ -138,31 +99,17 @@ public sealed class DuckDB : DatabaseService
         => $"DELETE FROM {GetQuotedTwoOrTreePartName(database, schema, table)};";
     public override async ValueTask GetCreateTableTextStringBuilder(StringBuilder sb, string database, string schema, string tableName, string? overrideTableName = null, string? middleCode = null, string? endingCode = null, List<string>? distOverride = null)
     {
-        await Task.Run(() =>
+        using var conn = GetConnection(database);
+        conn.Open();
+        var ddl = await DuckDbSchemaLoader.LoadCreateTableSqlAsync(conn, schema, tableName).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(ddl))
         {
-            using var conn = GetConnection(database);
-            conn.Open();
-            using var cmd = conn.CreateCommand();
-            cmd.CommandText =
-            """
-                SELECT sql FROM duckdb_tables()
-                WHERE database_name = $database
-                    AND schema_name = $schema
-                    AND table_name = $tableName
-            """;
-            AddParameter(cmd, "database", database);
-            AddParameter(cmd, "schema", schema);
-            AddParameter(cmd, "tableName", tableName);
-            string? txt = cmd.ExecuteScalar() as string;
-            sb.Append(txt);
-        });
-    }
-
-    private static void AddParameter(DbCommand command, string name, string value)
-    {
-        var parameter = command.CreateParameter();
-        parameter.ParameterName = name;
-        parameter.Value = value;
-        command.Parameters.Add(parameter);
+            sb.Append(DuckDbDdlGenerator.EnsureStatement(ddl.Trim()));
+            sb.AppendLine();
+        }
+        if (!string.IsNullOrWhiteSpace(middleCode))
+            sb.AppendLine(middleCode);
+        if (!string.IsNullOrWhiteSpace(endingCode))
+            sb.AppendLine(endingCode);
     }
 }

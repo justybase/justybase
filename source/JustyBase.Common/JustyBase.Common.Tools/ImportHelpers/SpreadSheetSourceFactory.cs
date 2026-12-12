@@ -6,14 +6,21 @@ using System.Text;
 namespace JustyBase.Common.Tools.ImportHelpers;
 
 /// <summary>
-/// Host <see cref="IImportSourceFactory"/>: CSV goes through the shared reader adapter and
-/// Excel formats through the native SpreadSheetTasks reader (xlsb is exclusive-open).
+/// Host <see cref="IImportSourceFactory"/>: CSV goes through the shared reader adapter,
+/// Excel formats through the native SpreadSheetTasks reader (xlsb is exclusive-open), and
+/// JSON through the shared <see cref="JsonImportSource"/> from JustyBase.ImportExport.
 /// </summary>
 public sealed class SpreadSheetSourceFactory : IImportSourceFactory
 {
     public IImportSource OpenSource(string filePath, Encoding? encoding)
     {
         ArgumentNullException.ThrowIfNull(filePath);
+
+        if (filePath.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ||
+            filePath.EndsWith(".ndjson", StringComparison.OrdinalIgnoreCase))
+        {
+            return new JsonImportSource(filePath, encoding);
+        }
 
 #pragma warning disable CA2000 // ownership transferred to the returned IImportSource wrapper
         if (filePath.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase) || filePath.EndsWith(".xlsb", StringComparison.OrdinalIgnoreCase))

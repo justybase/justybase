@@ -57,6 +57,7 @@
     <Project Path="../JustyBase.NetezzaSql/JustyBase.MySql/JustyBase.MySql.csproj" />
     <Project Path="../JustyBase.NetezzaSql/JustyBase.DuckDb/JustyBase.DuckDb.csproj" />
     <Project Path="../JustyBase.NetezzaSql/JustyBase.Db2/JustyBase.Db2.csproj" />
+    <Project Path="../JustyBase.NetezzaSql/JustyBase.Oracle/JustyBase.Oracle.csproj" />
   </Folder>
   <Project Path="..\JustyBase.NetezzaSql\JustyBase.Ai.Contracts\JustyBase.Ai.Contracts.csproj" />
   <Project Path="..\JustyBase.NetezzaSql\JustyBase.Ai\JustyBase.Ai.csproj" />

@@ -2,6 +2,8 @@ using System.Data;
 using System.Data.Common;
 using System.Globalization;
 using System.Text;
+using JustyBase.Oracle.Ddl;
+using JustyBase.Oracle.Schema;
 using JustyBase.PluginCommon.Enums;
 using JustyBase.PluginDatabaseBase.Models;
 using Oracle.ManagedDataAccess.Client;
@@ -17,13 +19,23 @@ public partial class Oracle
 {
     public override async ValueTask GetCreateTableTextStringBuilder(StringBuilder sb, string database, string schema, string tableName, string? overrideTableName = null, string? middleCode = null, string? endingCode = null, List<string>? distOverride = null)
     {
-        var txt = await Task.Run(() => GetDDLOracle(schema, tableName, "TABLE"));
+        var txt = await GetDdlOrErrorAsync(async () =>
+        {
+            using var conn = GetConnection(Database, pooling: false);
+            conn.Open();
+            return await OracleSchemaLoader.LoadDdlAsync(conn, schema, overrideTableName ?? tableName, "TABLE").ConfigureAwait(false);
+        });
         sb.Append(txt);
     }
 
     public override async ValueTask GetCreateViewTextStringBuilder(StringBuilder sb, string database, string schema, string viewName)
     {
-        var txt = await Task.Run(() => GetDispatchedDdl(schema, viewName, "VIEW"));
+        var txt = await GetDdlOrErrorAsync(async () =>
+        {
+            using var conn = GetConnection(Database, pooling: false);
+            conn.Open();
+            return await OracleSchemaLoader.LoadDispatchedDdlAsync(conn, schema, viewName, "VIEW").ConfigureAwait(false);
+        });
 
         sb.Append(
             $"""
@@ -34,7 +46,12 @@ public partial class Oracle
 
     public override async ValueTask GetCreateProcedureTextStringBuilder(StringBuilder sb, string database, string schema, string procName, bool forceFreshCode = false)
     {
-        var txt = await Task.Run(() => GetDispatchedDdl(schema, procName, "PROCEDURE"));
+        var txt = await GetDdlOrErrorAsync(async () =>
+        {
+            using var conn = GetConnection(Database, pooling: false);
+            conn.Open();
+            return await OracleSchemaLoader.LoadDispatchedDdlAsync(conn, schema, procName, "PROCEDURE").ConfigureAwait(false);
+        });
 
         sb.Append(
             $"""
@@ -47,14 +64,38 @@ public partial class Oracle
 
     public override async ValueTask GetCreateIndexTextStringBuilder(StringBuilder stringBuilder, string database, string schema, string indexName)
     {
-        var txt = await Task.Run(() => GetDDLOracle(schema, indexName, "INDEX"));
+        var txt = await GetDdlOrErrorAsync(async () =>
+        {
+            using var conn = GetConnection(Database, pooling: false);
+            conn.Open();
+            return await OracleSchemaLoader.LoadDdlAsync(conn, schema, indexName, "INDEX").ConfigureAwait(false);
+        });
         stringBuilder.Append(txt);
     }
 
     public override async ValueTask GetCreateTriggerTextStringBuilder(StringBuilder stringBuilder, string database, string schema, string triggerName)
     {
-        var txt = await Task.Run(() => GetDDLOracle(schema, triggerName, "TRIGGER"));
+        var txt = await GetDdlOrErrorAsync(async () =>
+        {
+            using var conn = GetConnection(Database, pooling: false);
+            conn.Open();
+            return await OracleSchemaLoader.LoadDdlAsync(conn, schema, triggerName, "TRIGGER").ConfigureAwait(false);
+        });
         stringBuilder.Append(txt);
+    }
+
+    // Preserves the historical DBMS_METADATA error-as-text behavior: a failed
+    // DDL load surfaces its exception message as the script text.
+    private static async Task<string> GetDdlOrErrorAsync(Func<Task<string?>> load)
+    {
+        try
+        {
+            return await load().ConfigureAwait(false) ?? string.Empty;
+        }
+        catch (Exception ex)
+        {
+            return ex.Message;
+        }
     }
 
     public override async ValueTask GetCreateSynonymTextStringBuilder(
@@ -86,7 +127,12 @@ public partial class Oracle
             return;
         }
 
-        string ddl = await Task.Run(() => GetDDLOracle(schema, synonymName, "SYNONYM"));
+        string ddl = await GetDdlOrErrorAsync(async () =>
+        {
+            using var conn = GetConnection(Database, pooling: false);
+            conn.Open();
+            return await OracleSchemaLoader.LoadDdlAsync(conn, schema, synonymName, "SYNONYM").ConfigureAwait(false);
+        });
         stringBuilder.Append(
             ddl.Contains("CREATE", StringComparison.OrdinalIgnoreCase)
                 ? ddl
@@ -138,111 +184,8 @@ public partial class Oracle
         return $"{prefix}_BAK_{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
     }
 
-    // Resolves every ALL_OBJECTS type that shares the object name and asks
-    // DBMS_METADATA for each scriptable one (package/type specs before their
-    // bodies); falls back to the caller's type when the lookup finds nothing
-    // (preserving the historical behavior for views/procedures).
-    private string GetDispatchedDdl(string schema, string objectName, string fallbackDbmsType)
-    {
-        List<string> objectTypes = GetDbmsObjectTypes(schema, objectName);
-        if (objectTypes.Count == 0)
-        {
-            return GetDDLOracle(schema, objectName, fallbackDbmsType);
-        }
-
-        // Oracle stores a package (or object type) as two ALL_OBJECTS rows with
-        // the same name: the spec and its body. GET_DDL('PACKAGE') returns only
-        // the spec, so emit both parts in declaration order.
-        var parts = new List<string>(objectTypes.Count);
-        foreach (string objectType in objectTypes)
-        {
-            string? dbmsType = objectType switch
-            {
-                "PACKAGE" => "PACKAGE",
-                "PACKAGE BODY" => "PACKAGE_BODY",
-                "TYPE" => "TYPE",
-                "TYPE BODY" => "TYPE_BODY",
-                "FUNCTION" => "FUNCTION",
-                "TRIGGER" => "TRIGGER",
-                "MATERIALIZED VIEW" => "MATERIALIZED_VIEW",
-                "VIEW" => "VIEW",
-                "PROCEDURE" => "PROCEDURE",
-                _ => null,
-            };
-            if (dbmsType is not null)
-            {
-                parts.Add(GetDDLOracle(schema, objectName, dbmsType));
-            }
-        }
-
-        return parts.Count == 0
-            ? GetDDLOracle(schema, objectName, fallbackDbmsType)
-            : string.Join("\n\n", parts);
-    }
-
-    private List<string> GetDbmsObjectTypes(string schema, string objectName)
-    {
-        var objectTypes = new List<string>();
-        try
-        {
-            using DbConnection conn = GetConnection(Database, false);
-            conn.Open();
-            using DbCommand cmd = conn.CreateCommand();
-            if (cmd is OracleCommand oracleCommand)
-            {
-                oracleCommand.BindByName = true;
-            }
-
-            cmd.CommandText =
-                """
-                SELECT OBJECT_TYPE
-                FROM ALL_OBJECTS
-                WHERE UPPER(OWNER) = UPPER(:owner)
-                  AND UPPER(OBJECT_NAME) = UPPER(:name)
-                  AND OBJECT_TYPE IN ('TABLE','VIEW','MATERIALIZED VIEW','PROCEDURE','FUNCTION','PACKAGE','PACKAGE BODY','TYPE','TYPE BODY','TRIGGER','INDEX','SEQUENCE','SYNONYM')
-                ORDER BY CASE OBJECT_TYPE
-                    WHEN 'PACKAGE' THEN 0
-                    WHEN 'PACKAGE BODY' THEN 1
-                    WHEN 'TYPE' THEN 2
-                    WHEN 'TYPE BODY' THEN 3
-                    ELSE 4
-                END, OBJECT_TYPE
-                """;
-            DbParameter ownerParameter = cmd.CreateParameter();
-            ownerParameter.ParameterName = "owner";
-            ownerParameter.DbType = DbType.String;
-            ownerParameter.Value = schema;
-            cmd.Parameters.Add(ownerParameter);
-
-            DbParameter nameParameter = cmd.CreateParameter();
-            nameParameter.ParameterName = "name";
-            nameParameter.DbType = DbType.String;
-            nameParameter.Value = objectName;
-            cmd.Parameters.Add(nameParameter);
-            using DbDataReader reader = cmd.ExecuteReader();
-            while (reader.Read())
-            {
-                objectTypes.Add(reader.GetString(0));
-            }
-        }
-        catch (Exception)
-        {
-            objectTypes.Clear();
-        }
-
-        return objectTypes;
-    }
-
     private static string EscapeSqlLiteralValue(string value)
         => value.Replace("'", "''", StringComparison.Ordinal);
-
-    private static string ReadDdlScalar(object? value) => value switch
-    {
-        null => "",
-        string text => text,
-        OracleClob clob => clob.Value,
-        _ => value.ToString() ?? "",
-    };
 
     public override string GetRefreshMaterializedViewText(string database, string schema, string materializedViewName)
     {
@@ -319,186 +262,18 @@ public partial class Oracle
 
     public override async ValueTask GetCreatePartitionTextStringBuilder(StringBuilder stringBuilder, string database, string schema, string partitionName)
     {
-        var txt = await Task.Run(() => BuildPartitionScript(schema, partitionName));
-        stringBuilder.Append(txt);
-    }
-
-    // Builds an ALTER TABLE ... ADD PARTITION script from live partition
-    // metadata. partitionName follows the host convention "TABLE.PARTITION"
-    // when available; a bare partition name is resolved by lookup.
-    private string BuildPartitionScript(string schema, string partitionName)
-    {
-        string tableFilter = string.Empty;
-        string partitionFilter = partitionName;
-        int dot = partitionName.IndexOf('.');
-        if (dot > 0)
-        {
-            tableFilter = partitionName[..dot].Trim('"');
-            partitionFilter = partitionName[(dot + 1)..].Trim('"');
-        }
-
         try
         {
-            using DbConnection conn = GetConnection(Database, pooling: false);
+            using var conn = GetConnection(Database, pooling: false);
             conn.Open();
-
-            using (DbCommand cmd = conn.CreateCommand())
-            {
-                if (cmd is OracleCommand oracleCommand)
-                {
-                    oracleCommand.BindByName = true;
-                }
-
-                cmd.CommandText = """
-                    SELECT TABLE_NAME, PARTITION_NAME, HIGH_VALUE, TABLESPACE_NAME
-                    FROM ALL_TAB_PARTITIONS
-                    WHERE UPPER(TABLE_OWNER) = UPPER(:p_owner)
-                      AND (:p_table IS NULL OR UPPER(TABLE_NAME) = UPPER(:p_table))
-                      AND UPPER(PARTITION_NAME) = UPPER(:p_part)
-                    """;
-                AddBind(cmd, "p_owner", schema);
-                AddBind(cmd, "p_table", tableFilter);
-                AddBind(cmd, "p_part", partitionFilter);
-                using DbDataReader reader = cmd.ExecuteReader();
-                if (reader.Read())
-                {
-                    string table = reader.GetString(0);
-                    string partition = reader.GetString(1);
-                    string highValue = reader.IsDBNull(2) ? "MAXVALUE" : reader.GetString(2);
-                    string tablespace = reader.IsDBNull(3) ? string.Empty : reader.GetString(3);
-                    string partitioningType = GetPartitioningType(conn, schema, table);
-                    string qualified = GetQuotedTwoOrTreePartName(null, schema, table, force: true);
-                    string tablespaceSuffix = string.IsNullOrWhiteSpace(tablespace)
-                        ? string.Empty
-                        : $" TABLESPACE {QuoteNameIfNeeded(tablespace)}";
-                    string valuesClause = partitioningType switch
-                    {
-                        "LIST" => $"VALUES ({highValue})",
-                        "HASH" => string.Empty,
-                        _ => $"VALUES LESS THAN ({highValue})",
-                    };
-                    return
-                        $"-- Partition {partition} of {qualified} ({partitioningType} partitioning; existing bound: {highValue}).\n" +
-                        $"ALTER TABLE {qualified} ADD PARTITION {QuoteNameIfNeeded(partition)} {valuesClause}{tablespaceSuffix};\n";
-                }
-            }
-
-            using (DbCommand cmd = conn.CreateCommand())
-            {
-                if (cmd is OracleCommand oracleCommand)
-                {
-                    oracleCommand.BindByName = true;
-                }
-
-                cmd.CommandText = """
-                    SELECT TABLE_NAME, PARTITION_NAME, SUBPARTITION_NAME, HIGH_VALUE, TABLESPACE_NAME
-                    FROM ALL_TAB_SUBPARTITIONS
-                    WHERE UPPER(TABLE_OWNER) = UPPER(:p_owner)
-                      AND (:p_table IS NULL OR UPPER(TABLE_NAME) = UPPER(:p_table))
-                      AND UPPER(SUBPARTITION_NAME) = UPPER(:p_part)
-                    """;
-                AddBind(cmd, "p_owner", schema);
-                AddBind(cmd, "p_table", tableFilter);
-                AddBind(cmd, "p_part", partitionFilter);
-                using DbDataReader reader = cmd.ExecuteReader();
-                if (reader.Read())
-                {
-                    string table = reader.GetString(0);
-                    string partition = reader.GetString(1);
-                    string subpartition = reader.GetString(2);
-                    string highValue = reader.IsDBNull(3) ? "MAXVALUE" : reader.GetString(3);
-                    string tablespace = reader.IsDBNull(4) ? string.Empty : reader.GetString(4);
-                    string qualified = GetQuotedTwoOrTreePartName(null, schema, table, force: true);
-                    string tablespaceSuffix = string.IsNullOrWhiteSpace(tablespace)
-                        ? string.Empty
-                        : $" TABLESPACE {QuoteNameIfNeeded(tablespace)}";
-                    string subpartitioningType = GetPartitioningType(conn, schema, table, subpartition: true);
-                    string valuesClause = subpartitioningType switch
-                    {
-                        "LIST" => $" VALUES ({highValue})",
-                        "HASH" => string.Empty,
-                        _ => $" VALUES LESS THAN ({highValue})",
-                    };
-                    return
-                        $"-- Subpartition {subpartition} of {qualified}.{partition} ({subpartitioningType} subpartitioning; existing bound: {highValue}).\n" +
-                        $"ALTER TABLE {qualified} MODIFY PARTITION {QuoteNameIfNeeded(partition)} ADD SUBPARTITION {QuoteNameIfNeeded(subpartition)}{valuesClause}{tablespaceSuffix};\n";
-                }
-            }
-
-            return $"-- Partition {partitionName} was not found in schema {schema}.";
+            var partition = await OracleSchemaLoader.LoadPartitionAsync(conn, schema, partitionName).ConfigureAwait(false);
+            stringBuilder.Append(partition is null
+                ? $"-- Partition {partitionName} was not found in schema {schema}."
+                : OracleDdlGenerator.CreatePartitionScript(partition));
         }
         catch (Exception ex)
         {
-            return ex.Message;
-        }
-    }
-
-    private string GetPartitioningType(DbConnection conn, string schema, string table, bool subpartition = false)
-    {
-        try
-        {
-            using DbCommand cmd = conn.CreateCommand();
-            if (cmd is OracleCommand oracleCommand)
-            {
-                oracleCommand.BindByName = true;
-            }
-
-            // Column name is chosen from two constants, never user input.
-            string column = subpartition ? "SUBPARTITIONING_TYPE" : "PARTITIONING_TYPE";
-            cmd.CommandText = $"""
-                SELECT {column} FROM ALL_PART_TABLES
-                WHERE UPPER(OWNER) = UPPER(:p_owner) AND UPPER(TABLE_NAME) = UPPER(:p_table)
-                """;
-            AddBind(cmd, "p_owner", schema);
-            AddBind(cmd, "p_table", table);
-            string? type = cmd.ExecuteScalar() as string;
-            return string.IsNullOrWhiteSpace(type) ? "RANGE" : type;
-        }
-        catch (DbException)
-        {
-            return "RANGE";
-        }
-    }
-
-    private static void AddBind(DbCommand cmd, string name, string? value)
-    {
-        DbParameter parameter = cmd.CreateParameter();
-        parameter.ParameterName = name;
-        parameter.DbType = DbType.String;
-        parameter.Value = string.IsNullOrEmpty(value) ? DBNull.Value : value;
-        cmd.Parameters.Add(parameter);
-    }
-
-    private string GetDDLOracle(string schema, string objectName, string type)
-    {
-        string sql = $"SELECT DBMS_METADATA.GET_DDL('{EscapeSqlLiteralValue(type)}', '{EscapeSqlLiteralValue(objectName)}', '{EscapeSqlLiteralValue(schema)}') FROM DUAL";
-        try
-        {
-            using DbConnection conn = GetConnection(Database, false);
-            conn.Open();
-
-            // Pretty, semicolon-terminated output for the editor tab. These are
-            // session transform parameters; DDL connections are not pooled, so
-            // the settings cannot leak into other work.
-            using (DbCommand transform = conn.CreateCommand())
-            {
-                transform.CommandText =
-                    """
-                    BEGIN
-                        DBMS_METADATA.SET_TRANSFORM_PARAM(DBMS_METADATA.SESSION_TRANSFORM, 'PRETTY', TRUE);
-                        DBMS_METADATA.SET_TRANSFORM_PARAM(DBMS_METADATA.SESSION_TRANSFORM, 'SQLTERMINATOR', TRUE);
-                    END;
-                    """;
-                transform.ExecuteNonQuery();
-            }
-
-            using DbCommand cmd = conn.CreateCommand();
-            cmd.CommandText = sql;
-            return ReadDdlScalar(cmd.ExecuteScalar());
-        }
-        catch (Exception ex)
-        {
-            return ex.Message;
+            stringBuilder.Append(ex.Message);
         }
     }
 }

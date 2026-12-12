@@ -246,11 +246,41 @@ public sealed class RunnerStatementBackend(
         }
         finally
         {
-            reader?.Dispose();
+            // Dispose must never mask the statement outcome: after a cancel or a
+            // broken connection, some drivers (Netezza) drain remaining rows on
+            // reader dispose and throw transport errors from the dead socket.
+            try
+            {
+                reader?.Dispose();
+            }
+            catch (Exception)
+            {
+                // Swallowed: disposal failure after cancel/failure is expected noise.
+            }
+
             foreach (var command in commands)
-                command.Dispose();
+            {
+                try
+                {
+                    command.Dispose();
+                }
+                catch (Exception)
+                {
+                    // Swallowed, see above.
+                }
+            }
+
             if (ownsConnection)
-                connection.Dispose();
+            {
+                try
+                {
+                    connection.Dispose();
+                }
+                catch (Exception)
+                {
+                    // Swallowed, see above.
+                }
+            }
         }
     }
 

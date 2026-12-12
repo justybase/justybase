@@ -90,14 +90,7 @@ public class SqlExecutionStateService : ISqlExecutionStateService
             {
                 if (kvp.Value == SqlCommandState.started)
                 {
-                    try
-                    {
-                        kvp.Key.Cancel();
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.TrackError(ex, isCrash: false);
-                    }
+                    CancelCommand(kvp.Key);
                 }
             }
         }
@@ -112,14 +105,7 @@ public class SqlExecutionStateService : ISqlExecutionStateService
             {
                 if (kvp.Value == SqlCommandState.started)
                 {
-                    try
-                    {
-                        kvp.Key.Cancel();
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.TrackError(ex, isCrash: false);
-                    }
+                    CancelCommand(kvp.Key);
                 }
             }
         }
@@ -129,5 +115,20 @@ public class SqlExecutionStateService : ISqlExecutionStateService
         await Task.Delay(500);
 
         _queriesDic.Clear();
+    }
+
+    private void CancelCommand(DbCommand cmd)
+    {
+        try
+        {
+            cmd.Cancel();
+            // Microsoft.Data.Sqlite's Cancel() is a no-op; interrupt the SQLite
+            // statement at the native level so Abort works there too.
+            SqliteInterrupt.TryInterrupt(cmd.Connection);
+        }
+        catch (Exception ex)
+        {
+            _logger.TrackError(ex, isCrash: false);
+        }
     }
 }

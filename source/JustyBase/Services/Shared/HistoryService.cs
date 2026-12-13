@@ -1,28 +1,75 @@
 ﻿using System.Text.Json;
+using System.Text.Json.Serialization;
 using JustyBase.Common.Contracts;
 using JustyBase.Common.Models;
 using JustyBase.PluginCommon.Contracts;
-using System.Text.Json.Serialization;
+// Type aliases (not the namespace import): the Core HistoryEntry would clash
+// with the Avalonia HistoryEntry model used by the public surface below.
+using CoreHistoryEntry = JustyBase.Core.History.HistoryEntry;
+using HistoryEntryIds = JustyBase.Core.History.HistoryEntryIds;
+using HistoryRunStatusValues = JustyBase.Core.History.HistoryRunStatusValues;
+using JsonLinesHistoryStore = JustyBase.Core.History.JsonLinesHistoryStore;
 
 namespace JustyBase.Common.Services;
 
-public sealed class HistoryService(
-    IGeneralApplicationData generalApplicationData,
-    ISimpleLogger? simpleLogger = null)
+/// <summary>
+/// SQL execution history over the shared <see cref="JsonLinesHistoryStore"/>
+/// (<c>history.jsonl</c> next to the legacy files). On first load, when the JSON-lines
+/// file does not exist yet, the legacy framed file (<c>history.dat.zst</c>) plus its
+/// favorites/runs sidecars are migrated once (age-filtered by
+/// <c>Config.LimitHistoryMonths</c>, deterministic ids, run meta merged); the legacy
+/// files are left untouched as a backup. The public surface (entries, filtering,
+/// favorites, <see cref="HistoryChanged"/>) is unchanged from the framed-file era.
+/// </summary>
+public sealed class HistoryService
 {
-    private readonly IGeneralApplicationData _generalApplicationData = generalApplicationData;
-    private readonly ISimpleLogger _simpleLogger = simpleLogger ?? ISimpleLogger.EmptyLogger;
-    private readonly HistoryFileStore _historyFileStore = new(
-        IGeneralApplicationData.HistoryDatFilePath,
-        Path.Combine(Path.GetDirectoryName(IGeneralApplicationData.HistoryDatFilePath)!, "history.favorites.json"),
-        Path.Combine(Path.GetDirectoryName(IGeneralApplicationData.HistoryDatFilePath)!, "history.runs.json"));
+    private readonly IGeneralApplicationData _generalApplicationData;
+    private readonly ISimpleLogger _simpleLogger;
+    private readonly HistoryFileStore _legacyStore;
+    private readonly string _legacyDatPath;
+    private readonly string _favoritesPath;
+    private readonly string _runsPath;
+    private readonly JsonLinesHistoryStore _store;
 
     private List<HistoryEntry>? _historyEntries;
-    private HashSet<string>? _favoriteKeys;
-    private Dictionary<string, HistoryRunMeta>? _runMetaByKey;
+    private readonly Dictionary<HistoryEntry, Guid> _idsByEntry = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>Monotonic timestamps so FavoriteKey stays unique under coarse DateTime.Now resolution.</summary>
+    /// <summary>Monotonic timestamps so entry identity stays unique under coarse DateTime.Now resolution.</summary>
     private DateTime _lastHistoryDateTime = DateTime.MinValue;
+
+    private readonly Lock _sync = new();
+
+    public HistoryService(
+        IGeneralApplicationData generalApplicationData,
+        ISimpleLogger? simpleLogger = null)
+        : this(
+            generalApplicationData,
+            simpleLogger,
+            IGeneralApplicationData.HistoryDatFilePath,
+            Path.Combine(Path.GetDirectoryName(IGeneralApplicationData.HistoryDatFilePath)!, "history.favorites.json"),
+            Path.Combine(Path.GetDirectoryName(IGeneralApplicationData.HistoryDatFilePath)!, "history.runs.json"),
+            Path.Combine(Path.GetDirectoryName(IGeneralApplicationData.HistoryDatFilePath)!, "history.jsonl"))
+    {
+    }
+
+    internal HistoryService(
+        IGeneralApplicationData generalApplicationData,
+        ISimpleLogger? simpleLogger,
+        string historyDatPath,
+        string favoritesPath,
+        string runsPath,
+        string jsonlPath)
+    {
+        _generalApplicationData = generalApplicationData ?? throw new ArgumentNullException(nameof(generalApplicationData));
+        _simpleLogger = simpleLogger ?? ISimpleLogger.EmptyLogger;
+        _legacyDatPath = historyDatPath;
+        _favoritesPath = favoritesPath;
+        _runsPath = runsPath;
+        _legacyStore = new HistoryFileStore(historyDatPath, favoritesPath, runsPath);
+        _store = new JsonLinesHistoryStore(jsonlPath);
+    }
+
+    private string JsonlPath => _store.FilePath;
 
     public event EventHandler? HistoryChanged;
 
@@ -68,76 +115,116 @@ public sealed class HistoryService(
     {
         get
         {
-            if (_historyEntries is null)
+            lock (_sync)
             {
-                LoadFromFileToList();
+                EnsureLoadedLocked();
+                return _historyEntries;
             }
-            return _historyEntries;
         }
     }
 
     private bool Loaded => _historyEntries is not null;
-    private readonly Lock _sync = new();
 
-    private string FavoritesFilePath =>
-        Path.Combine(Path.GetDirectoryName(IGeneralApplicationData.HistoryDatFilePath)!, "history.favorites.json");
-
-    private string RunsMetaFilePath =>
-        Path.Combine(Path.GetDirectoryName(IGeneralApplicationData.HistoryDatFilePath)!, "history.runs.json");
-
-    private void LoadFromFileToList()
+    private void EnsureLoadedLocked()
     {
-        lock (_sync)
+        if (Loaded) // load only one time
         {
-            if (Loaded) // load only one time
+            return;
+        }
+
+        _historyEntries = [];
+
+        try
+        {
+            MigrateLegacyIfNeededLocked();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            _simpleLogger.TrackError(ex, isCrash: false);
+        }
+
+        foreach (var core in _store.Entries)
+        {
+            var entry = ToAvaloniaEntry(core);
+            _historyEntries.Add(entry);
+            _idsByEntry[entry] = core.Id;
+            if (entry.Date > _lastHistoryDateTime)
             {
-                return;
+                _lastHistoryDateTime = entry.Date;
             }
-            _historyEntries = [];
-            IReadOnlyList<HistoryFileRecord> records = [];
+        }
+    }
+
+    /// <summary>
+    /// One-time migration of the framed legacy file + sidecars into the JSON-lines store.
+    /// Runs only while <c>history.jsonl</c> does not exist; the legacy files stay untouched.
+    /// </summary>
+    private void MigrateLegacyIfNeededLocked()
+    {
+        if (File.Exists(JsonlPath))
+        {
+            return;
+        }
+
+        if (!File.Exists(_legacyDatPath))
+        {
+            return;
+        }
+
+        IReadOnlyList<HistoryFileRecord> records = _legacyStore.Load();
+        if (records.Count == 0)
+        {
+            return;
+        }
+
+        var favoriteKeys = LoadFavoriteKeysUnlocked();
+        var runMeta = LoadRunMetaUnlocked();
+        var cutoff = DateTime.Now.AddMonths(-ReadLimitHistoryMonths());
+
+        var migrated = new List<CoreHistoryEntry>();
+        foreach (HistoryFileRecord record in records)
+        {
             try
             {
-                records = _historyFileStore.Load();
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
-            {
-                _simpleLogger.TrackError(ex, isCrash: false);
-            }
-
-            _favoriteKeys = LoadFavoriteKeysUnlocked();
-            _runMetaByKey = LoadRunMetaUnlocked();
-
-            foreach (HistoryFileRecord record in records)
-            {
-                try
+                var logDateTime = DateTime.FromBinary(record.DateBinary);
+                if (logDateTime < cutoff)
                 {
-                    var logDateTime = DateTime.FromBinary(record.DateBinary);
-                    var entry = new HistoryEntry()
-                    {
-                        Date = logDateTime,
-                        Database = record.Database,
-                        Connection = record.Connection,
-                        SQL = record.Sql
-                    };
-                    if (logDateTime >= DateTime.Now.AddMonths(-_generalApplicationData.Config.LimitHistoryMonths))
-                    {
-                        entry.IsFavorite = _favoriteKeys.Contains(entry.FavoriteKey);
-                        ApplyRunMetaUnlocked(entry);
-                        _historyEntries.Add(entry);
-                        if (entry.Date > _lastHistoryDateTime)
-                        {
-                            _lastHistoryDateTime = entry.Date;
-                        }
-                    }
+                    continue;
                 }
-                catch (ArgumentException)
-                {
-                    // Ignore an invalid record while keeping all other records available.
-                }
-            }
 
-            PruneRunMetaToLiveEntriesUnlocked();
+                // Legacy favorite/run-meta keys were derived in-process; recompute the same
+                // key (FavoriteKey formula) to match the sidecars during this one migration.
+                string favoriteKey = $"{record.DateBinary}|{record.Connection}|{record.Database}|{record.Sql.GetHashCode(StringComparison.Ordinal)}";
+                runMeta.TryGetValue(favoriteKey, out var meta);
+
+                migrated.Add(new CoreHistoryEntry(
+                    HistoryEntryIds.FromStableKey($"{record.DateBinary}|{record.Connection}|{record.Database}|{record.Sql}"),
+                    new DateTimeOffset(logDateTime),
+                    record.Sql,
+                    ConnectionName: record.Connection,
+                    DatabaseName: record.Database,
+                    IsFavorite: favoriteKeys.Contains(favoriteKey),
+                    DurationMs: meta?.DurationMs,
+                    Status: meta is null ? null : ToCoreStatus(meta.Status),
+                    ErrorMessage: meta?.ErrorMessage));
+            }
+            catch (ArgumentException)
+            {
+                // Ignore an invalid record while keeping all other records available.
+            }
         }
+
+        if (migrated.Count > 0)
+        {
+            _store.Import(migrated);
+        }
+    }
+
+    private int ReadLimitHistoryMonths()
+    {
+        // Defensive: test doubles may leave Config null; production always sets it.
+        var config = _generalApplicationData.Config;
+        return config is null ? 6 : Math.Max(0, config.LimitHistoryMonths);
     }
 
     public void AddHistoryEntry(
@@ -151,15 +238,10 @@ public sealed class HistoryService(
         bool raiseChanged;
         lock (_sync)
         {
-            var currentDateTime = NextUniqueHistoryTimestampUnlocked();
-            _historyFileStore.Append(new HistoryFileRecord
-            {
-                DateBinary = currentDateTime.ToBinary(),
-                Sql = sql,
-                Database = baza,
-                Connection = connectioName,
-            });
+            bool wasLoaded = Loaded;
+            EnsureLoadedLocked();
 
+            var currentDateTime = NextUniqueHistoryTimestampUnlocked();
             var entry = new HistoryEntry()
             {
                 Date = currentDateTime,
@@ -171,24 +253,12 @@ public sealed class HistoryService(
                 ErrorMessage = errorMessage,
             };
 
-            if (status != HistoryRunStatus.Unknown || durationMs is not null || !string.IsNullOrWhiteSpace(errorMessage))
-            {
-                _runMetaByKey ??= LoadRunMetaUnlocked();
-                _runMetaByKey[entry.FavoriteKey] = new HistoryRunMeta
-                {
-                    Status = status,
-                    DurationMs = durationMs,
-                    ErrorMessage = errorMessage,
-                };
-                SaveRunMetaUnlocked();
-            }
+            var id = IdForEntry(entry);
+            _store.Add(ToCoreEntry(entry, id));
+            _historyEntries!.Add(entry);
+            _idsByEntry[entry] = id;
 
-            raiseChanged = Loaded;
-            if (Loaded)
-            {
-                entry.IsFavorite = (_favoriteKeys ??= []).Contains(entry.FavoriteKey);
-                _historyEntries!.Add(entry);
-            }
+            raiseChanged = wasLoaded;
         }
 
         if (raiseChanged)
@@ -217,18 +287,29 @@ public sealed class HistoryService(
         ArgumentNullException.ThrowIfNull(entry);
         lock (_sync)
         {
-            _favoriteKeys ??= LoadFavoriteKeysUnlocked();
+            EnsureLoadedLocked();
             entry.IsFavorite = isFavorite;
-            if (isFavorite)
+
+            if (_idsByEntry.TryGetValue(entry, out var id)
+                && _store.SetFavorite(id, isFavorite))
             {
-                _favoriteKeys.Add(entry.FavoriteKey);
+                return;
+            }
+
+            // Entry not tracked by this service (constructed elsewhere): persist it by its
+            // deterministic id so the flag survives, mirroring the old sidecar behavior.
+            id = IdForEntry(entry);
+            if (_store.Entries.Any(e => e.Id == id))
+            {
+                _store.SetFavorite(id, isFavorite);
             }
             else
             {
-                _favoriteKeys.Remove(entry.FavoriteKey);
+                _store.Add(ToCoreEntry(entry, id));
+                InsertSortedLocked(entry);
             }
 
-            SaveFavoriteKeysUnlocked();
+            _idsByEntry[entry] = id;
         }
     }
 
@@ -240,7 +321,7 @@ public sealed class HistoryService(
 
     /// <summary>
     /// Ensures each new history row gets a DateTime strictly greater than the previous one,
-    /// so FavoriteKey (derived from Date) cannot collide when DateTime.Now resolution is coarse.
+    /// so entry identity (derived from Date) cannot collide when DateTime.Now resolution is coarse.
     /// </summary>
     private DateTime NextUniqueHistoryTimestampUnlocked()
     {
@@ -254,50 +335,65 @@ public sealed class HistoryService(
         return now;
     }
 
-    private void ApplyRunMetaUnlocked(HistoryEntry entry)
+    private void InsertSortedLocked(HistoryEntry entry)
     {
-        if (_runMetaByKey is null || !_runMetaByKey.TryGetValue(entry.FavoriteKey, out var meta))
-        {
-            return;
-        }
-
-        entry.Status = meta.Status;
-        entry.DurationMs = meta.DurationMs;
-        entry.ErrorMessage = meta.ErrorMessage;
+        int index = _historyEntries!.FindLastIndex(e => e.Date <= entry.Date) + 1;
+        _historyEntries.Insert(index, entry);
     }
 
-    private void PruneRunMetaToLiveEntriesUnlocked()
+    /// <summary>Stable identity for one entry: the migration formula over its legacy fields.</summary>
+    private static Guid IdForEntry(HistoryEntry entry)
+        => HistoryEntryIds.FromStableKey($"{entry.Date.ToBinary()}|{entry.Connection}|{entry.Database}|{entry.SQL}");
+
+    private static CoreHistoryEntry ToCoreEntry(HistoryEntry entry, Guid id) => new(
+        id,
+        new DateTimeOffset(entry.Date),
+        entry.SQL,
+        ConnectionName: entry.Connection,
+        DatabaseName: entry.Database,
+        IsFavorite: entry.IsFavorite,
+        DurationMs: entry.DurationMs,
+        Status: ToCoreStatus(entry.Status),
+        ErrorMessage: entry.ErrorMessage);
+
+    private static HistoryEntry ToAvaloniaEntry(CoreHistoryEntry core) => new()
     {
-        if (_runMetaByKey is null || _historyEntries is null || _runMetaByKey.Count == 0)
-        {
-            return;
-        }
+        Date = core.CreatedAt.LocalDateTime,
+        Database = core.DatabaseName ?? string.Empty,
+        Connection = core.ConnectionName ?? string.Empty,
+        SQL = core.Sql,
+        IsFavorite = core.IsFavorite,
+        Status = FromCoreStatus(core.Status),
+        DurationMs = core.DurationMs,
+        ErrorMessage = core.ErrorMessage,
+    };
 
-        var liveKeys = _historyEntries.Select(e => e.FavoriteKey).ToHashSet(StringComparer.Ordinal);
-        var stale = _runMetaByKey.Keys.Where(k => !liveKeys.Contains(k)).ToList();
-        if (stale.Count == 0)
-        {
-            return;
-        }
+    private static string? ToCoreStatus(HistoryRunStatus status) => status switch
+    {
+        HistoryRunStatus.Success => HistoryRunStatusValues.Success,
+        HistoryRunStatus.Failed => HistoryRunStatusValues.Failed,
+        HistoryRunStatus.Cancelled => HistoryRunStatusValues.Cancelled,
+        _ => null,
+    };
 
-        foreach (var key in stale)
-        {
-            _runMetaByKey.Remove(key);
-        }
-
-        SaveRunMetaUnlocked();
-    }
+    private static HistoryRunStatus FromCoreStatus(string? status) => status?.ToLowerInvariant() switch
+    {
+        HistoryRunStatusValues.Success => HistoryRunStatus.Success,
+        HistoryRunStatusValues.Failed => HistoryRunStatus.Failed,
+        HistoryRunStatusValues.Cancelled => HistoryRunStatus.Cancelled,
+        _ => HistoryRunStatus.Unknown,
+    };
 
     private HashSet<string> LoadFavoriteKeysUnlocked()
     {
         try
         {
-            if (!File.Exists(FavoritesFilePath))
+            if (!File.Exists(_favoritesPath))
             {
                 return new HashSet<string>(StringComparer.Ordinal);
             }
 
-            var json = File.ReadAllText(FavoritesFilePath);
+            var json = File.ReadAllText(_favoritesPath);
             var list = JsonSerializer.Deserialize(json, HistoryJsonContext.Default.ListString) ?? [];
             return new HashSet<string>(list, StringComparer.Ordinal);
         }
@@ -307,30 +403,16 @@ public sealed class HistoryService(
         }
     }
 
-    private void SaveFavoriteKeysUnlocked()
-    {
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(FavoritesFilePath)!);
-            var json = JsonSerializer.Serialize(_favoriteKeys?.ToList() ?? [], HistoryJsonContext.Default.ListString);
-            File.WriteAllText(FavoritesFilePath, json);
-        }
-        catch
-        {
-            // favorites are best-effort sidecar
-        }
-    }
-
     private Dictionary<string, HistoryRunMeta> LoadRunMetaUnlocked()
     {
         try
         {
-            if (!File.Exists(RunsMetaFilePath))
+            if (!File.Exists(_runsPath))
             {
                 return new Dictionary<string, HistoryRunMeta>(StringComparer.Ordinal);
             }
 
-            var json = File.ReadAllText(RunsMetaFilePath);
+            var json = File.ReadAllText(_runsPath);
             var list = JsonSerializer.Deserialize(json, HistoryJsonContext.Default.ListHistoryRunMetaRecord) ?? [];
             var dict = new Dictionary<string, HistoryRunMeta>(StringComparer.Ordinal);
             foreach (var record in list)
@@ -356,27 +438,6 @@ public sealed class HistoryService(
         }
     }
 
-    private void SaveRunMetaUnlocked()
-    {
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(RunsMetaFilePath)!);
-            var list = (_runMetaByKey ?? []).Select(kv => new HistoryRunMetaRecord
-            {
-                Key = kv.Key,
-                Status = kv.Value.Status,
-                DurationMs = kv.Value.DurationMs,
-                ErrorMessage = kv.Value.ErrorMessage,
-            }).ToList();
-            var json = JsonSerializer.Serialize(list, HistoryJsonContext.Default.ListHistoryRunMetaRecord);
-            File.WriteAllText(RunsMetaFilePath, json);
-        }
-        catch
-        {
-            // run meta is best-effort sidecar
-        }
-    }
-
     private sealed class HistoryRunMeta
     {
         public HistoryRunStatus Status { get; set; }
@@ -388,10 +449,13 @@ public sealed class HistoryService(
     {
         [JsonPropertyName("Key")]
         public string Key { get; set; } = "";
+
         [JsonPropertyName("Status")]
         public HistoryRunStatus Status { get; set; }
+
         [JsonPropertyName("DurationMs")]
         public long? DurationMs { get; set; }
+
         [JsonPropertyName("ErrorMessage")]
         public string? ErrorMessage { get; set; }
     }

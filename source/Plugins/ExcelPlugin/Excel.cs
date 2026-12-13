@@ -1,5 +1,5 @@
-using DuckDB.NET.Data;
 using JustyBase.Common.Tools.ImportHelpers;
+using JustyBase.DriverIpc;
 using JustyBase.ImportExport.Import;
 using JustyBase.PluginCommon.Enums;
 using JustyBase.PluginCommon.Models;
@@ -40,7 +40,7 @@ public sealed class Excel : DatabaseService
     {
         string sourcePath = ResolveSourcePath(databaseName);
         string materializedPath = EnsureMaterialized(sourcePath);
-        return new DuckDBConnection($"Data Source={materializedPath}");
+        return RemoteDbConnection.Connect("duckdb", $"Data Source={materializedPath}");
     }
 
     protected override List<(string databaseName, string defaultSchema)> GetDatabases()
@@ -136,7 +136,7 @@ public sealed class Excel : DatabaseService
     {
         string sourcePath = ResolveSourcePath(database);
         string materializedPath = EnsureMaterialized(sourcePath);
-        await using var connection = new DuckDBConnection($"Data Source={materializedPath}");
+        await using var connection = RemoteDbConnection.Connect("duckdb", $"Data Source={materializedPath}");
         await connection.OpenAsync().ConfigureAwait(false);
         await using var command = connection.CreateCommand();
         command.CommandText = "SELECT sql FROM duckdb_tables() WHERE schema_name = 'main' AND table_name = ?";
@@ -198,7 +198,7 @@ public sealed class Excel : DatabaseService
                 $"justybase-excel-{sourceHash}-{Guid.NewGuid():N}.duckdb");
 
             TryDelete(materializedPath);
-            using (var connection = new DuckDBConnection($"Data Source={materializedPath}"))
+            using (var connection = RemoteDbConnection.Connect("duckdb", $"Data Source={materializedPath}"))
             {
                 connection.Open();
                 try
@@ -224,7 +224,7 @@ public sealed class Excel : DatabaseService
         }
     }
 
-    private void LoadWorkbook(DuckDBConnection connection, string sourcePath)
+    private void LoadWorkbook(DbConnection connection, string sourcePath)
     {
         var factory = new SpreadSheetSourceFactory();
         string[] sheetNames;
@@ -268,7 +268,7 @@ public sealed class Excel : DatabaseService
     }
 
     private static void CreateSheetTable(
-        DuckDBConnection connection,
+        DbConnection connection,
         string sheetName,
         IReadOnlyList<string> headers,
         IReadOnlyList<DetectedImportColumnType> types)
@@ -281,7 +281,7 @@ public sealed class Excel : DatabaseService
     }
 
     private static void InsertRows(
-        DuckDBConnection connection,
+        DbConnection connection,
         string sheetName,
         IReadOnlyList<string> headers,
         IDataReader reader)

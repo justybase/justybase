@@ -6,7 +6,9 @@
 		<Copyright>JustyBaseTeam</Copyright>
 	</PropertyGroup>
 	<ItemGroup>
-	  <PackageReference Include="MySql.Data" Version="26.10.0" />
+		<!-- MySQL runs out-of-process in the justybase-driver-host-mysql sidecar
+		     (JustyBase.DriverIpc); no ADO.NET driver is linked into the host. -->
+		<ProjectReference Include="$(JustyBaseLocalDriverIpcProject)" />
 	</ItemGroup>
 	<ItemGroup>
 		<ProjectReference Include="..\..\JustyBase.PluginBase\JustyBase.PluginBase.csproj">

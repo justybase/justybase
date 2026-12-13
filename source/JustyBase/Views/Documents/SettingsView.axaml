@@ -223,6 +223,14 @@
 						</StackPanel>
 					</TreeViewItem.Header>
 				</TreeViewItem>
+				<TreeViewItem Tag="Extensions">
+					<TreeViewItem.Header>
+						<StackPanel Orientation="Horizontal">
+							<PathIcon Classes="settings-nav-icon" Data="{StaticResource FormaterIconPath}" />
+							<TextBlock Classes="settings-nav-label" Text="Database extensions" />
+						</StackPanel>
+					</TreeViewItem.Header>
+				</TreeViewItem>
 												<TreeViewItem Tag="Results" IsExpanded="True">
 					<TreeViewItem.Header>
 						<StackPanel Orientation="Horizontal">
@@ -804,6 +812,41 @@
 						<TextBlock Classes="row-title" Text="VS Code / Copilot (.vscode/mcp.json)" />
 						<TextBox IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" Height="110" FontFamily="Consolas,Courier New,monospace" FontSize="12" Text="{Binding McpCopilotConfigText}" />
 					</StackPanel>
+				</StackPanel>
+			</Border>
+		</StackPanel>
+
+		<!-- Database extensions -->
+		<StackPanel Name="Extensions" Spacing="4" IsVisible="False">
+			<TextBlock Classes="page-title" Text="Database extensions" />
+			<TextBlock Classes="section-caption" Text="DRIVER HOSTS (OUT-OF-PROCESS)" />
+			<Border Classes="settings-card">
+				<StackPanel>
+					<TextBlock Classes="row-desc" Text="Heavy database drivers run in separate driver-host processes and are downloaded on demand — they are not part of the application installer. Install an extension to enable its database engine; removing it frees the disk space again." TextWrapping="Wrap" />
+					<ItemsControl ItemsSource="{Binding DriverExtensions}">
+						<ItemsControl.ItemTemplate>
+							<DataTemplate>
+								<Grid Classes="settings-row" ColumnDefinitions="*,Auto,Auto">
+									<StackPanel Grid.Column="0">
+										<TextBlock Classes="row-title" Text="{Binding DisplayName}" />
+										<TextBlock Classes="row-desc" Text="{Binding Description}" TextWrapping="Wrap" />
+										<TextBlock Classes="row-desc" Text="{Binding StateText}" />
+									</StackPanel>
+									<Button Grid.Column="1" Content="Install" Margin="4,0"
+									        IsVisible="{Binding CanInstall}"
+									        IsEnabled="{Binding !IsBusy}"
+									        Command="{Binding $parent[UserControl].DataContext.InstallDriverExtensionCommand}"
+									        CommandParameter="{Binding Id}" />
+									<Button Grid.Column="2" Content="Remove" Margin="4,0"
+									        IsVisible="{Binding IsInstalled}"
+									        IsEnabled="{Binding !IsBusy}"
+									        Command="{Binding $parent[UserControl].DataContext.RemoveDriverExtensionCommand}"
+									        CommandParameter="{Binding Id}" />
+								</Grid>
+							</DataTemplate>
+						</ItemsControl.ItemTemplate>
+					</ItemsControl>
+					<TextBlock Classes="row-desc" Foreground="Red" Text="{Binding DriverExtensionError}" TextWrapping="Wrap" />
 				</StackPanel>
 			</Border>
 		</StackPanel>

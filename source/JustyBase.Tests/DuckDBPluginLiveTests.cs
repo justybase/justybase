@@ -9,9 +9,19 @@ namespace JustyBase.Tests;
 
 public sealed class DuckDBPluginLiveTests
 {
+    // DuckDB runs out-of-process (justybase-driver-host-duckdb sidecar); the
+    // plugin resolves it through JUSTYBASE_DRIVER_HOST_DUCKDB in tests.
+    // Missing sidecar = soft-skip, mirroring the live-test pattern.
+    private static bool DuckDbSidecarAvailable()
+    {
+        var env = Environment.GetEnvironmentVariable("JUSTYBASE_DRIVER_HOST_DUCKDB");
+        return !string.IsNullOrWhiteSpace(env) && File.Exists(env);
+    }
+
     [Fact]
     public async Task DuckDBPlugin_OpensFixtureAndCachesTablesViewsAndColumns()
     {
+        if (!DuckDbSidecarAvailable()) return;
         string root = Path.Combine(Path.GetTempPath(), $"justybase-duckdb-test-{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
         string databasePath = Path.Combine(root, "metadata-fixture.duckdb");

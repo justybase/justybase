@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Database extensions (Settings → Database extensions): MySQL, DuckDB and Excel-file engines now run out-of-process in NativeAOT driver-host sidecars (`justybase-driver-host-mysql` / `-duckdb`) installed on demand instead of being linked into the application. The plugins speak the shared `JustyBase.DriverIpc` protocol (stdio managed / TCP attach) through a remote ADO.NET connection, so the installers no longer ship `duckdb.dll` or the MySQL driver. Install or remove an extension from the new settings page; without it, connections of that engine report a clear "install the extension" hint.
+
 ## [1.5.0-rc.1] - 2026-12-13
 
 Release candidate for the shared-core consolidation cycle (Etapy 1–3), the MCP server, and the built-in chat removal. Local installer artifacts built and smoke-tested on installed copies (Full + Slim); multi-platform GitHub release not yet cut.

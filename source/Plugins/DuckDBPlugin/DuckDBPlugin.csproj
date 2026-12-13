@@ -6,7 +6,9 @@
 		<Copyright>JustyBaseTeam</Copyright>
 	</PropertyGroup>
 	<ItemGroup>
-	  <PackageReference Include="DuckDB.NET.Data.Full" Version="1.5.6.1" />
+		<!-- DuckDB runs out-of-process in the justybase-driver-host-duckdb sidecar
+		     (JustyBase.DriverIpc); the native engine is not shipped in the installer. -->
+		<ProjectReference Include="$(JustyBaseLocalDriverIpcProject)" />
 	</ItemGroup>
 	<ItemGroup>
 		<ProjectReference Include="..\..\JustyBase.PluginBase\JustyBase.PluginBase.csproj">

@@ -90,6 +90,7 @@ public partial class SettingsViewModel : DocumentBaseVM, IDisposable
         ReloadSettings();
         CleanDataFolderCommand = new RelayCommand(ClearDataFolder);
         InitializeTheme();
+        RefreshDriverExtensions();
     }
 
 

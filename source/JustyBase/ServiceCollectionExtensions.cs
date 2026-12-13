@@ -6,6 +6,7 @@ using JustyBase.Common.Contracts;
 using JustyBase.Common.Helpers;
 using JustyBase.Common.Services;
 using JustyBase.Core.Database;
+using JustyBase.DriverIpc;
 using JustyBase.Helpers;
 using JustyBase.Helpers.Interactions;
 using JustyBase.PluginCommon.Contracts;
@@ -49,6 +50,12 @@ public static class ServiceCollectionExtensions
         collection.AddSingleton<IEncryptionHelper, WindowsLinuxEncryptionHelper>();
         collection.AddSingleton<IThemeManager, FluentThemeManager>();
         collection.AddSingleton<IOtherHelpers, OtherHelpers>();
+        // Out-of-process driver hosts (MySQL/DuckDB sidecars) installed on demand
+        // under <config>/extensions; plugins resolve them through the locator.
+        var databaseExtensions = new DatabaseExtensionService(
+            Path.Combine(IGeneralApplicationData.ConfigDirectoryEvo, "extensions"));
+        collection.AddSingleton(databaseExtensions);
+        DriverSidecarLocator.InstalledPathResolver = id => databaseExtensions.GetInstalledExePath(id);
         collection.AddSingleton<HostSimpleLogger>(sp =>
             new FileSimpleLogger(
                 IGeneralApplicationData.LogsPath,

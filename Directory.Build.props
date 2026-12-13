@@ -56,6 +56,7 @@
     <JustyBaseLocalAiContractsProject>$(JustyBaseLibrariesRoot)JustyBase.NetezzaSql\JustyBase.Ai.Contracts\JustyBase.Ai.Contracts.csproj</JustyBaseLocalAiContractsProject>
     <JustyBaseLocalAiEmbeddedProject>$(JustyBaseLibrariesRoot)JustyBase.NetezzaSql\JustyBase.Ai.Embedded\JustyBase.Ai.Embedded.csproj</JustyBaseLocalAiEmbeddedProject>
     <JustyBaseLocalMcpProject>$(JustyBaseLibrariesRoot)JustyBase.NetezzaSql\JustyBase.Mcp\JustyBase.Mcp.csproj</JustyBaseLocalMcpProject>
+    <JustyBaseLocalDriverIpcProject>$(JustyBaseLibrariesRoot)JustyBase.NetezzaSql\JustyBase.DriverIpc\JustyBase.DriverIpc.csproj</JustyBaseLocalDriverIpcProject>
     <JustyBaseLocalUCanAccessProject>$(JustyBaseLibrariesRoot)JustyBase.UCanAccessCs\src\UCanAccess\UCanAccess.csproj</JustyBaseLocalUCanAccessProject>
     <JustyBaseLocalUCanAccessCryptoProject>$(JustyBaseLibrariesRoot)JustyBase.UCanAccessCs\src\UCanAccess.AccessCrypto\UCanAccess.AccessCrypto.csproj</JustyBaseLocalUCanAccessCryptoProject>
     <!-- Managed DB2 driver and IBM.Data.Db2 compatibility API, restored from NuGet. -->

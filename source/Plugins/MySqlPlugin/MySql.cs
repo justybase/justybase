@@ -3,8 +3,8 @@ using JustyBase.MySql.Ddl;
 using JustyBase.MySql.Schema;
 using JustyBase.PluginCommon.Enums;
 using JustyBase.PluginCommon.Models;
+using JustyBase.DriverIpc;
 using JustyBase.PluginDatabaseBase.Database;
-using MySql.Data.MySqlClient;
 using System.Data.Common;
 using System.Text;
 
@@ -29,42 +29,57 @@ public sealed class MySql : DatabaseService
     {
         databaseName ??= Database;
 
-        var cb = new MySqlConnectionStringBuilder
-        {
-            Database = databaseName
-        };
+        // The MySQL driver itself runs out-of-process in the
+        // justybase-driver-host-mysql sidecar (Settings -> Database extensions);
+        // the connection string is built by hand because the host no longer
+        // references any MySQL ADO.NET assembly. MySqlConnector (inside the
+        // sidecar) accepts these key names and SslMode enum names verbatim.
+        static string Q(string value) =>
+            value.Contains(';') || value.Contains('=') || value.Contains('"') || value.Trim() != value
+                ? "\"" + value.Replace("\"", "\"\"", StringComparison.Ordinal) + "\""
+                : value;
+
+        string server;
+        string port;
         int index = Ip.IndexOf(':');
         if (index != -1)
         {
-            cb.Server = Ip[..index];
-            cb.Port = uint.Parse(Ip[(index + 1)..]);
+            server = Ip[..index];
+            port = Ip[(index + 1)..];
         }
         else
         {
-            cb.Server = Ip;
-            cb.Port = uint.Parse(Port);
+            server = Ip;
+            port = Port;
         }
 
-        cb.UserID = Username;
-        cb.Password = Password;
+        var parts = new List<string>
+        {
+            $"Server={Q(server)}",
+            $"Port={port}",
+        };
+        if (!string.IsNullOrWhiteSpace(databaseName)) parts.Add($"Database={Q(databaseName)}");
+        parts.Add($"User ID={Q(Username)}");
+        parts.Add($"Password={Q(Password)}");
+        parts.Add("Pooling=false");
         if (!string.IsNullOrWhiteSpace(SslMode))
         {
-            MySqlSslMode? mapped = SslMode.Trim().ToLowerInvariant() switch
+            var mapped = SslMode.Trim().ToLowerInvariant() switch
             {
-                "disable" => MySqlSslMode.Disabled,
-                "prefer" => MySqlSslMode.Preferred,
-                "require" => MySqlSslMode.Required,
-                "verifyca" => MySqlSslMode.VerifyCA,
-                "verifyfull" => MySqlSslMode.VerifyFull,
+                "disable" => "Disabled",
+                "prefer" => "Preferred",
+                "require" => "Required",
+                "verifyca" => "VerifyCA",
+                "verifyfull" => "VerifyFull",
                 _ => null,
             };
-            if (mapped is { } sslMode)
+            if (mapped is not null)
             {
-                cb.SslMode = sslMode;
+                parts.Add($"SslMode={mapped}");
             }
         }
 
-        Connection = new MySqlConnection(cb.ConnectionString);
+        Connection = RemoteDbConnection.Connect("mysql", string.Join(';', parts));
 
         return Connection;
     }

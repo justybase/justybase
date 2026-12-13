@@ -1,4 +1,4 @@
-﻿using DuckDB.NET.Data;
+﻿using JustyBase.DriverIpc;
 using JustyBase.DuckDb.Catalog;
 using JustyBase.DuckDb.Ddl;
 using JustyBase.DuckDb.Schema;
@@ -32,12 +32,14 @@ public sealed class DuckDB : DatabaseService
             var dataSource = string.IsNullOrWhiteSpace(Database) || Database.Equals(":memory:", StringComparison.OrdinalIgnoreCase)
                 ? ":memory:?cache=shared"
                 : Database;
-            Connection = new DuckDBConnection(@$"Data Source={dataSource}");
+            // DuckDB engine lives in the justybase-driver-host-duckdb sidecar
+            // (Settings -> Database extensions), not in this process.
+            Connection = RemoteDbConnection.Connect("duckdb", @$"Data Source={dataSource}");
         }
         else
         {
             databaseName ??= Database;
-            Connection = new DuckDBConnection(@$"Data Source={Ip}\{databaseName}.db");
+            Connection = RemoteDbConnection.Connect("duckdb", @$"Data Source={Ip}\{databaseName}.db");
         }
 
         return Connection;

@@ -149,6 +149,7 @@
 		<ProjectReference Include="$(JustyBaseLocalAiContractsProject)" />
 		<ProjectReference Include="$(JustyBaseLocalAiEmbeddedProject)" Condition="'$(EnableAi)' == 'true'" />
 		<ProjectReference Include="$(JustyBaseLocalMcpProject)" />
+		<ProjectReference Include="$(JustyBaseLocalDriverIpcProject)" />
 	</ItemGroup>
 	<ItemGroup Condition="'$(EnableAi)' != 'true'">
 		<!--

@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel;
+using JustyBase.Core.Results;
 using JustyBase.Models;
 
 namespace JustyBase.Services.ResultGrid;
@@ -184,7 +185,7 @@ public static class ResultGridGroupPlanBuilder
     /// creates one group object and the grid one row-group-info per distinct value, which is
     /// what made grouping 100k rows take seconds. Category and status columns stay far below it.
     /// </summary>
-    public const int DefaultGroupLimit = 5_000;
+    public const int DefaultGroupLimit = ResultGroupPlan.DefaultGroupLimit;
 
     /// <summary>
     /// Default cap on the group headers handed to the grid across all levels. A low-cardinality
@@ -193,7 +194,7 @@ public static class ResultGridGroupPlanBuilder
     /// status then by a near-unique id used to lose every status after the first one because
     /// that group alone exhausted the budget.
     /// </summary>
-    public const int DefaultHeaderLimit = 250_000;
+    public const int DefaultHeaderLimit = ResultGroupPlan.DefaultHeaderLimit;
 
     /// <summary>
     /// Orders <paramref name="rows"/> by the grouping keys, then records the group boundaries
@@ -248,82 +249,57 @@ public static class ResultGridGroupPlanBuilder
 
         // The row window is decided by the top-level group budget alone: cutting rows because
         // a nested level opened many headers would hide whole top-level groups (statuses).
-        Scan scan = ScanGroups(
+        // The scan/window/trim computation itself lives in the shared Core plan.
+        var selectors = groupColumnIndices
+            .Select(ResultGridGroupingFactory.CreateGroupKeySelector)
+            .ToArray();
+        var computation = ResultGroupPlan.Compute(
             orderedRows,
-            groupColumnIndices,
+            selectors,
+            ResultGridGroupKeyComparer.Instance,
             groupLimit,
+            headerLimit,
             cancellationToken);
 
-        IReadOnlyList<int> appliedLevels = TrimLevels(
-            groupColumnIndices,
-            scan.VisibleHeadersPerLevel,
-            headerLimit);
-
-        int visibleHeaders = 0;
-        for (int level = 0; level < appliedLevels.Count; level++)
+        var appliedLevels = new int[computation.AppliedLevelCount];
+        for (int i = 0; i < appliedLevels.Length; i++)
         {
-            visibleHeaders += scan.VisibleHeadersPerLevel[level];
+            appliedLevels[i] = groupColumnIndices[i];
         }
 
-        List<TableRow> viewRows = scan.WindowRows >= orderedRows.Count
+        int visibleHeaders = 0;
+        for (int level = 0; level < appliedLevels.Length; level++)
+        {
+            visibleHeaders += computation.VisibleHeadersPerLevel[level];
+        }
+
+        List<TableRow> viewRows = computation.WindowRows >= orderedRows.Count
             ? orderedRows
-            : orderedRows.GetRange(0, scan.WindowRows);
+            : orderedRows.GetRange(0, computation.WindowRows);
+
+        var keys = new List<object>(computation.Groups.Count);
+        var starts = new int[computation.Groups.Count];
+        var counts = new int[computation.Groups.Count];
+        for (int i = 0; i < computation.Groups.Count; i++)
+        {
+            keys.Add(computation.Groups[i].KeyValues[0]!);
+            starts[i] = computation.Groups[i].StartRow;
+            counts[i] = computation.Groups[i].Count;
+        }
 
         return new ResultGridGroupPlan(
             orderedRows,
             viewRows,
             appliedLevels,
             groupColumnIndices,
-            scan.StartRows,
-            scan.Counts,
-            scan.Keys,
-            scan.VisibleGroups,
+            starts,
+            counts,
+            keys,
+            computation.VisibleGroups,
             visibleHeaders);
     }
 
-    /// <summary>
-    /// Longest prefix of <paramref name="levels"/> whose headers fit <paramref name="headerLimit"/>.
-    /// Level 0 is always kept: a grouping with no headers at all is not a grouping. The rows are
-    /// ordered by every requested level, which is also a valid order for any prefix, so dropping
-    /// a deeper level never requires re-ordering.
-    /// </summary>
-    private static IReadOnlyList<int> TrimLevels(
-        IReadOnlyList<int> levels,
-        int[] visibleHeadersPerLevel,
-        int headerLimit)
-    {
-        if (headerLimit <= 0 || levels.Count <= 1)
-        {
-            return levels;
-        }
-
-        int kept = 0;
-        int total = 0;
-        while (kept < levels.Count)
-        {
-            int next = total + visibleHeadersPerLevel[kept];
-            if (kept > 0 && next > headerLimit)
-            {
-                break;
-            }
-
-            total = next;
-            kept++;
-        }
-
-        if (kept == levels.Count)
-        {
-            return levels;
-        }
-
-        var applied = new int[kept];
-        for (int i = 0; i < kept; i++)
-        {
-            applied[i] = levels[i];
-        }
-
-        return applied;
-    }
+    // Boundary scan, window cut and level trimming live in the shared Core ResultGroupPlan.
 
     /// <summary>
     /// Orders rows by the grouped columns level by level. When a column was sorted, that
@@ -346,153 +322,22 @@ public static class ResultGridGroupPlanBuilder
             return source;
         }
 
-        IOrderedEnumerable<TableRow>? ordered = null;
-        foreach (int columnIndex in groupColumnIndices)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
+        // Sorting by the key (not the row) is both cheaper and a total order, so equal
+        // keys stay adjacent and one key can never produce two headers. The shared Core
+        // ordering applies the per-level comparers (the grouped column that was sorted
+        // flips its level) and the innermost row sort.
+        var selectors = groupColumnIndices
+            .Select(ResultGridGroupingFactory.CreateGroupKeySelector)
+            .ToArray();
+        var comparers = groupColumnIndices
+            .Select(columnIndex => (IComparer<object?>)ResultGridGroupingFactory.CreateGroupKeyComparer(
+                columnIndex == sortColumn ? sortDirection : ListSortDirection.Ascending))
+            .ToArray();
+        IComparer<TableRow>? innermost = sortColumn >= 0 && !ContainsColumn(groupColumnIndices, sortColumn)
+            ? ResultGridGroupingFactory.CreateRowComparer(sortColumn, sortDirection)
+            : null;
 
-            // Sorting by the key (not the row) is both cheaper and a total order, so equal
-            // keys stay adjacent and one key can never produce two headers.
-            IComparer<object> keyComparer = ResultGridGroupingFactory.CreateGroupKeyComparer(
-                columnIndex == sortColumn ? sortDirection : ListSortDirection.Ascending);
-            Func<TableRow, object> keySelector = ResultGridGroupingFactory.CreateGroupKeySelector(columnIndex);
-            ordered = ordered is null
-                ? source.OrderBy(keySelector, keyComparer)
-                : ordered.ThenBy(keySelector, keyComparer);
-        }
-
-        if (sortColumn >= 0 && !ContainsColumn(groupColumnIndices, sortColumn))
-        {
-            IComparer<TableRow> sortComparer =
-                ResultGridGroupingFactory.CreateRowComparer(sortColumn, sortDirection);
-            ordered = ordered!.ThenBy(static row => row, sortComparer);
-        }
-
-        return ordered!.ToList();
-    }
-
-    /// <summary>Result of the single grouping scan.</summary>
-    private readonly record struct Scan(
-        List<object> Keys,
-        int[] StartRows,
-        int[] Counts,
-        int[] VisibleHeadersPerLevel,
-        int VisibleGroups,
-        int WindowRows);
-
-    /// <summary>
-    /// Walks the ordered rows once and, in the same pass:
-    /// <list type="bullet">
-    /// <item>records the key, start row and row count of every top-level group;</item>
-    /// <item>counts the group headers each visible top-level group opens on every level, so the
-    /// caller can fit the levels into the header budget without another pass;</item>
-    /// <item>closes the view window before the first top-level group that would exceed the group
-    /// budget, so the grid never materializes more groups than it can render smoothly.</item>
-    /// </list>
-    /// The scan keeps running after the window closes because the whole result's group counts
-    /// are what the status line reports.
-    /// </summary>
-    private static Scan ScanGroups(
-        List<TableRow> ordered,
-        IReadOnlyList<int> groupColumnIndices,
-        int groupLimit,
-        CancellationToken cancellationToken)
-    {
-        int levels = groupColumnIndices.Count;
-        int count = ordered.Count;
-        List<object> keys = [];
-        List<int> starts = [];
-        List<int> counts = [];
-        int[] groupHeaders = new int[levels];
-        int[] visibleHeadersPerLevel = new int[levels];
-        object?[] previousKeys = new object?[levels];
-        bool hasPrevious = false;
-        bool windowOpen = true;
-        int visibleGroups = 0;
-        int windowRows = count;
-
-        for (int i = 0; i < count; i++)
-        {
-            if ((i & 0x3FF) == 0)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-            }
-
-            // Because the rows are ordered by every level, the first level whose key differs is
-            // where the new group chain starts: every deeper level is a new group as well.
-            int firstChanged = 0;
-            if (hasPrevious)
-            {
-                while (firstChanged < levels &&
-                       ResultGridGroupKeyComparer.Instance.Equals(
-                           previousKeys[firstChanged]!,
-                           ResultGridGroupingFactory.GetGroupKeyValue(ordered[i], groupColumnIndices[firstChanged])))
-                {
-                    firstChanged++;
-                }
-            }
-
-            bool startsTopLevelGroup = !hasPrevious || firstChanged == 0;
-            if (startsTopLevelGroup)
-            {
-                if (hasPrevious && windowOpen)
-                {
-                    // The previous top-level group is complete: only now can the window decide
-                    // whether it fits, because its header count is only known at its end.
-                    if (groupLimit > 0 && visibleGroups + 1 > groupLimit)
-                    {
-                        windowOpen = false;
-                        windowRows = starts[starts.Count - 1];
-                    }
-                    else
-                    {
-                        visibleGroups++;
-                        for (int level = 0; level < levels; level++)
-                        {
-                            visibleHeadersPerLevel[level] += groupHeaders[level];
-                        }
-                    }
-                }
-
-                Array.Clear(groupHeaders);
-                keys.Add(ResultGridGroupingFactory.GetGroupKeyValue(ordered[i], groupColumnIndices[0]));
-                starts.Add(i);
-                counts.Add(0);
-            }
-
-            counts[counts.Count - 1] = i - starts[starts.Count - 1] + 1;
-
-            // A new top level always opens a full chain of headers (one per level); a change
-            // deeper inside a top-level group opens only the levels below it.
-            if (firstChanged < levels)
-            {
-                for (int level = firstChanged; level < levels; level++)
-                {
-                    groupHeaders[level]++;
-                    previousKeys[level] = ResultGridGroupingFactory.GetGroupKeyValue(ordered[i], groupColumnIndices[level]);
-                }
-            }
-
-            hasPrevious = true;
-        }
-
-        if (windowOpen && hasPrevious)
-        {
-            if (groupLimit > 0 && visibleGroups + 1 > groupLimit)
-            {
-                windowRows = starts[starts.Count - 1];
-            }
-            else
-            {
-                visibleGroups++;
-                for (int level = 0; level < levels; level++)
-                {
-                    visibleHeadersPerLevel[level] += groupHeaders[level];
-                }
-            }
-        }
-
-        return new Scan(keys, starts.ToArray(), counts.ToArray(), visibleHeadersPerLevel, visibleGroups, windowRows);
+        return ResultGroupPlan.OrderRows(source, selectors, comparers, innermost, cancellationToken);
     }
 
     private static bool ContainsColumn(IReadOnlyList<int> columns, int column)

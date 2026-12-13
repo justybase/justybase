@@ -409,27 +409,24 @@ public sealed class ResultGridVirtualGrouping
     {
         var root = new GroupNode(null, "", -1, 0);
         var current = new GroupNode[levels.Count];
-        var lastKeys = new object?[levels.Count];
-        bool hasPrevious = false;
+
+        // Boundary walk (first changed level per row) is the shared Core scan; this method
+        // only turns the boundaries into the group tree the virtual layout renders.
+        var selectors = levels
+            .Select(columnIndex => (Func<TableRow, object?>)(row => ResultGridGroupingFactory.GetGroupKeyValue(row, columnIndex)))
+            .ToArray();
+        int[] changedLevels = JustyBase.Core.Results.ResultGroupPlan.ComputeChangedLevels(rows, selectors);
 
         for (int i = 0; i < rows.Count; i++)
         {
             TableRow row = rows[i];
-            int changed = 0;
-            if (hasPrevious)
-            {
-                while (changed < levels.Count &&
-                       Equals(lastKeys[changed], ResultGridGroupingFactory.GetGroupKeyValue(row, levels[changed])))
-                {
-                    changed++;
-                }
-            }
+            int changed = changedLevels[i];
 
             GroupNode parent = root;
             for (int level = 0; level < levels.Count; level++)
             {
                 object? key = ResultGridGroupingFactory.GetGroupKeyValue(row, levels[level]);
-                if (!hasPrevious || level >= changed)
+                if (level >= changed)
                 {
                     string prefix = level == 0 ? string.Empty : current[level - 1]!.Path + "/";
                     var node = new GroupNode(
@@ -444,13 +441,11 @@ public sealed class ResultGridVirtualGrouping
                     current[level] = node;
                 }
 
-                lastKeys[level] = key;
                 parent = current[level]!;
                 parent.Count++;
             }
 
             owners[row] = (current[^1]!, i);
-            hasPrevious = true;
         }
 
         return root;

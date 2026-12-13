@@ -1,9 +1,12 @@
 using System.Data.Common;
 using JustyBase.Common.Contracts;
+using JustyBase.Core.DataCopy;
 using JustyBase.PluginCommon.Contracts;
 using JustyBase.PluginCommon.Enums;
 using JustyBase.PluginCommon.Models;
 using JustyBase.Services.Documents;
+using CoreColumn = JustyBase.Core.DataCopy.DataCopyColumn;
+using CoreSourceColumn = JustyBase.Core.DataCopy.DataCopySourceColumn;
 
 namespace JustyBase.Services.DataCopy;
 
@@ -33,12 +36,12 @@ public sealed record DataCopyResult(long RowsCopied, TimeSpan Elapsed);
 /// Streaming copies between saved connections. Values stay in the host process and
 /// every destination value is bound as a parameter, so rows never pass through the UI.
 /// The target table can be created from the source column types; existing tables map
-/// columns by name.
+/// columns by name. The copy itself runs on the shared
+/// <see cref="JustyBase.Core.DataCopy.DataCopyEngine"/>; this service only resolves
+/// saved connections to plugin services and reads column metadata through them.
 /// </summary>
 public sealed class DataCopyService
 {
-    private const int ProgressStride = 250;
-
     private readonly IGeneralApplicationData _generalApplicationData;
     private readonly IDatabaseServiceResolver _databaseServiceResolver;
 
@@ -102,7 +105,7 @@ public sealed class DataCopyService
         var target = Resolve(request.TargetConnectionName);
         var started = System.Diagnostics.Stopwatch.StartNew();
 
-        return await Task.Run(() =>
+        return await Task.Run(async () =>
         {
             using var sourceConnection = source.GetConnection(request.SourceDatabase);
             sourceConnection.Open();
@@ -125,43 +128,18 @@ public sealed class DataCopyService
                     "No source column matches a target column by name. Add matching columns or let the copy create the table.");
             }
 
-            if (!targetExists)
-            {
-                if (!request.CreateTarget)
-                {
-                    throw new InvalidOperationException(
-                        $"Target table {request.TargetSchema}.{request.TargetTable} does not exist.");
-                }
+            // For a to-be-created target, column types go through the portable type map
+            // (the engine creates the table from TargetType verbatim).
+            var targetKind = target.DatabaseType.ToEngineKind();
+            IReadOnlyList<CoreColumn> coreColumns = mapped
+                .Select(column => new CoreColumn(
+                    column.SourceName,
+                    column.TargetName,
+                    column.SourceType,
+                    targetExists ? column.TargetType : DataCopySqlBuilder.MapType(column.SourceType, target.DatabaseType),
+                    column.Nullable))
+                .ToArray();
 
-                string createSql = DataCopySqlBuilder.BuildCreateTable(
-                    request.TargetSchema,
-                    request.TargetTable,
-                    sourceColumns,
-                    target.DatabaseType,
-                    target.QuoteNameIfNeeded);
-                using var create = target.CreateCommandFromConnection(targetConnection);
-                create.CommandText = createSql;
-                create.CommandTimeout = 120;
-                create.ExecuteNonQuery();
-            }
-
-            using var transaction = targetConnection.BeginTransaction();
-            if (targetExists && request.ReplaceTarget)
-            {
-                using var delete = target.CreateCommandFromConnection(targetConnection);
-                delete.Transaction = transaction;
-                delete.CommandText =
-                    $"DELETE FROM {DataCopySqlBuilder.Qualify(target.QuoteNameIfNeeded, request.TargetSchema, request.TargetTable)}";
-                delete.CommandTimeout = 300;
-                delete.ExecuteNonQuery();
-            }
-
-            string insertSql = DataCopySqlBuilder.BuildInsert(
-                request.TargetSchema,
-                request.TargetTable,
-                mapped,
-                target.DatabaseType,
-                target.QuoteNameIfNeeded);
             string sourceSql =
                 $"SELECT * FROM {DataCopySqlBuilder.Qualify(source.QuoteNameIfNeeded, request.SourceSchema, request.SourceTable)}";
 
@@ -170,54 +148,29 @@ public sealed class DataCopyService
             sourceCommand.CommandTimeout = 0;
             using var reader = sourceCommand.ExecuteReader();
 
-            using var insert = target.CreateCommandFromConnection(targetConnection);
-            insert.CommandText = insertSql;
-            insert.Transaction = transaction;
-            insert.CommandTimeout = 120;
-
-            var parameters = new DbParameter[mapped.Count];
-            for (var index = 0; index < mapped.Count; index++)
-            {
-                var parameter = insert.CreateParameter();
-                parameter.ParameterName = $"p{index}";
-                insert.Parameters.Add(parameter);
-                parameters[index] = parameter;
-            }
-
-            long copied = 0;
-            int[] sourceOrdinals = mapped
-                .Select(column => FindSourceOrdinal(reader, column.SourceName))
-                .ToArray();
-            try
-            {
-                while (reader.Read())
+            long copied = await DataCopyEngine.CopyAsync(
+                reader,
+                targetConnection,
+                coreColumns,
+                DataCopyMapping.FindSourceOrdinals(reader, coreColumns),
+                conversions: null,
+                new DataCopyCopyOptions
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    for (var index = 0; index < mapped.Count; index++)
-                    {
-                        var sourceIndex = sourceOrdinals[index];
-                        parameters[index].Value = sourceIndex < 0 || reader.IsDBNull(sourceIndex)
-                            ? DBNull.Value
-                            : reader.GetValue(sourceIndex);
-                    }
+                    TargetKind = targetKind,
+                    TargetSchema = request.TargetSchema,
+                    TargetTable = request.TargetTable,
+                    TargetExists = targetExists,
+                    CreateTarget = request.CreateTarget,
+                    ReplaceTarget = request.ReplaceTarget,
+                    ReplaceMode = DataCopyReplaceMode.DeleteRows,
+                    TransactionMode = DataCopyTransactionMode.Required,
+                    Quote = target.QuoteNameIfNeeded,
+                    ProgressStride = 250,
+                    ReportFinalProgress = true,
+                    Progress = n => { progress?.Invoke(n); return Task.CompletedTask; },
+                },
+                cancellationToken).ConfigureAwait(false);
 
-                    insert.ExecuteNonQuery();
-                    copied++;
-                    if (copied % ProgressStride == 0)
-                    {
-                        progress?.Invoke(copied);
-                    }
-                }
-
-                transaction.Commit();
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                transaction.Rollback();
-                throw;
-            }
-
-            progress?.Invoke(copied);
             return new DataCopyResult(copied, started.Elapsed);
         }, cancellationToken).ConfigureAwait(false);
     }
@@ -291,39 +244,17 @@ public sealed class DataCopyService
         bool targetExists,
         List<string> warnings)
     {
-        if (!targetExists)
-        {
-            return sourceColumns;
-        }
+        var coreSource = sourceColumns
+            .Select((column, index) => new CoreSourceColumn(index, column.SourceName, column.SourceType, column.Nullable))
+            .ToArray();
+        var coreTarget = targetColumns
+            .Select((column, index) => new CoreSourceColumn(index, column.Name, column.FullTypeName, !column.ColumnNotNull))
+            .ToArray();
 
-        var mapped = new List<DataCopyColumn>();
-        foreach (var sourceColumn in sourceColumns)
-        {
-            var target = targetColumns.FirstOrDefault(
-                column => string.Equals(column.Name, sourceColumn.SourceName, StringComparison.OrdinalIgnoreCase));
-            if (target is null)
-            {
-                warnings.Add($"Source column {sourceColumn.SourceName} has no target column with the same name and will be skipped.");
-                continue;
-            }
-
-            mapped.Add(sourceColumn with { TargetName = target.Name, TargetType = target.FullTypeName });
-        }
-
-        return mapped;
-    }
-
-    private static int FindSourceOrdinal(DbDataReader reader, string columnName)
-    {
-        for (var index = 0; index < reader.FieldCount; index++)
-        {
-            if (string.Equals(reader.GetName(index), columnName, StringComparison.OrdinalIgnoreCase))
-            {
-                return index;
-            }
-        }
-
-        return -1;
+        return DataCopyMapping.MapColumnsByName(coreSource, coreTarget, targetExists, warnings)
+            .Select(column => new DataCopyColumn(
+                column.SourceName, column.TargetName, column.SourceType, column.TargetType, column.Nullable))
+            .ToArray();
     }
 
     private static void Validate(DataCopyRequest request)
@@ -339,13 +270,15 @@ public sealed class DataCopyService
     }
 }
 
-/// <summary>Pure SQL/type mapping for <see cref="DataCopyService"/>; unit-testable.</summary>
+/// <summary>
+/// Avalonia facade over the shared <see cref="JustyBase.Core.DataCopy.DataCopySqlBuilder"/>:
+/// keeps the <see cref="DatabaseTypeEnum"/>-shaped signatures existing callers/tests use,
+/// converting the engine kind onto the shared Core model.
+/// </summary>
 public static class DataCopySqlBuilder
 {
     public static string Qualify(Func<string, string> quote, string schema, string table)
-        => string.IsNullOrWhiteSpace(schema)
-            ? quote(table)
-            : $"{quote(schema)}.{quote(table)}";
+        => JustyBase.Core.DataCopy.DataCopySqlBuilder.Qualify(quote, schema, table);
 
     public static string BuildCreateTable(
         string schema,
@@ -355,19 +288,16 @@ public static class DataCopySqlBuilder
         Func<string, string> quote)
     {
         ArgumentNullException.ThrowIfNull(columns);
-        if (columns.Count == 0)
-        {
-            throw new ArgumentException("At least one column is required.", nameof(columns));
-        }
-
-        var definitions = columns.Select(column =>
-        {
-            string type = MapType(column.SourceType, targetType);
-            string nullability = column.Nullable ? "" : " NOT NULL";
-            return $"{quote(column.SourceName)} {type}{nullability}";
-        });
-
-        return $"CREATE TABLE {Qualify(quote, schema, table)} ({string.Join(", ", definitions)});";
+        var kind = targetType.ToEngineKind();
+        var coreColumns = columns
+            .Select(column => new CoreColumn(
+                column.SourceName,
+                column.SourceName,
+                column.SourceType,
+                JustyBase.Core.DataCopy.DataCopySqlBuilder.MapType(column.SourceType, kind),
+                column.Nullable))
+            .ToArray();
+        return JustyBase.Core.DataCopy.DataCopySqlBuilder.BuildCreateTable(schema, table, coreColumns, quote);
     }
 
     public static string BuildInsert(
@@ -378,119 +308,15 @@ public static class DataCopySqlBuilder
         Func<string, string> quote)
     {
         ArgumentNullException.ThrowIfNull(columns);
-        if (columns.Count == 0)
-        {
-            throw new ArgumentException("At least one column is required.", nameof(columns));
-        }
-
-        string names = string.Join(", ", columns.Select(column => quote(column.TargetName)));
-        string values = string.Join(
-            ", ",
-            Enumerable.Range(0, columns.Count).Select(index => targetType switch
-            {
-                DatabaseTypeEnum.DB2 or DatabaseTypeEnum.DuckDB => "?",
-                DatabaseTypeEnum.Oracle => $":p{index}",
-                _ => $"@p{index}",
-            }));
-        return $"INSERT INTO {Qualify(quote, schema, table)} ({names}) VALUES ({values})";
+        var coreColumns = columns
+            .Select(column => new CoreColumn(
+                column.SourceName, column.TargetName, column.SourceType, column.TargetType, column.Nullable))
+            .ToArray();
+        return JustyBase.Core.DataCopy.DataCopySqlBuilder.BuildInsert(
+            schema, table, coreColumns, targetType.ToEngineKind(), quote);
     }
 
-    /// <summary>
-    /// Maps a source column type to a portable target type. The mapping is deliberately
-    /// coarse: the target engine validates the final type when the table is created.
-    /// </summary>
+    /// <summary>Maps a source column type to a portable target type (see the shared builder).</summary>
     public static string MapType(string sourceType, DatabaseTypeEnum targetType)
-    {
-        string type = (sourceType ?? "").Trim().ToUpperInvariant();
-        int parenthesis = type.IndexOf('(');
-        string baseType = parenthesis > 0 ? type[..parenthesis].Trim() : type;
-
-        if (baseType is "SMALLINT" or "INT2")
-        {
-            return "SMALLINT";
-        }
-
-        if (baseType is "INTEGER" or "INT" or "INT4" or "SERIAL" or "MEDIUMINT")
-        {
-            return "INTEGER";
-        }
-
-        if (baseType is "BIGINT" or "INT8" or "BIGSERIAL")
-        {
-            return "BIGINT";
-        }
-
-        if (baseType is "DECIMAL" or "NUMERIC" or "NUMBER" or "MONEY")
-        {
-            return parenthesis > 0 ? type : "DECIMAL(38, 10)";
-        }
-
-        if (baseType is "REAL" or "FLOAT4")
-        {
-            return "REAL";
-        }
-
-        if (baseType is "DOUBLE" or "DOUBLE PRECISION" or "FLOAT8" or "FLOAT")
-        {
-            return targetType == DatabaseTypeEnum.Sqlite ? "REAL" : "DOUBLE";
-        }
-
-        if (baseType is "BOOLEAN" or "BOOL" or "BIT")
-        {
-            return targetType switch
-            {
-                DatabaseTypeEnum.NotSupportedDatabase or DatabaseTypeEnum.Sqlite => "INTEGER",
-                DatabaseTypeEnum.DB2 => "SMALLINT",
-                _ => "BOOLEAN",
-            };
-        }
-
-        if (baseType is "DATE")
-        {
-            return "DATE";
-        }
-
-        if (baseType is "TIME" or "TIME WITHOUT TIME ZONE")
-        {
-            return "TIME";
-        }
-
-        if (baseType.StartsWith("TIMESTAMP", StringComparison.Ordinal)
-            || baseType is "DATETIME" or "DATETIME2" or "SMALLDATETIME")
-        {
-            return targetType == DatabaseTypeEnum.Sqlite ? "TEXT" : "TIMESTAMP";
-        }
-
-        if (baseType is "BLOB" or "BYTEA" or "BINARY" or "VARBINARY" or "IMAGE")
-        {
-            return targetType switch
-            {
-                DatabaseTypeEnum.PostgreSql => "BYTEA",
-                DatabaseTypeEnum.Sqlite => "BLOB",
-                _ => "BLOB",
-            };
-        }
-
-        if (baseType is "CLOB" or "NCLOB" or "TEXT" or "NTEXT" or "LONG VARCHAR" or "XML" or "JSON" or "JSONB")
-        {
-            return targetType == DatabaseTypeEnum.DB2 ? "CLOB" : "TEXT";
-        }
-
-        if (baseType is "CHAR" or "NCHAR" or "CHARACTER")
-        {
-            return parenthesis > 0 ? type : "CHAR(1)";
-        }
-
-        if (baseType is "VARCHAR" or "NVARCHAR" or "VARCHAR2" or "CHARACTER VARYING" or "STRING")
-        {
-            return parenthesis > 0 ? type : "VARCHAR(4000)";
-        }
-
-        if (baseType is "UUID" or "UNIQUEIDENTIFIER")
-        {
-            return targetType == DatabaseTypeEnum.PostgreSql ? "UUID" : "VARCHAR(36)";
-        }
-
-        return targetType == DatabaseTypeEnum.Sqlite ? "TEXT" : "VARCHAR(4000)";
-    }
+        => JustyBase.Core.DataCopy.DataCopySqlBuilder.MapType(sourceType, targetType.ToEngineKind());
 }

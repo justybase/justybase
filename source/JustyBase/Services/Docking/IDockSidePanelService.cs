@@ -41,7 +41,7 @@ public sealed class DockSidePanelService : IDockSidePanelService
 
         var sideDock = items
             .OfType<ProportionalDock>()
-            .FirstOrDefault(dock => dock != middleDock && dock.Title != "MiddleDock" && !IsAiChatDock(dock));
+            .FirstOrDefault(dock => dock != middleDock && dock.Title != "MiddleDock");
 
         if (sideDock is null)
         {
@@ -81,7 +81,7 @@ public sealed class DockSidePanelService : IDockSidePanelService
             items.Remove(item);
         }
 
-        middleDock.Proportion = items.Any(IsAiChatDock) ? 0.75 : 1.0;
+        middleDock.Proportion = 1.0;
         NotifyVisibleDockablesChanged(layoutDock, items);
     }
 
@@ -100,7 +100,7 @@ public sealed class DockSidePanelService : IDockSidePanelService
         sideDock.Proportion = 0.25;
         items.Insert(0, new ProportionalDockSplitter());
         items.Insert(0, sideDock);
-        middleDock.Proportion = items.Any(IsAiChatDock) ? 0.5 : 0.75;
+        middleDock.Proportion = 0.75;
         hiddenDockables.Clear();
         NotifyVisibleDockablesChanged(layoutDock, items);
     }
@@ -120,15 +120,4 @@ public sealed class DockSidePanelService : IDockSidePanelService
         layoutDock.VisibleDockables = items;
     }
 
-    internal static bool IsAiChatDock(IDockable dockable)
-    {
-        if (dockable.Id == "AiChatDock")
-        {
-            return true;
-        }
-
-        return dockable is IDock dock
-            && dock.VisibleDockables?.Count == 1
-            && dock.VisibleDockables[0].Id == "AiChat";
-    }
 }

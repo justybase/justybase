@@ -54,8 +54,8 @@
     <JustyBaseLocalDb2Project>$(JustyBaseLibrariesRoot)JustyBase.NetezzaSql\JustyBase.Db2\JustyBase.Db2.csproj</JustyBaseLocalDb2Project>
     <JustyBaseLocalOracleProject>$(JustyBaseLibrariesRoot)JustyBase.NetezzaSql\JustyBase.Oracle\JustyBase.Oracle.csproj</JustyBaseLocalOracleProject>
     <JustyBaseLocalAiContractsProject>$(JustyBaseLibrariesRoot)JustyBase.NetezzaSql\JustyBase.Ai.Contracts\JustyBase.Ai.Contracts.csproj</JustyBaseLocalAiContractsProject>
-    <JustyBaseLocalAiProject>$(JustyBaseLibrariesRoot)JustyBase.NetezzaSql\JustyBase.Ai\JustyBase.Ai.csproj</JustyBaseLocalAiProject>
     <JustyBaseLocalAiEmbeddedProject>$(JustyBaseLibrariesRoot)JustyBase.NetezzaSql\JustyBase.Ai.Embedded\JustyBase.Ai.Embedded.csproj</JustyBaseLocalAiEmbeddedProject>
+    <JustyBaseLocalMcpProject>$(JustyBaseLibrariesRoot)JustyBase.NetezzaSql\JustyBase.Mcp\JustyBase.Mcp.csproj</JustyBaseLocalMcpProject>
     <JustyBaseLocalUCanAccessProject>$(JustyBaseLibrariesRoot)JustyBase.UCanAccessCs\src\UCanAccess\UCanAccess.csproj</JustyBaseLocalUCanAccessProject>
     <JustyBaseLocalUCanAccessCryptoProject>$(JustyBaseLibrariesRoot)JustyBase.UCanAccessCs\src\UCanAccess.AccessCrypto\UCanAccess.AccessCrypto.csproj</JustyBaseLocalUCanAccessCryptoProject>
     <!-- Managed DB2 driver and IBM.Data.Db2 compatibility API, restored from NuGet. -->

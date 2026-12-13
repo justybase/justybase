@@ -116,14 +116,7 @@
                         BorderThickness="0" Cursor="Hand"
                         IsEnabled="{Binding HasSafeFixes}"
                         ToolTip.Tip="Apply deterministic safe quick-fixes"/>
-                <Button Content="Fix in AI Chat" Command="{Binding SendToAiChatCommand}"
-                        FontSize="11" Padding="5,1"
-                        Background="Transparent"
-                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                        BorderThickness="0" Cursor="Hand"
-                        IsEnabled="{Binding HasIssues}"
-                        IsVisible="{Binding IsAiChatEnabled}"/>
-
+                
                 <!-- Metrics toggle -->
                 <Button Content="&#x1F4CA;"
                         Command="{Binding ToggleMetricsPanelCommand}"
@@ -168,10 +161,7 @@
                         <Panel.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="Copy" Click="OnCopyDiagnostic"/>
-                                <MenuItem Header="Fix all in AI Chat"
-                                          Command="{Binding $parent[UserControl].DataContext.SendToAiChatCommand}"
-                                          IsVisible="{Binding $parent[UserControl].DataContext.IsAiChatEnabled}"/>
-                            </ContextMenu>
+                                                            </ContextMenu>
                         </Panel.ContextMenu>
                     </Panel>
                 </DataTemplate>

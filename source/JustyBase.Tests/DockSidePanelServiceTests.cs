@@ -27,39 +27,6 @@ public sealed class DockSidePanelServiceTests
     }
 
     [Fact]
-    public void HideSideElements_KeepsAiChatDockOnRight()
-    {
-        var service = new DockSidePanelService();
-        var middleDock = new ProportionalDock { Title = "MiddleDock" };
-        var sideDock = new ProportionalDock { Title = "SideDock" };
-        var aiChatDock = new ToolDock { Id = "AiChatDock", Title = "AI Chat" };
-        var sideSplitter = new ProportionalDockSplitter();
-        var aiSplitter = new ProportionalDockSplitter();
-        var layoutDock = new ProportionalDock
-        {
-            VisibleDockables =
-            [
-                sideDock,
-                sideSplitter,
-                middleDock,
-                aiSplitter,
-                aiChatDock
-            ]
-        };
-        List<IDockable> hiddenDockables = [];
-
-        service.HideSideElements(layoutDock, middleDock, hiddenDockables);
-
-        Assert.Equal(3, layoutDock.VisibleDockables!.Count);
-        Assert.Same(middleDock, layoutDock.VisibleDockables[0]);
-        Assert.Same(aiSplitter, layoutDock.VisibleDockables[1]);
-        Assert.Same(aiChatDock, layoutDock.VisibleDockables[2]);
-        Assert.Contains(sideDock, hiddenDockables);
-        Assert.Contains(sideSplitter, hiddenDockables);
-        Assert.DoesNotContain(aiSplitter, hiddenDockables);
-    }
-
-    [Fact]
     public void HideSideElements_DoesNotReplaceVisibleDockablesCollection()
     {
         var service = new DockSidePanelService();

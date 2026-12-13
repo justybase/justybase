@@ -1,7 +1,4 @@
 ﻿using Dock.Model.Core;
-#if AI
-using JustyBase.Ai.Chat;
-#endif
 using JustyBase.Ai.Ports;
 using JustyBase.Ai.Services;
 using JustyBase.Common;
@@ -234,27 +231,7 @@ public static class ServiceCollectionExtensions
         collection.AddTransient<ResultChartDocumentViewModel>();
         collection.AddTransient<ExplainPlanDocumentViewModel>();
 #if AI
-        collection.AddSingleton<AiChatViewModel>();
-        collection.AddSingleton<Services.Ai.IAiChatNavigator, Services.Ai.AiChatNavigator>();
-        collection.AddSingleton<IChatSettingsStore, AppOptionsChatSettingsStore>();
         collection.AddSingleton<JustyBase.Ai.Embedded.Settings.IFimSettingsStore, AppOptionsFimSettingsStore>();
-        collection.AddSingleton<IChatDatabaseAccessProvider, ChatDatabaseAccessProvider>();
-        collection.AddSingleton<ISqlDiagnosticsProvider>(sp =>
-            new SqlDiagnosticsProviderAdapter(sp.GetRequiredService<SqlDiagnosticsViewModel>()));
-        collection.AddSingleton<JustyBase.Ai.Ports.ISimpleLogger>(sp =>
-            new ChatLoggerAdapter(sp.GetRequiredService<JustyBase.PluginCommon.Contracts.ISimpleLogger>()));
-        collection.AddSingleton<IChatEnvironment, ChatEnvironmentAdapter>();
-        collection.AddSingleton<OpenAiCompatibleChatBackend>();
-        collection.AddSingleton<ILocalChatBackend>(sp => sp.GetRequiredService<OpenAiCompatibleChatBackend>());
-        collection.AddSingleton<LocalChatClientFactory>();
-        collection.AddSingleton<ILocalStateProvider, LocalStateProvider>();
-        collection.AddSingleton<ILocalModelConfigurationService, LocalModelConfigurationService>();
-        collection.AddSingleton<CodexAppServerClient>();
-        // LocalChatService depends on the concrete Copilot backend as well as the
-        // ICopilotChatService facade. Without this registration startup fails while
-        // the default dock layout creates the optional AI Chat panel.
-        collection.AddSingleton<CopilotClient>();
-        collection.AddSingleton<ICopilotChatService, LocalChatService>();
 
         collection.AddEmbeddedLlamaServerServices();
 #endif

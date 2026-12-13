@@ -70,7 +70,6 @@ public sealed class MvvmSeparationGuardTests
     {
         var root = TestSourceRoot.Find();
         Assert.True(File.Exists(Path.Combine(root, "JustyBase", "Editor", "IEditorAdapter.cs")), "IEditorAdapter missing");
-        Assert.True(File.Exists(Path.Combine(root, "JustyBase", "Services", "Ai", "IAiChatNavigator.cs")), "IAiChatNavigator missing");
         Assert.True(File.Exists(Path.Combine(root, "JustyBase", "Services", "Dialogs", "IQuickOpenDialogService.cs")), "IQuickOpenDialogService missing");
         Assert.True(File.Exists(Path.Combine(root, "JustyBase", "Services", "FileExplorer", "IFileIconProvider.cs")), "IFileIconProvider missing");
         Assert.True(File.Exists(Path.Combine(root, "JustyBase", "ViewModels", "Tools", "SchemaMenuItemViewModel.cs")), "SchemaMenuItemViewModel missing");

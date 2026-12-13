@@ -1,15 +1,12 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using JustyBase.Ai.Chat;
 using JustyBase.Ai.Embedded.Abstractions;
 using JustyBase.Ai.Embedded.Download;
 using JustyBase.Ai.Embedded.Prompting;
 using JustyBase.Ai.Embedded.Server;
 using JustyBase.Common;
 using JustyBase.Common.Contracts;
-using JustyBase.Ai.Models;
 using JustyBase.Common.Models;
-using JustyBase.Ai.Services;
 using JustyBase.Services;
 using JustyBase.Services.Embedded;
 using JustyBase.Services.Fim;

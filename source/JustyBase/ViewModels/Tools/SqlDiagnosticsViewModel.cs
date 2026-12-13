@@ -56,18 +56,6 @@ public sealed partial class SqlDiagnosticsViewModel : Tool
     [ObservableProperty]
     public partial bool HasIssues { get; set; }
 
-    /// <summary>
-    /// Feature availability flag for AI Chat (reads the live master switch). When false, the
-    /// "Fix in AI Chat" entry points in this panel are hidden.
-    /// </summary>
-#if AI
-    public bool IsAiChatEnabled
-        => _generalApplicationData?.Config.EnableAiChat
-            ?? Program.ServiceProvider?.GetService<IGeneralApplicationData>()?.Config.EnableAiChat
-            ?? false;
-#else
-    public bool IsAiChatEnabled => false;
-#endif
 
     // ── Performance metrics ────────────────────────────────────────────────
 
@@ -222,22 +210,6 @@ public sealed partial class SqlDiagnosticsViewModel : Tool
         HasSafeFixes = false;
     }
 
-    [RelayCommand]
-#if AI
-    private async Task SendToAiChatAsync()
-    {
-        if (DiagnosticsCollectionView.Count == 0) return;
-
-        // Resolve on demand instead of injecting IAiChatNavigator here. The chat
-        // service depends on this diagnostics view model, so constructor injection
-        // would create a startup DI cycle through AiChatViewModel.
-        var aiChatVm = Program.ServiceProvider?.GetService<AiChatViewModel>();
-        if (aiChatVm is not null)
-            await aiChatVm.SendToAiChatAsync();
-    }
-#else
-    private Task SendToAiChatAsync() => Task.CompletedTask;
-#endif
 
     [RelayCommand]
     private void ToggleMetricsPanel()

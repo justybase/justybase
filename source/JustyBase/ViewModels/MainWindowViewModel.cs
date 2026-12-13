@@ -320,34 +320,6 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void ShowAiChat()
-    {
-        if (!IsAiChatEnabled)
-        {
-            _messageForUserTools.ShowSimpleMessageBoxInstance(
-                "AI Chat is disabled. Enable it in Preferences → AI Chat.",
-                "AI Chat");
-            return;
-        }
-
-#if AI
-        _dockFactory?.ShowAiChat();
-        RefreshViewPanelStates();
-#endif
-    }
-
-    /// <summary>
-    /// Feature availability flag for AI Chat (reads the live master switch). When false, the
-    /// AI Chat dock panel is not created, "Fix in AI Chat" entry points are blocked, and the
-    /// main-menu item is hidden.
-    /// </summary>
-#if AI
-    public bool IsAiChatEnabled => _generalApplicationData?.Config?.EnableAiChat ?? false;
-#else
-    public bool IsAiChatEnabled => false;
-#endif
-
-    [RelayCommand]
     private void ToggleToolPanel(string? toolId)
     {
         if (string.IsNullOrWhiteSpace(toolId) || _dockFactory is null)
@@ -381,7 +353,6 @@ public partial class MainWindowViewModel : ObservableObject
         IsNzSessionsPanelVisible = _dockFactory.IsToolPanelVisible("NetezzaSessionMonitor");
         IsResultsPanelVisible = _dockFactory.IsToolPanelVisible("FastViewModel");
         IsDiagnosticsPanelVisible = _dockFactory.IsToolPanelVisible("SqlDiagnostics");
-        IsAiChatPanelVisible = _dockFactory.IsToolPanelVisible("AiChat");
         AreSidePanelsVisible = _dockFactory.AreSidePanelsVisible;
     }
 
@@ -420,9 +391,6 @@ public partial class MainWindowViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool IsDiagnosticsPanelVisible { get; set; } = true;
-
-    [ObservableProperty]
-    public partial bool IsAiChatPanelVisible { get; set; } = true;
 
     [ObservableProperty]
     public partial bool AreSidePanelsVisible { get; set; } = true;

@@ -84,7 +84,6 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
     private CancellationTokenSource? _symbolIndexDebounce;
     private static readonly TimeSpan SymbolIndexDebounceDelay = TimeSpan.FromMilliseconds(750);
 #if AI
-    private readonly JustyBase.Services.Ai.IAiChatNavigator? _aiChatNavigator;
     private readonly FimEditorAttachment _fimAttachment;
 #endif
     private readonly Queue<string> _pendingSnippetTexts = [];
@@ -125,9 +124,6 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
            JustyBase.Services.Workspace.ISqlSymbolIndexService? symbolIndex = null,
            ActionRegistry? actions = null,
            KeymapService? keymap = null
-#if AI
-           , JustyBase.Services.Ai.IAiChatNavigator? aiChatNavigator = null
-#endif
            , ICompletionUsageTracker? completionUsageTracker = null
             )
         : base(generalApplicationData, messageForUserTools, documentCloseDecisionService, activeDocumentManager)
@@ -163,7 +159,6 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
             _keymap.Changed += OnKeymapChanged;
         }
 #if AI
-        _aiChatNavigator = aiChatNavigator;
         _fimAttachment = new FimEditorAttachment(fimBridge);
 #endif
         this.Factory = factory;
@@ -1017,38 +1012,6 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
     public ICommand UndoCommand { get; }
     public ICommand RedoCommand { get; }
 
-    [RelayCommand]
-#if AI
-    private async Task SendToAiChatAsync()
-    {
-        if (!_generalApplicationData.Config.EnableAiChat)
-        {
-            _messageForUserTools.ShowSimpleMessageBoxInstance(
-                "AI Chat is disabled. Enable it in Preferences → AI Chat.",
-                "AI Chat");
-            return;
-        }
-
-        // F1: prefer DI navigator; fall back to ServiceLocator for legacy manual constructions.
-        if (_aiChatNavigator is not null)
-        {
-            await _aiChatNavigator.SendToAiChatAsync();
-            return;
-        }
-
-        var aiChatVm = Program.ServiceProvider?.GetService<AiChatViewModel>();
-        if (aiChatVm is not null)
-            await aiChatVm.SendToAiChatAsync();
-    }
-#else
-    private Task SendToAiChatAsync()
-    {
-        _messageForUserTools.ShowSimpleMessageBoxInstance(
-            "AI Chat is not available in this build.",
-            "AI Chat");
-        return Task.CompletedTask;
-    }
-#endif
 
     [RelayCommand]
     private async Task ImportFromClipboardAsync()
@@ -1807,12 +1770,6 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
     }
 
     public bool ShowDetailsButtonX => _generalApplicationData.Config.ShowDetailsButton;
-
-#if AI
-    public bool IsAiChatEnabled => _generalApplicationData.Config.EnableAiChat;
-#else
-    public bool IsAiChatEnabled => false;
-#endif
 
 
     [ObservableProperty]

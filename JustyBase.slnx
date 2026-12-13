@@ -59,8 +59,8 @@
     <Project Path="../JustyBase.NetezzaSql/JustyBase.Db2/JustyBase.Db2.csproj" />
     <Project Path="../JustyBase.NetezzaSql/JustyBase.Oracle/JustyBase.Oracle.csproj" />
   </Folder>
+  <Project Path="../JustyBase.NetezzaSql/JustyBase.Mcp/JustyBase.Mcp.csproj" />
   <Project Path="..\JustyBase.NetezzaSql\JustyBase.Ai.Contracts\JustyBase.Ai.Contracts.csproj" />
-  <Project Path="..\JustyBase.NetezzaSql\JustyBase.Ai\JustyBase.Ai.csproj" />
   <Project Path="..\JustyBase.NetezzaSql\JustyBase.Ai.Embedded\JustyBase.Ai.Embedded.csproj" />
   <Folder Name="/JustyBase.Grid/">
     <Project Path="source/JustyBase.Grid/JustyBase.Grid.Core/JustyBase.Grid.Core.csproj" />

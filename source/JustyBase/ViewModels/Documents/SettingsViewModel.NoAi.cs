@@ -3,66 +3,12 @@ using CommunityToolkit.Mvvm.Input;
 namespace JustyBase.ViewModels.Documents;
 
 /// <summary>
-/// No-AI build stubs for the AI settings surface. The XAML stays unchanged so the
+/// No-AI build stubs for the embedded FIM settings surface. The XAML stays unchanged so the
 /// settings window keeps compiling; the AI navigation entries are removed from
 /// <see cref="SettingsSections"/> by the main file, so these pages are unreachable.
 /// </summary>
 public partial class SettingsViewModel
 {
-    // ── AI Chat ────────────────────────────────────────────────────────────
-    public bool EnableAiChat { get; set; }
-    public string AiChatBackendId { get; set; } = "codex";
-    public IReadOnlyList<AiChatBackendChoiceItem> AiChatBackendChoices { get; } = AiChatBackendChoiceItem.All;
-    public AiChatBackendChoiceItem? SelectedAiChatBackend { get; set; } = AiChatBackendChoiceItem.Codex;
-    public string AiChatOpenAiCompatibleEndpoint { get; set; } = string.Empty;
-    public string AiChatOpenAiCompatibleApiKey { get; set; } = string.Empty;
-    public string AiChatDefaultModel { get; set; } = string.Empty;
-    public IReadOnlyList<AiChatSystemPromptChoiceItem> AiChatSystemPromptChoices { get; } = [];
-    public IReadOnlyList<AiChatModeChoiceItem> AiChatDefaultModeChoices { get; } =
-    [
-        AiChatModeChoiceItem.FromSlug("expert"),
-        AiChatModeChoiceItem.FromSlug("sqlfix"),
-        AiChatModeChoiceItem.FromSlug("simple")
-    ];
-    public AiChatModeChoiceItem? SelectedAiChatDefaultMode { get; set; } = AiChatModeChoiceItem.FromSlug("expert");
-    public bool AiChatAutoConnect { get; set; }
-    public int AiChatHistoryLimit { get; set; } = 10;
-    public string AiChatSystemPromptOverride { get; set; } = string.Empty;
-    public double AiChatTemperature { get; set; } = 0.2;
-    public string AiChatTemperatureLabel => string.Empty;
-    public int AiChatMaxTokens { get; set; } = 4096;
-    public string AiChatMaxTokensLabel => string.Empty;
-    public int AiChatRequestTimeoutMs { get; set; } = 60_000;
-    public int AiChatMaxRetries { get; set; } = 2;
-    public IReadOnlyList<AiChatPresetChoiceItem> AiChatPresetChoices { get; } = [AiChatPresetChoiceItem.FromId("balanced")];
-    public AiChatPresetChoiceItem? SelectedAiChatPreset { get; set; } = AiChatPresetChoiceItem.FromId("balanced");
-    public string SelectedAiChatPresetNotes => string.Empty;
-
-    // ── Embedded chat ──────────────────────────────────────────────────────
-    public bool EnableEmbeddedChatAi { get; set; }
-    public IReadOnlyList<FimModelChoiceItem> EmbeddedChatModelChoices { get; } = [];
-    public FimModelChoiceItem? SelectedEmbeddedChatModel { get; set; }
-    public string SelectedEmbeddedChatModelNotes => string.Empty;
-    public string ChatModelsDirectory => string.Empty;
-    public string ChatModelDiskStatus => string.Empty;
-    public bool ChatModelPresentOnDisk => false;
-    public string ChatPrepareStatusMessage => string.Empty;
-    public double ChatPrepareProgressValue => 0;
-    public string ChatPrepareProgressPercentText => string.Empty;
-    public bool ChatPrepareIsIndeterminate => false;
-    public bool ChatPrepareInProgress => false;
-    public bool CanDeleteEmbeddedChatModel => false;
-    public int EmbeddedChatGpuLayers { get; set; } = 99;
-    public bool EmbeddedChatGpuLayersEnabled => false;
-    public string EmbeddedChatGpuLayersLabel => string.Empty;
-    public int EmbeddedChatCtxSize { get; set; } = 4096;
-
-    public IRelayCommand ShowEmbeddedChatModelInFolderCommand { get; } = new RelayCommand(static () => { });
-    public IRelayCommand OpenSelectedEmbeddedChatModelPageCommand { get; } = new RelayCommand(static () => { });
-    public IRelayCommand PrepareEmbeddedChatModelCommand { get; } = new RelayCommand(static () => { });
-    public IRelayCommand CancelEmbeddedChatPrepareCommand { get; } = new RelayCommand(static () => { });
-    public IRelayCommand DeleteEmbeddedChatModelCommand { get; } = new RelayCommand(static () => { });
-
     // ── Embedded FIM ───────────────────────────────────────────────────────
     public int EmbeddedFimDebounceMs { get; set; } = 600;
     public IReadOnlyList<FimDebounceChoiceItem> EmbeddedFimDebounceChoices { get; } = [new(600, "600 ms")];
@@ -108,17 +54,4 @@ public partial class SettingsViewModel
     public IRelayCommand RunEmbeddedFimBenchmarkCommand { get; } = new RelayCommand(static () => { });
     public IRelayCommand CopyFimBenchmarkResultCommand { get; } = new RelayCommand(static () => { });
 
-    // ── Codex account (main file keeps the #if AI implementation) ──────────
-    public bool IsCodexSignedIn => false;
-    public string CodexAccountStatus => "Not available in this build";
-
-    [RelayCommand]
-    private void SignInCodex()
-    {
-    }
-
-    [RelayCommand]
-    private void SignOutCodex()
-    {
-    }
 }

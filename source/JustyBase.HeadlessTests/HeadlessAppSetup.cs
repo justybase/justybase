@@ -20,15 +20,6 @@ internal sealed class TestApp : Application
         {
             Source = new Uri("avares://JustyBase/Themes/ResultGridStyles.axaml")
         });
-        Styles.Add(new StyleInclude(new Uri("avares://LiveMarkdown.Avalonia/Styles.axaml"))
-        {
-            Source = new Uri("avares://LiveMarkdown.Avalonia/Styles.axaml")
-        });
-        Resources.MergedDictionaries.Add(new ResourceInclude(new Uri("avares://LiveMarkdown.Avalonia/Defaults.axaml"))
-        {
-            Source = new Uri("avares://LiveMarkdown.Avalonia/Defaults.axaml")
-        });
-
         // Product views pull a few resources from App.axaml (icons and converters); provide
         // them so real tool/document views can be hosted by these tests.
         Resources["CloseX"] = new StreamGeometry();

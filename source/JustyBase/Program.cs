@@ -28,6 +28,14 @@ internal class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        // MCP stdio server mode: bypass single-instance + Velopack entirely;
+        // agents spawn a dedicated process per session.
+        if (Array.IndexOf(args, "--mcp") >= 0)
+        {
+            Environment.ExitCode = JustyBase.Services.Mcp.McpProgram.RunAsync().GetAwaiter().GetResult();
+            return;
+        }
+
         // Velopack clears this marker in Run(), so capture it before the first
         // Velopack call. The restarted process may briefly overlap the old one.
         bool startedByVelopackRestart = !string.IsNullOrWhiteSpace(

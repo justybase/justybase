@@ -14,21 +14,6 @@ namespace JustyBase.Tests;
 public class SettingsSaveSeparationTests
 {
     [Fact]
-    public void ChatSettingsStore_Update_SavesAppConfigOnly()
-    {
-        var appData = new Mock<IGeneralApplicationData>();
-        appData.SetupProperty(x => x.Config, new AppOptions());
-        var store = new AppOptionsChatSettingsStore(appData.Object);
-
-        store.Update(settings => settings.AiChatHistoryLimit = 42);
-
-        Assert.Equal(42, appData.Object.Config.AiChatHistoryLimit);
-        appData.Verify(x => x.SaveAppConfig(), Times.Once);
-        appData.Verify(x => x.SaveConfig(), Times.Never);
-        appData.Verify(x => x.SaveCredentials(), Times.Never);
-    }
-
-    [Fact]
     public void FimSettingsStore_Update_SavesAppConfigOnly()
     {
         var appData = new Mock<IGeneralApplicationData>();

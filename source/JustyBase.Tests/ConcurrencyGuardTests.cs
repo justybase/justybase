@@ -21,8 +21,11 @@ public sealed class ConcurrencyGuardTests
         // BatchStreamReader is the single designed sync-over-async seam: a synchronous
         // DbDataReader facade over the shared runner, consumed only on the execution
         // service's Task.Run thread (no SynchronizationContext), with ConfigureAwait(false)
-        // throughout the runner/backend — see the rationale in its class summary.
+        // throughout the runner/backend - see the rationale in its class summary.
         "BatchStreamReader.cs",
+        // Program.cs: the --mcp entry point blocks the process-lifetime main thread on the
+        // MCP host (the stdio server owns the process until the agent disconnects).
+        "Program.cs",
     };
 
     private static readonly HashSet<string> AllowedWaitFiles = new(StringComparer.OrdinalIgnoreCase)

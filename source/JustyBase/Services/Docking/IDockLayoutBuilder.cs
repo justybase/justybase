@@ -115,15 +115,6 @@ public sealed class DockLayoutBuilder : IDockLayoutBuilder
         var diagnosticsViewModel = _viewModelFactory.CreateSqlDiagnosticsViewModel();
         ConfigureDockable(diagnosticsViewModel, "SqlDiagnostics", "Diagnostics");
 
-#if AI
-        AiChatViewModel? aiChatViewModel = null;
-        if (_generalApplicationData.Config.EnableAiChat)
-        {
-            aiChatViewModel = _viewModelFactory.CreateAiChatViewModel();
-            ConfigureDockable(aiChatViewModel, "AiChat", "AI Chat");
-        }
-#endif
-
         return new(
             dbSchemaViewModel,
             variablesViewModel,
@@ -137,9 +128,6 @@ public sealed class DockLayoutBuilder : IDockLayoutBuilder
             resultsViewModel,
             diagnosticsViewModel,
             outlineViewModel
-#if AI
-            , aiChatViewModel
-#endif
             );
     }
 
@@ -229,14 +217,6 @@ public sealed class DockLayoutBuilder : IDockLayoutBuilder
             middleDock
         };
 
-#if AI
-        if (toolSet.AiChatViewModel is not null)
-        {
-            layoutDockables.Add(new ProportionalDockSplitter());
-            layoutDockables.Add(CreateAiChatDock(dockFactory, toolSet.AiChatViewModel));
-        }
-#endif
-
         return new ProportionalDock
         {
             Orientation = Orientation.Horizontal,
@@ -266,22 +246,6 @@ public sealed class DockLayoutBuilder : IDockLayoutBuilder
         };
     }
 
-#if AI
-    private static ToolDock CreateAiChatDock(IFactory dockFactory, AiChatViewModel aiChatViewModel)
-    {
-        var rightDock = new ToolDock
-        {
-            Id = "AiChatDock",
-            Title = "AI Chat",
-            Proportion = 0.25,
-            ActiveDockable = aiChatViewModel,
-            VisibleDockables = dockFactory.CreateList<IDockable>(aiChatViewModel),
-            Alignment = Alignment.Right
-        };
-        DockCapabilityHelper.SyncOverridesFromFlags(rightDock);
-        return rightDock;
-    }
-#endif
 
     private static ToolDock CreateToolDock(
         IFactory dockFactory,
@@ -326,8 +290,5 @@ public sealed class DockLayoutBuilder : IDockLayoutBuilder
         SqlResultsFastViewModel ResultsViewModel,
         SqlDiagnosticsViewModel DiagnosticsViewModel,
         SqlOutlineViewModel OutlineViewModel
-#if AI
-        , AiChatViewModel? AiChatViewModel
-#endif
         );
 }

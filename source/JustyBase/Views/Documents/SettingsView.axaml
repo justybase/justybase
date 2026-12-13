@@ -215,23 +215,15 @@
 						</StackPanel>
 					</TreeViewItem.Header>
 				</TreeViewItem>
-				<TreeViewItem Tag="EmbeddedAiChat" IsVisible="{Binding IsAiSettingsVisible}">
+				<TreeViewItem Tag="Mcp">
 					<TreeViewItem.Header>
 						<StackPanel Orientation="Horizontal">
 							<PathIcon Classes="settings-nav-icon" Data="{StaticResource FormaterIconPath}" />
-							<TextBlock Classes="settings-nav-label" Text="Embedded AI (Chat)" />
+							<TextBlock Classes="settings-nav-label" Text="MCP Server" />
 						</StackPanel>
 					</TreeViewItem.Header>
 				</TreeViewItem>
-				<TreeViewItem Tag="AiChat" IsVisible="{Binding IsAiSettingsVisible}">
-					<TreeViewItem.Header>
-						<StackPanel Orientation="Horizontal">
-							<PathIcon Classes="settings-nav-icon" Data="{StaticResource FormaterIconPath}" />
-							<TextBlock Classes="settings-nav-label" Text="AI Chat" />
-						</StackPanel>
-					</TreeViewItem.Header>
-				</TreeViewItem>
-				<TreeViewItem Tag="Results" IsExpanded="True">
+												<TreeViewItem Tag="Results" IsExpanded="True">
 					<TreeViewItem.Header>
 						<StackPanel Orientation="Horizontal">
 							<PathIcon Classes="settings-nav-icon" Data="{StaticResource CopyDataIconPath}" />
@@ -780,370 +772,40 @@
 		</StackPanel>
 
 		<!-- Embedded AI (Chat) -->
-		<StackPanel Name="EmbeddedAiChat" Spacing="4" IsVisible="False">
-			<TextBlock Classes="page-title" Text="Embedded AI (Chat)" />
-			<TextBlock Classes="section-caption" Text="EMBEDDED CHAT MODEL" />
+		<!-- MCP Server -->
+		<StackPanel Name="Mcp" Spacing="4" IsVisible="False">
+			<TextBlock Classes="page-title" Text="MCP Server" />
+			<TextBlock Classes="section-caption" Text="MODEL CONTEXT PROTOCOL" />
 			<Border Classes="settings-card">
 				<StackPanel>
 					<Grid Classes="settings-row" ColumnDefinitions="*,Auto">
 						<StackPanel Grid.Column="0">
-							<TextBlock Classes="row-title" Text="Enable Embedded Chat" />
-							<TextBlock Classes="row-desc" Text="Offer the 'Embedded (local)' backend in AI Chat: a bundled llama.cpp llama-server hosting the selected GGUF chat model. Offline after download." />
+							<TextBlock Classes="row-title" Text="Enable MCP server" />
+							<TextBlock Classes="row-desc" Text="Allow AI agents (Claude Code, Codex, OpenCode, Copilot) to connect via --mcp. Read-only tools only. Or set JUSTYBASE_MCP=1 for the launched process." TextWrapping="Wrap" />
 						</StackPanel>
-						<ToggleSwitch Grid.Column="1" Classes="settings-control"
-									  IsChecked="{Binding EnableEmbeddedChatAi}" />
+						<CheckBox Grid.Column="1" Classes="settings-control" IsChecked="{Binding McpEnabled}" />
 					</Grid>
 					<Separator Classes="settings-sep" />
 					<Grid Classes="settings-row" ColumnDefinitions="*,Auto">
 						<StackPanel Grid.Column="0">
-							<TextBlock Classes="row-title" Text="Model" />
-							<TextBlock Classes="row-desc" Text="Choose a chat GGUF model. Gemma 4 / Devstral 2 require license acceptance. Qwen 3.5 4B is the recommended starting point (iGPU/CPU friendly)." TextWrapping="Wrap" />
+							<TextBlock Classes="row-title" Text="Allowed connections" />
+							<TextBlock Classes="row-desc" Text="Comma-separated saved connection names exposed to agents. Empty = all saved connections." TextWrapping="Wrap" />
 						</StackPanel>
-						<ComboBox Grid.Column="1" Classes="settings-control" MinWidth="280"
-								  SelectedItem="{Binding SelectedEmbeddedChatModel}"
-								  ItemsSource="{Binding EmbeddedChatModelChoices}">
-							<ComboBox.ItemTemplate>
-								<DataTemplate x:DataType="vm:FimModelChoiceItem">
-									<StackPanel Spacing="2">
-										<TextBlock Text="{Binding DisplayName}" />
-										<TextBlock Opacity="0.7" FontSize="11" Text="{Binding Family}" />
-										<TextBlock Opacity="0.7" FontSize="11" Text="{Binding SizeLabel}" />
-									</StackPanel>
-								</DataTemplate>
-							</ComboBox.ItemTemplate>
-						</ComboBox>
-					</Grid>
-					<Separator Classes="settings-sep" />
-					<Grid Classes="settings-row" ColumnDefinitions="*,Auto">
-						<StackPanel Grid.Column="0">
-							<TextBlock Classes="row-title" Text="Selected model card" />
-							<TextBlock Classes="row-desc" Text="{Binding SelectedEmbeddedChatModelNotes}" TextWrapping="Wrap" />
-						</StackPanel>
-						<Button Grid.Column="1" Classes="settings-action"
-								Content="Open on Hugging Face"
-								Command="{Binding OpenSelectedEmbeddedChatModelPageCommand}" />
-					</Grid>
-					<Separator Classes="settings-sep" />
-					<Grid Classes="settings-row" ColumnDefinitions="*,Auto">
-						<StackPanel Grid.Column="0">
-							<TextBlock Classes="row-title" Text="GPU layers" />
-									<TextBlock Classes="row-desc" Text="llama.cpp offload count. 0 = CPU compute; 99 = Auto (offloads as many layers as fit in VRAM)." TextWrapping="Wrap" />
-						</StackPanel>
-						<StackPanel Grid.Column="1" Classes="settings-control" Width="200" Spacing="4"
-									IsEnabled="{Binding EmbeddedChatGpuLayersEnabled}">
-							<NumericUpDown Value="{Binding EmbeddedChatGpuLayers}"
-										   Increment="1" Minimum="0" Maximum="999"
-										   AllowSpin="True" ShowButtonSpinner="False" />
-							<TextBlock HorizontalAlignment="Right" Opacity="0.8"
-									   Text="{Binding EmbeddedChatGpuLayersLabel}" />
-						</StackPanel>
-					</Grid>
-					<Separator Classes="settings-sep" />
-					<Grid Classes="settings-row" ColumnDefinitions="*,Auto">
-						<StackPanel Grid.Column="0">
-							<TextBlock Classes="row-title" Text="Context size" />
-							<TextBlock Classes="row-desc" Text="Token context window for the chat server (larger = more memory)." />
-						</StackPanel>
-						<NumericUpDown Grid.Column="1" Classes="settings-control"
-									   Value="{Binding EmbeddedChatCtxSize}"
-									   Increment="512" Minimum="512" Maximum="131072"
-									   AllowSpin="True" ShowButtonSpinner="False" />
+						<TextBox Grid.Column="1" Classes="settings-control" Width="280" Text="{Binding McpAllowedConnectionsText}" />
 					</Grid>
 					<Separator Classes="settings-sep" />
 					<StackPanel Spacing="8">
-						<TextBlock Classes="row-title" Text="Model files" />
-						<TextBlock Classes="row-desc" Text="{Binding ChatModelDiskStatus}" TextWrapping="Wrap" />
-						<TextBlock Opacity="0.65" FontSize="11" TextWrapping="Wrap"
-								   Text="{Binding ChatModelsDirectory, StringFormat='Folder: {0}'}" />
-						<ProgressBar Minimum="0" Maximum="1"
-									 Value="{Binding ChatPrepareProgressValue}"
-									 IsIndeterminate="{Binding ChatPrepareIsIndeterminate}"
-									 Height="8" />
-						<Grid ColumnDefinitions="*,Auto">
-							<TextBlock Grid.Column="0" Text="{Binding ChatPrepareStatusMessage}" TextWrapping="Wrap" />
-							<TextBlock Grid.Column="1" Margin="12,0,0,0"
-									   Text="{Binding ChatPrepareProgressPercentText}" />
-						</Grid>
-						<StackPanel Orientation="Horizontal" Spacing="8">
-							<Button Classes="settings-action"
-									Content="Download / prepare"
-									Command="{Binding PrepareEmbeddedChatModelCommand}" />
-							<Button Classes="settings-action"
-									Content="Cancel"
-									Command="{Binding CancelEmbeddedChatPrepareCommand}"
-									IsVisible="{Binding ChatPrepareInProgress}" />
-						</StackPanel>
-						<StackPanel Orientation="Horizontal" Spacing="12">
-							<Button Classes="settings-action" Padding="0"
-									Content="Show in folder"
-									Command="{Binding ShowEmbeddedChatModelInFolderCommand}" />
-							<Button Classes="settings-action" Padding="0"
-									Content="Delete model"
-									Command="{Binding DeleteEmbeddedChatModelCommand}" />
-						</StackPanel>
+						<TextBlock Classes="row-title" Text="Claude Code / Claude Desktop (.mcp.json)" />
+						<TextBox IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" Height="110" FontFamily="Consolas,Courier New,monospace" FontSize="12" Text="{Binding McpClaudeConfigText}" />
+						<TextBlock Classes="row-title" Text="Muse (config.toml)" />
+						<TextBox IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" Height="80" FontFamily="Consolas,Courier New,monospace" FontSize="12" Text="{Binding McpCodexConfigText}" />
+						<TextBlock Classes="row-title" Text="OpenCode (opencode.json)" />
+						<TextBox IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" Height="130" FontFamily="Consolas,Courier New,monospace" FontSize="12" Text="{Binding McpOpenCodeConfigText}" />
+						<TextBlock Classes="row-title" Text="VS Code / Copilot (.vscode/mcp.json)" />
+						<TextBox IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" Height="110" FontFamily="Consolas,Courier New,monospace" FontSize="12" Text="{Binding McpCopilotConfigText}" />
 					</StackPanel>
 				</StackPanel>
 			</Border>
-		</StackPanel>
-
-		<!-- AI Chat -->
-		<StackPanel Name="AiChat" Spacing="4" IsVisible="False">
-			<TextBlock Classes="page-title" Text="AI Chat" />
-			<TextBlock Classes="section-caption" Text="CHAT ASSISTANT" />
-			<Border Classes="settings-card">
-				<StackPanel>
-					<Grid Classes="settings-row" ColumnDefinitions="*,Auto">
-						<StackPanel Grid.Column="0">
-							<TextBlock Classes="row-title" Text="Enable AI Chat" />
-							<TextBlock Classes="row-desc" Text='Enable the AI Chat dock panel and "Fix in AI Chat" actions. Supports Codex/ChatGPT, any OpenAI-compatible server and the Embedded backend. Off by default.' />
-						</StackPanel>
-						<ToggleSwitch Grid.Column="1" Classes="settings-control"
-									  IsChecked="{Binding EnableAiChat}" />
-					</Grid>
-					<Separator Classes="settings-sep" />
-				</StackPanel>
-			</Border>
-
-			<TextBlock Classes="section-caption" Text="CODEX / CHATGPT" />
-			<Border Classes="settings-card">
-				<StackPanel Spacing="8">
-					<Grid Classes="settings-row" ColumnDefinitions="*,Auto">
-						<StackPanel Grid.Column="0">
-							<TextBlock Classes="row-title" Text="Codex account" />
-							<TextBlock Classes="row-desc" Text="Use the official Codex app-server with your ChatGPT subscription. No OpenAI API key is required." TextWrapping="Wrap" />
-						</StackPanel>
-						<TextBlock Grid.Column="1" Text="{Binding CodexAccountStatus}" VerticalAlignment="Center" Opacity="0.75" />
-					</Grid>
-					<StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
-						<Button Content="Sign in with ChatGPT" Command="{Binding SignInCodexCommand}" IsVisible="{Binding !IsCodexSignedIn}" />
-						<Button Content="Sign out" Command="{Binding SignOutCodexCommand}" IsVisible="{Binding IsCodexSignedIn}" />
-						<Button Content="Show/hide email" Command="{Binding ToggleShowCodexEmailCommand}" IsVisible="{Binding IsCodexSignedIn}" />
-					</StackPanel>
-				</StackPanel>
-			</Border>
-
-			<StackPanel IsEnabled="{Binding EnableAiChat}" Spacing="4">
-				<TextBlock Classes="section-caption" Text="BACKEND &amp; MODEL" />
-				<Border Classes="settings-card">
-					<StackPanel>
-						<Grid Classes="settings-row" ColumnDefinitions="*,Auto">
-							<StackPanel Grid.Column="0">
-								<TextBlock Classes="row-title" Text="Default backend" />
-							<TextBlock Classes="row-desc" Text="Choose the provider used when AI Chat starts." TextWrapping="Wrap" />
-						</StackPanel>
-							<ComboBox Grid.Column="1" Classes="settings-control" MinWidth="220"
-									  SelectedItem="{Binding SelectedAiChatBackend}"
-									  ItemsSource="{Binding AiChatBackendChoices}">
-								<ComboBox.ItemTemplate>
-									<DataTemplate x:DataType="vm:AiChatBackendChoiceItem">
-										<StackPanel Spacing="2">
-											<TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" />
-											<TextBlock Text="{Binding Description}" Opacity="0.7" FontSize="11" />
-										</StackPanel>
-									</DataTemplate>
-								</ComboBox.ItemTemplate>
-							</ComboBox>
-						</Grid>
-						<Separator Classes="settings-sep" />
-						<Grid Classes="settings-row" ColumnDefinitions="*,Auto">
-							<StackPanel Grid.Column="0">
-								<TextBlock Classes="row-title" Text="OpenAI Compatible endpoint" />
-								<TextBlock Classes="row-desc" Text="Base URL of the OpenAI-compatible server (LM Studio http://localhost:1234/v1, Ollama http://localhost:11434/v1, llama.cpp, vLLM, …)." TextWrapping="Wrap" />
-							</StackPanel>
-							<TextBox Grid.Column="1" Classes="settings-control"
-									 Text="{Binding AiChatOpenAiCompatibleEndpoint}"
-									 MinWidth="220"
-									 HorizontalAlignment="Right"
-									 VerticalAlignment="Center" />
-						</Grid>
-						<Separator Classes="settings-sep" />
-						<Grid Classes="settings-row" ColumnDefinitions="*,Auto">
-							<StackPanel Grid.Column="0">
-								<TextBlock Classes="row-title" Text="API key (optional)" />
-								<TextBlock Classes="row-desc" Text="Bearer token for hosted OpenAI-compatible services. Leave empty for local servers (LM Studio, Ollama, llama.cpp)." />
-							</StackPanel>
-							<TextBox Grid.Column="1" Classes="settings-control"
-									 Text="{Binding AiChatOpenAiCompatibleApiKey}"
-									 MinWidth="180"
-									 HorizontalAlignment="Right"
-									 VerticalAlignment="Center" />
-						</Grid>
-						<Separator Classes="settings-sep" />
-						<Grid Classes="settings-row" ColumnDefinitions="*,Auto">
-							<StackPanel Grid.Column="0">
-								<TextBlock Classes="row-title" Text="Default model" />
-								<TextBlock Classes="row-desc" Text="Use Auto for Codex, or a model id returned by the selected provider." />
-							</StackPanel>
-							<TextBox Grid.Column="1" Classes="settings-control"
-									 Text="{Binding AiChatDefaultModel}"
-									 MinWidth="180"
-									 HorizontalAlignment="Right"
-									 VerticalAlignment="Center" />
-						</Grid>
-					</StackPanel>
-				</Border>
-
-				<TextBlock Classes="section-caption" Text="SYSTEM PROMPTS" />
-				<Border Classes="settings-card">
-					<StackPanel Spacing="8">
-						<TextBlock Classes="row-desc"
-								   Text="These are the built-in system prompts sent for each chat mode. They are shown here so the active assistant behavior is explicit. Use the override below to prepend your own instructions."
-								   TextWrapping="Wrap" />
-						<ItemsControl ItemsSource="{Binding AiChatSystemPromptChoices}">
-							<ItemsControl.ItemTemplate>
-								<DataTemplate x:DataType="vm:AiChatSystemPromptChoiceItem">
-									<Expander Header="{Binding DisplayName}" IsExpanded="False">
-										<TextBox Text="{Binding Prompt}"
-												 IsReadOnly="True"
-												 AcceptsReturn="True"
-												 TextWrapping="Wrap"
-												 MinLines="4"
-												 MaxLines="16"
-												 HorizontalAlignment="Stretch" />
-									</Expander>
-								</DataTemplate>
-							</ItemsControl.ItemTemplate>
-						</ItemsControl>
-					</StackPanel>
-				</Border>
-
-				<TextBlock Classes="section-caption" Text="CHAT MODE" />
-				<Border Classes="settings-card">
-					<StackPanel>
-						<Grid Classes="settings-row" ColumnDefinitions="*,Auto">
-							<StackPanel Grid.Column="0">
-								<TextBlock Classes="row-title" Text="Default chat mode" />
-								<TextBlock Classes="row-desc" Text="Persona used for new chat sessions." />
-							</StackPanel>
-							<ComboBox Grid.Column="1" Classes="settings-control" MinWidth="160"
-									  SelectedItem="{Binding SelectedAiChatDefaultMode}"
-									  ItemsSource="{Binding AiChatDefaultModeChoices}">
-								<ComboBox.ItemTemplate>
-									<DataTemplate x:DataType="vm:AiChatModeChoiceItem">
-										<StackPanel Spacing="2">
-											<TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" />
-											<TextBlock Opacity="0.7" FontSize="11" Text="{Binding Description}" />
-										</StackPanel>
-									</DataTemplate>
-								</ComboBox.ItemTemplate>
-							</ComboBox>
-						</Grid>
-					</StackPanel>
-				</Border>
-
-				<TextBlock Classes="section-caption" Text="BEHAVIOR" />
-				<Border Classes="settings-card">
-					<StackPanel>
-						<Grid Classes="settings-row" ColumnDefinitions="*,Auto">
-							<StackPanel Grid.Column="0">
-								<TextBlock Classes="row-title" Text="Auto-connect on open" />
-								<TextBlock Classes="row-desc" Text="Connect to the backend immediately when the AI Chat panel opens (rather than lazy on first message)." />
-							</StackPanel>
-							<ToggleSwitch Grid.Column="1" Classes="settings-control"
-										  IsChecked="{Binding AiChatAutoConnect}" />
-						</Grid>
-						<Separator Classes="settings-sep" />
-						<Grid Classes="settings-row" ColumnDefinitions="*,Auto">
-							<StackPanel Grid.Column="0">
-								<TextBlock Classes="row-title" Text="History limit (sessions)" />
-								<TextBlock Classes="row-desc" Text="Maximum past sessions to retain in Preferences (0 = unlimited)." />
-							</StackPanel>
-							<NumericUpDown Grid.Column="1" Classes="settings-control"
-										   Value="{Binding AiChatHistoryLimit}"
-										   Increment="1" Minimum="0" Maximum="100"
-										   AllowSpin="True" ShowButtonSpinner="False" />
-						</Grid>
-					</StackPanel>
-				</Border>
-
-				<TextBlock Classes="section-caption" Text="PRESET" />
-				<Border Classes="settings-card">
-					<StackPanel>
-						<Grid Classes="settings-row" ColumnDefinitions="*,Auto">
-							<StackPanel Grid.Column="0">
-								<TextBlock Classes="row-title" Text="Quality / cost preset" />
-								<TextBlock Classes="row-desc" Text="{Binding SelectedAiChatPresetNotes}" TextWrapping="Wrap" />
-							</StackPanel>
-							<ComboBox Grid.Column="1" Classes="settings-control" MinWidth="160"
-									  SelectedItem="{Binding SelectedAiChatPreset}"
-									  ItemsSource="{Binding AiChatPresetChoices}">
-								<ComboBox.ItemTemplate>
-									<DataTemplate x:DataType="vm:AiChatPresetChoiceItem">
-										<TextBlock Text="{Binding DisplayName}" />
-									</DataTemplate>
-								</ComboBox.ItemTemplate>
-							</ComboBox>
-						</Grid>
-					</StackPanel>
-				</Border>
-
-				<Expander Classes="settings-advanced" Header="Fine-tune" IsExpanded="False">
-					<StackPanel>
-						<Grid Classes="settings-row" ColumnDefinitions="*,Auto">
-							<StackPanel Grid.Column="0">
-								<TextBlock Classes="row-title" Text="System prompt override" />
-								<TextBlock Classes="row-desc" Text="Free-text preamble prepended to the chat mode's role definition. Empty = use default role." />
-							</StackPanel>
-							<TextBox Grid.Column="1" Classes="settings-control" MinWidth="300" AcceptsReturn="True"
-									 TextWrapping="Wrap" MinLines="3" MaxLines="6"
-									 Text="{Binding AiChatSystemPromptOverride}"
-									 HorizontalAlignment="Right"
-									 VerticalAlignment="Center" />
-						</Grid>
-						<Separator Classes="settings-sep" />
-						<Grid Classes="settings-row" ColumnDefinitions="*,Auto">
-							<StackPanel Grid.Column="0">
-								<TextBlock Classes="row-title" Text="Temperature" />
-								<TextBlock Classes="row-desc" Text="Sampling randomness (0.0–2.0). Lower = deterministic, higher = creative." />
-							</StackPanel>
-							<StackPanel Grid.Column="1" Classes="settings-control" Width="200" Spacing="4">
-								<NumericUpDown Value="{Binding AiChatTemperature}"
-											   Increment="0.1" Minimum="0.0" Maximum="2.0"
-											   FormatString="F1"
-											   AllowSpin="True" ShowButtonSpinner="False" />
-								<TextBlock HorizontalAlignment="Right" Opacity="0.8"
-										   Text="{Binding AiChatTemperatureLabel}" />
-							</StackPanel>
-						</Grid>
-						<Separator Classes="settings-sep" />
-						<Grid Classes="settings-row" ColumnDefinitions="*,Auto">
-							<StackPanel Grid.Column="0">
-								<TextBlock Classes="row-title" Text="Max response tokens" />
-								<TextBlock Classes="row-desc" Text="Maximum tokens the model may generate per response (256–32768)." />
-							</StackPanel>
-							<StackPanel Grid.Column="1" Classes="settings-control" Width="200" Spacing="4">
-								<NumericUpDown Value="{Binding AiChatMaxTokens}"
-											   Increment="256" Minimum="256" Maximum="32768"
-											   AllowSpin="True" ShowButtonSpinner="False" />
-								<TextBlock HorizontalAlignment="Right" Opacity="0.8"
-										   Text="{Binding AiChatMaxTokensLabel}" />
-							</StackPanel>
-						</Grid>
-						<Separator Classes="settings-sep" />
-						<Grid Classes="settings-row" ColumnDefinitions="*,Auto">
-							<StackPanel Grid.Column="0">
-								<TextBlock Classes="row-title" Text="Request timeout (ms)" />
-								<TextBlock Classes="row-desc" Text="HTTP timeout for chat completion calls (5000–600000)." />
-							</StackPanel>
-							<NumericUpDown Grid.Column="1" Classes="settings-control"
-										   Value="{Binding AiChatRequestTimeoutMs}"
-										   Increment="1000" Minimum="5000" Maximum="600000"
-										   AllowSpin="True" ShowButtonSpinner="False" />
-						</Grid>
-						<Separator Classes="settings-sep" />
-						<Grid Classes="settings-row" ColumnDefinitions="*,Auto">
-							<StackPanel Grid.Column="0">
-								<TextBlock Classes="row-title" Text="Max retries" />
-								<TextBlock Classes="row-desc" Text="Retries on transient backend errors (0–5)." />
-							</StackPanel>
-							<NumericUpDown Grid.Column="1" Classes="settings-control"
-										   Value="{Binding AiChatMaxRetries}"
-										   Increment="1" Minimum="0" Maximum="5"
-										   AllowSpin="True" ShowButtonSpinner="False" />
-						</Grid>
-					</StackPanel>
-				</Expander>
-			</StackPanel>
 		</StackPanel>
 
 		<!-- Results -->

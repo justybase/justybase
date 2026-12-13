@@ -228,9 +228,6 @@ public sealed class DockFactory(IGeneralApplicationData generalApplicationData, 
         ("NetezzaSessionMonitor", "Sessions"),
         ("FastViewModel", "Results"),
         ("SqlDiagnostics", "Diagnostics")
-#if AI
-        , ("AiChat", "AI Chat")
-#endif
     ];
 
     public void HideOrShowSideElements()
@@ -270,15 +267,6 @@ public sealed class DockFactory(IGeneralApplicationData generalApplicationData, 
             return false;
         }
 
-#if AI
-        if (toolId == "AiChat")
-        {
-            return FindDockable(RequiredRootDock, x => x.Id == "AiChat") is not null
-                && _rootDock?.ActiveDockable is MainViewModel { ActiveDockable: ProportionalDock layoutDock }
-                && layoutDock.VisibleDockables?.Any(DockSidePanelService.IsAiChatDock) == true;
-        }
-#endif
-
         return FindDockable(RequiredRootDock, x => x.Id == toolId) is not null;
     }
 
@@ -301,7 +289,7 @@ public sealed class DockFactory(IGeneralApplicationData generalApplicationData, 
             return;
         }
 
-        if (_hidenDockables.Count > 0 && toolId != "AiChat")
+        if (_hidenDockables.Count > 0)
         {
             HideOrShowSideElements();
         }
@@ -309,14 +297,6 @@ public sealed class DockFactory(IGeneralApplicationData generalApplicationData, 
         if (_hiddenToolPanels.TryGetValue(toolId, out var hidden))
         {
             _hiddenToolPanels.Remove(toolId);
-#if AI
-            if (toolId == "AiChat")
-            {
-                EnsureAiChatDockedOnRight(hidden.Tool as AiChatViewModel);
-                return;
-            }
-#endif
-
             if (hidden.Owner.VisibleDockables is null)
             {
                 return;
@@ -328,14 +308,6 @@ public sealed class DockFactory(IGeneralApplicationData generalApplicationData, 
             SetFocusedDockable(hidden.Owner, hidden.Tool);
             return;
         }
-
-#if AI
-        if (toolId == "AiChat")
-        {
-            ShowAiChat();
-            return;
-        }
-#endif
 
         var tool = FindDockable(RequiredRootDock, x => x.Id == toolId);
         if (tool is null)
@@ -357,14 +329,6 @@ public sealed class DockFactory(IGeneralApplicationData generalApplicationData, 
             return;
         }
 
-#if AI
-        if (toolId == "AiChat")
-        {
-            HideAiChatPanel();
-            return;
-        }
-#endif
-
         var tool = FindDockable(RequiredRootDock, x => x.Id == toolId);
         if (tool?.Owner is not IDock owner || owner.VisibleDockables is null)
         {
@@ -381,33 +345,6 @@ public sealed class DockFactory(IGeneralApplicationData generalApplicationData, 
         RemoveDockable(tool, collapse: false);
     }
 
-#if AI
-    private void HideAiChatPanel()
-    {
-        if (_rootDock?.ActiveDockable is not MainViewModel { ActiveDockable: ProportionalDock layoutDock }
-            || layoutDock.VisibleDockables is null)
-        {
-            return;
-        }
-
-        var aiChat = FindDockable(RequiredRootDock, x => x.Id == "AiChat");
-        if (aiChat?.Owner is IDock owner)
-        {
-            _hiddenToolPanels["AiChat"] = new HiddenToolPanel(aiChat, owner, 0);
-        }
-
-        foreach (var existing in layoutDock.VisibleDockables.Where(DockSidePanelService.IsAiChatDock).ToList())
-        {
-            layoutDock.VisibleDockables.Remove(existing);
-        }
-
-        while (layoutDock.VisibleDockables.Count > 0
-               && layoutDock.VisibleDockables[^1] is IProportionalDockSplitter)
-        {
-            layoutDock.VisibleDockables.RemoveAt(layoutDock.VisibleDockables.Count - 1);
-        }
-    }
-#endif
 
     private sealed record HiddenToolPanel(IDockable Tool, IDock Owner, int Index);
     public override void InitLayout(IDockable layout)
@@ -625,103 +562,6 @@ public sealed class DockFactory(IGeneralApplicationData generalApplicationData, 
     public void AddImportDocument()
         => OpenImportDocument();
 
-#if AI
-    public void ShowAiChat()
-    {
-        if (_hidenDockables.Count > 0)
-        {
-            HideOrShowSideElements();
-        }
-
-        _hiddenToolPanels.Remove("AiChat");
-
-        var aiChat = FindDockable(RequiredRootDock, x => x.Id == "AiChat") as AiChatViewModel;
-        if (aiChat is null || !IsAiChatOnRightEdge(aiChat))
-        {
-            aiChat = EnsureAiChatDockedOnRight(aiChat);
-            if (aiChat is null)
-            {
-                return;
-            }
-        }
-
-        if (aiChat.OriginalOwner is not null)
-        {
-            UnpinDockable(aiChat);
-        }
-
-        SetActiveDockable(aiChat);
-        if (aiChat.Owner is IDock owner)
-        {
-            SetFocusedDockable(owner, aiChat);
-        }
-    }
-
-    private bool IsAiChatOnRightEdge(AiChatViewModel aiChat)
-    {
-        if (_rootDock?.ActiveDockable is not MainViewModel { ActiveDockable: ProportionalDock layoutDock }
-            || layoutDock.VisibleDockables is null
-            || layoutDock.VisibleDockables.Count == 0)
-        {
-            return false;
-        }
-
-        var rightmost = layoutDock.VisibleDockables[^1];
-        return DockSidePanelService.IsAiChatDock(rightmost)
-            && (ReferenceEquals(aiChat.Owner, rightmost)
-                || (rightmost is IDock dock && dock.VisibleDockables?.Contains(aiChat) == true));
-    }
-
-    private AiChatViewModel? EnsureAiChatDockedOnRight(AiChatViewModel? existing = null)
-    {
-        if (_rootDock?.ActiveDockable is not MainViewModel { ActiveDockable: ProportionalDock layoutDock }
-            || layoutDock.VisibleDockables is null)
-        {
-            return null;
-        }
-
-        var aiChat = existing ?? _viewModelFactory.CreateAiChatViewModel();
-        aiChat.Id = "AiChat";
-        aiChat.Title = "AI Chat";
-        aiChat.CanClose = false;
-        aiChat.CanPin = true;
-        aiChat.CanFloat = false;
-        DockCapabilityHelper.SyncOverridesFromFlags(aiChat);
-
-        // Remove from previous host (tab strip / old dock) if present.
-        if (aiChat.Owner is IDock)
-        {
-            RemoveDockable(aiChat, collapse: true);
-        }
-
-        // Drop any existing right AI host before re-adding at the edge.
-        foreach (var existingDock in layoutDock.VisibleDockables.Where(DockSidePanelService.IsAiChatDock).ToList())
-        {
-            layoutDock.VisibleDockables.Remove(existingDock);
-        }
-
-        while (layoutDock.VisibleDockables.Count > 0
-               && layoutDock.VisibleDockables[^1] is IProportionalDockSplitter)
-        {
-            layoutDock.VisibleDockables.RemoveAt(layoutDock.VisibleDockables.Count - 1);
-        }
-
-        var rightDock = new ToolDock
-        {
-            Id = "AiChatDock",
-            Title = "AI Chat",
-            Proportion = 0.25,
-            ActiveDockable = aiChat,
-            VisibleDockables = CreateList<IDockable>(aiChat),
-            Alignment = Alignment.Right
-        };
-        DockCapabilityHelper.SyncOverridesFromFlags(rightDock);
-
-        layoutDock.VisibleDockables.Add(new ProportionalDockSplitter());
-        AddDockable(layoutDock, rightDock);
-        return aiChat;
-    }
-#endif
 
     public void OpenImportDocument(string? connectionName = null, string? database = null, string? schema = null, string? table = null)
     {

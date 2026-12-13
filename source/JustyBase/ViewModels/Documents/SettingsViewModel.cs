@@ -1,7 +1,6 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 #if AI
-using JustyBase.Ai.Chat;
 using JustyBase.Ai.Embedded.Abstractions;
 using JustyBase.Ai.Embedded.Download;
 using JustyBase.Ai.Embedded.Prompting;
@@ -12,9 +11,7 @@ using JustyBase.Editor.InlineCompletion;
 #endif
 using JustyBase.Common;
 using JustyBase.Common.Contracts;
-using JustyBase.Ai.Models;
 using JustyBase.Common.Models;
-using JustyBase.Ai.Services;
 using JustyBase.Services;
 using JustyBase.Services.Updates;
 using JustyBase.PluginCommon.Contracts;
@@ -35,22 +32,15 @@ public partial class SettingsViewModel : DocumentBaseVM, IDisposable
     private readonly IApplicationRestartPreparation _restartPreparation;
     private CancellationTokenSource? _variantSwitchCts;
 #if AI
-    private readonly ICopilotChatService _chatService;
     private readonly IFimModelBootstrapService _fimBootstrap;
     private readonly FimModelCatalog _fimCatalog;
-    private readonly EmbeddedChatModelCatalog _embeddedChatCatalog;
-    private readonly IModelStore _embeddedChatStore;
     private readonly JustyBase.Ai.Embedded.Server.LlamaServerManager? _llamaServerManager;
     private bool _fimPrepareInFlight;
-    private bool _chatPrepareInFlight;
     private bool _suppressFimSideEffects;
     private bool _applyingFimPreset;
     private CancellationTokenSource? _fimPrepareCts;
-    private CancellationTokenSource? _chatPrepareCts;
     private DateTime _lastFimProgressUiUtc = DateTime.MinValue;
 
-    private bool _suppressAiChatSideEffects;
-    private bool _applyingAiChatPreset;
 #endif
 
     public SettingsViewModel(IGeneralApplicationData generalApplicationData,
@@ -62,11 +52,8 @@ public partial class SettingsViewModel : DocumentBaseVM, IDisposable
         IApplicationUpdateService applicationUpdateService,
         IApplicationRestartPreparation restartPreparation,
 #if AI
-        ICopilotChatService chatService,
         IFimModelBootstrapService fimBootstrap,
         FimModelCatalog fimCatalog,
-        EmbeddedChatModelCatalog embeddedChatCatalog,
-        [FromKeyedServices(EmbeddedChatBackend.ChatModelStoreKey)] IModelStore embeddedChatStore,
         JustyBase.Ai.Embedded.Server.LlamaServerManager? llamaServerManager = null,
 #endif
         NzLinterService? linterService = null)
@@ -81,26 +68,10 @@ public partial class SettingsViewModel : DocumentBaseVM, IDisposable
         _restartPreparation = restartPreparation;
         SelectedDistributionVariant = DistributionChannel.ToVariant(applicationUpdateService.InstalledChannel) ?? "Full";
 #if AI
-        _chatService = chatService;
         _fimBootstrap = fimBootstrap ?? throw new ArgumentNullException(nameof(fimBootstrap));
         _fimCatalog = fimCatalog ?? throw new ArgumentNullException(nameof(fimCatalog));
-        _embeddedChatCatalog = embeddedChatCatalog ?? throw new ArgumentNullException(nameof(embeddedChatCatalog));
-        _embeddedChatStore = embeddedChatStore ?? throw new ArgumentNullException(nameof(embeddedChatStore));
         _llamaServerManager = llamaServerManager;
         FimModelChoices = _fimCatalog.Models
-            .Select(static m => new FimModelChoiceItem(
-                Id: m.Id,
-                DisplayName: m.DisplayName,
-                SizeLabel: m.ApproxSizeLabel,
-                Notes: m.Notes,
-                SourceUrl: m.SourceModelUrl.ToString(),
-                Family: m.Family,
-                RequiresLicenseAcceptance: m.RequiresLicenseAcceptance,
-                LicenseName: m.LicenseName,
-                LicenseUrl: m.LicenseUrl?.ToString(),
-                LicenseSummary: m.LicenseSummary))
-            .ToArray();
-        EmbeddedChatModelChoices = _embeddedChatCatalog.Models
             .Select(static m => new FimModelChoiceItem(
                 Id: m.Id,
                 DisplayName: m.DisplayName,
@@ -121,50 +92,6 @@ public partial class SettingsViewModel : DocumentBaseVM, IDisposable
         InitializeTheme();
     }
 
-#if AI
-    public bool IsCodexSignedIn => _chatService.CodexAccount?.IsAuthenticated == true;
-#endif
-
-    [ObservableProperty]
-    public partial bool ShowCodexEmail { get; set; }
-
-#if AI
-    public string CodexAccountStatus
-        => _chatService.CodexAccount?.IsAuthenticated == true
-            ? ShowCodexEmail && !string.IsNullOrWhiteSpace(_chatService.CodexAccount.Email)
-                ? _chatService.CodexAccount.Email
-                : $"Signed in ({_chatService.CodexAccount.Plan ?? "ChatGPT"})"
-            : "Not signed in";
-
-    [RelayCommand]
-    private async Task SignInCodex()
-    {
-        await _chatService.StartCodexLoginAsync().ConfigureAwait(true);
-        OnPropertyChanged(nameof(IsCodexSignedIn));
-        OnPropertyChanged(nameof(CodexAccountStatus));
-    }
-
-    [RelayCommand]
-    private async Task SignOutCodex()
-    {
-        await _chatService.LogoutCodexAsync().ConfigureAwait(true);
-        ShowCodexEmail = false;
-        OnPropertyChanged(nameof(IsCodexSignedIn));
-        OnPropertyChanged(nameof(CodexAccountStatus));
-    }
-#endif
-
-    [RelayCommand]
-    private void ToggleShowCodexEmail()
-    {
-        ShowCodexEmail = !ShowCodexEmail;
-        OnPropertyChanged(nameof(CodexAccountStatus));
-    }
-
-    partial void OnShowCodexEmailChanged(bool value)
-    {
-        OnPropertyChanged(nameof(CodexAccountStatus));
-    }
 
 #if AI
     public bool IsAiSettingsVisible => true;
@@ -175,9 +102,6 @@ public partial class SettingsViewModel : DocumentBaseVM, IDisposable
     partial void InitializeTheme();
 
     [MemberNotNull(nameof(DecimalDelimInCsv), nameof(DefaultXlsxSheetName), nameof(DocumentFontName), nameof(EncondingName), nameof(ExcelFormat), nameof(LintSeverityNz001), nameof(LintSeverityNz002), nameof(LintSeverityNz003), nameof(LintSeverityNz004), nameof(LintSeverityNz005), nameof(LintSeverityNz008), nameof(LintSeverityNz011), nameof(LintSeverityNz012), nameof(LintSeverityNz013), nameof(LintSeverityNz015), nameof(LintSeverityNz025), nameof(LintSeverityNz102), nameof(SepInExportedCsv), nameof(SepRowsInExportedCsv))]
-#if AI
-    [MemberNotNull(nameof(AiChatBackendId), nameof(AiChatDefaultModel), nameof(AiChatOpenAiCompatibleApiKey), nameof(AiChatOpenAiCompatibleEndpoint), nameof(AiChatSystemPromptOverride))]
-#endif
     private void ReloadSettings()
     {
         FullSettingsJsonString = JsonSerializer.Serialize(_generalApplicationData.Config, MyJsonContextAppOptions.Default.AppOptions);
@@ -189,6 +113,7 @@ public partial class SettingsViewModel : DocumentBaseVM, IDisposable
         ResultSpillQuotaMb = (int)(_generalApplicationData.Config.ResultSpillQuotaBytes / (1024 * 1024));
         ConnectionTimeout = _generalApplicationData.Config.ConnectionTimeout;
         CommandTimeout = _generalApplicationData.Config.CommandTimeout;
+        McpEnabled = _generalApplicationData.Config.McpEnabled;
 
         SepInExportedCsv = _generalApplicationData.Config.SepInExportedCsv;
         SepRowsInExportedCsv = _generalApplicationData.Config.SepRowsInExportedCsv;
@@ -267,70 +192,7 @@ public partial class SettingsViewModel : DocumentBaseVM, IDisposable
 
         RefreshEmbeddedFimDiskStatus();
 
-        // === Embedded chat (llama-server) settings ===
-        _suppressFimSideEffects = true;
-        try
-        {
-            EnableEmbeddedChatAi = _generalApplicationData.Config.EnableEmbeddedChatAi;
-            SelectedEmbeddedChatModel = EmbeddedChatModelChoices.FirstOrDefault(m =>
-                string.Equals(m.Id, _generalApplicationData.Config.EmbeddedChatModelId, StringComparison.OrdinalIgnoreCase))
-                ?? EmbeddedChatModelChoices[0];
-            EmbeddedChatGpuLayers = Math.Clamp(
-                _generalApplicationData.Config.EmbeddedChatGpuLayers < 0
-                    ? 99
-                    : _generalApplicationData.Config.EmbeddedChatGpuLayers,
-                0,
-                999);
-            EmbeddedChatCtxSize = Math.Clamp(
-                _generalApplicationData.Config.EmbeddedChatCtxSize <= 0
-                    ? 4096
-                    : _generalApplicationData.Config.EmbeddedChatCtxSize,
-                512,
-                131_072);
-        }
-        finally
-        {
-            _suppressFimSideEffects = false;
-        }
 
-        RefreshEmbeddedChatDiskStatus();
-
-        // === AI Chat settings ===
-        _suppressAiChatSideEffects = true;
-        try
-        {
-            MigrateLegacyAiChatPreset();
-            EnableAiChat = _generalApplicationData.Config.EnableAiChat;
-            SelectedAiChatBackend = AiChatBackendChoiceItem.FromId(_generalApplicationData.Config.AiChatBackendId);
-            AiChatBackendId = _generalApplicationData.Config.AiChatBackendId ?? string.Empty;
-            AiChatDefaultModel = string.IsNullOrWhiteSpace(_generalApplicationData.Config.AiChatDefaultModel)
-                || _generalApplicationData.Config.AiChatDefaultModel.Equals("Auto", StringComparison.OrdinalIgnoreCase)
-                || _generalApplicationData.Config.AiChatDefaultModel.Equals("gpt-5-mini", StringComparison.OrdinalIgnoreCase)
-                ? "gpt-5.6-luna"
-                : _generalApplicationData.Config.AiChatDefaultModel;
-            SelectedAiChatDefaultMode = AiChatModeChoiceItem.FromSlug(_generalApplicationData.Config.AiChatDefaultMode);
-            AiChatAutoConnect = _generalApplicationData.Config.AiChatAutoConnect;
-            AiChatHistoryLimit = Math.Clamp(
-                _generalApplicationData.Config.AiChatHistoryLimit <= 0 ? 10 : _generalApplicationData.Config.AiChatHistoryLimit,
-                0, 100);
-            AiChatSystemPromptOverride = _generalApplicationData.Config.AiChatSystemPromptOverride ?? string.Empty;
-            AiChatOpenAiCompatibleEndpoint = _generalApplicationData.Config.AiChatOpenAiCompatibleEndpoint;
-            AiChatOpenAiCompatibleApiKey = _generalApplicationData.Config.AiChatOpenAiCompatibleApiKey ?? string.Empty;
-            AiChatTemperature = ClampAiChatTemperature(_generalApplicationData.Config.AiChatTemperature);
-            AiChatMaxTokens = ClampAiChatMaxTokens(_generalApplicationData.Config.AiChatMaxTokens);
-            AiChatRequestTimeoutMs = Math.Clamp(
-                _generalApplicationData.Config.AiChatRequestTimeoutMs <= 0 ? 60000 : _generalApplicationData.Config.AiChatRequestTimeoutMs,
-                5_000, 600_000);
-            AiChatMaxRetries = Math.Clamp(_generalApplicationData.Config.AiChatMaxRetries, 0, 5);
-            SelectedAiChatPreset = AiChatPresetChoiceItem.FromId(_generalApplicationData.Config.AiChatPreset);
-            OnPropertyChanged(nameof(AiChatMaxTokensLabel));
-            OnPropertyChanged(nameof(AiChatTemperatureLabel));
-            OnPropertyChanged(nameof(SelectedAiChatPresetNotes));
-        }
-        finally
-        {
-            _suppressAiChatSideEffects = false;
-        }
 #endif
 
         LintSeverityNz001 = _generalApplicationData.Config.LintSeverityNz001;
@@ -1029,9 +891,8 @@ public partial class SettingsViewModel : DocumentBaseVM, IDisposable
         new("SqlLinter", "SQL Linter", ["sql", "linter", "lint", "nz001", "nz002", "nz003", "nz004", "nz005", "nz008", "nz011", "nz012", "nz013", "nz015", "nz102", "select *", "where", "distribute", "cross join", "like", "truncate", "union", "join"]),
 #if AI
         new("EmbeddedAi", "Embedded AI (FIM)", ["fim", "ai", "autocomplete", "ghost", "llama", "gguf", "qwen", "coder", "1.5b", "3b", "7b", "14b", "preset", "vulkan", "inline", "model", "codestral", "starcoder", "codegemma", "llama-server", "server"]),
-        new("EmbeddedAiChat", "Embedded AI (Chat)", ["chat", "ai", "embedded", "gguf", "llama", "server", "model", "gemma", "qwen", "devstral", "moe", "vulkan", "download", "gpu", "context"]),
-        new("AiChat", "AI Chat", ["chat", "ai", "openai", "compatible", "endpoint", "api key", "codex", "chatgpt", "model", "expert", "sqlfix", "assistant", "copilot", "preset", "system prompt", "temperature", "tokens", "timeout", "embedded"]),
 #endif
+        new("Mcp", "MCP Server", ["mcp", "agent", "claude", "codex", "opencode", "copilot", "model context protocol"]),
         new("Results", "Results", ["results", "rows", "limit", "rows count"]),
         new("Limits", "Limits", ["limits", "rows count limit", "result rows"]),
         new("Apperance", "Appearance", ["appearance", "theme", "color", "font", "splash", "details button", "accent", "dark", "folding", "collapse"]),
@@ -1158,9 +1019,6 @@ public partial class SettingsViewModel : DocumentBaseVM, IDisposable
         _fimPrepareCts?.Dispose();
         _fimPrepareCts = null;
 
-        _chatPrepareCts?.Cancel();
-        _chatPrepareCts?.Dispose();
-        _chatPrepareCts = null;
 #endif
 
         GC.SuppressFinalize(this);
@@ -1194,78 +1052,6 @@ public sealed record FimPresetChoiceItem(
 {
     public override string ToString() => DisplayName;
 }
-
-public sealed record AiChatPresetChoiceItem(
-    string Id,
-    string DisplayName,
-    string Notes)
-{
-    public override string ToString() => DisplayName;
-
-    public static AiChatPresetChoiceItem FromId(string? id)
-    {
-#if AI
-        var preset = ChatPresets.All.FirstOrDefault(p =>
-            string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase));
-        return preset is null
-            ? new AiChatPresetChoiceItem(ChatPresets.Balanced.Id, ChatPresets.Balanced.DisplayName, ChatPresets.Balanced.Description)
-            : new AiChatPresetChoiceItem(preset.Id, preset.DisplayName, preset.Description);
-#else
-        return new AiChatPresetChoiceItem(id ?? "balanced", "Balanced", string.Empty);
-#endif
-    }
-}
-
-public sealed record AiChatModeChoiceItem(
-    string Slug,
-    string DisplayName,
-    string Description)
-{
-    public override string ToString() => DisplayName;
-
-    public static AiChatModeChoiceItem FromSlug(string? slug)
-    {
-        var resolved = JustyBase.Ai.Models.ChatModeExtensions.FromSlug(slug ?? string.Empty);
-#if AI
-        var match = ChatPresets.AllModes.FirstOrDefault(m =>
-            string.Equals(m.Id, resolved.ToSlug(), StringComparison.OrdinalIgnoreCase))
-            ?? ChatPresets.AllModes[0];
-        return new AiChatModeChoiceItem(match.Id, match.DisplayName, match.Description);
-#else
-        return new AiChatModeChoiceItem(resolved.ToSlug(), resolved.ToDisplayName(), string.Empty);
-#endif
-    }
-}
-
-public sealed record AiChatBackendChoiceItem(
-    string Id,
-    string DisplayName,
-    string Description)
-{
-    public override string ToString() => DisplayName;
-
-    public static AiChatBackendChoiceItem FromId(string? id)
-    {
-        return All.FirstOrDefault(backend =>
-                   string.Equals(backend.Id, id, StringComparison.OrdinalIgnoreCase))
-               ?? Codex;
-    }
-
-    public static readonly AiChatBackendChoiceItem Codex =
-        new("codex", "Codex / ChatGPT", "Official Codex app-server using a ChatGPT account.");
-
-    public static readonly IReadOnlyList<AiChatBackendChoiceItem> All =
-    [
-        Codex,
-        new("openai-compatible", "OpenAI Compatible", "Any OpenAI-compatible endpoint (LM Studio, Ollama /v1, llama.cpp, vLLM, …)."),
-        new("embedded", "Embedded (local)", "Bundled llama.cpp llama-server with a downloaded GGUF chat model."),
-    ];
-}
-
-public sealed record AiChatSystemPromptChoiceItem(
-    string Slug,
-    string DisplayName,
-    string Prompt);
 
 public sealed record SettingsSectionDescriptor(string Id, string Title, IReadOnlyList<string> Keywords)
 {

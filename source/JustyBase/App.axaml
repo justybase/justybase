@@ -22,24 +22,7 @@
 					<Color x:Key="CardBackgroundColor">#FFFFFF</Color>
 					<Color x:Key="SecondaryCardBackgroundColor">#F3F3F3</Color>
 					<Color x:Key="QuoteBorderColor">#007ACC</Color>
-					<SolidColorBrush x:Key="AiChatPanelBackgroundBrush" Color="#F3F3F3" />
-					<SolidColorBrush x:Key="AiChatHeaderBackgroundBrush" Color="#F3F3F3" />
-					<SolidColorBrush x:Key="AiChatSurfaceBrush" Color="#FFFFFF" />
-					<SolidColorBrush x:Key="AiChatElevatedSurfaceBrush" Color="#F3F3F3" />
-					<SolidColorBrush x:Key="AiChatInputBackgroundBrush" Color="#FFFFFF" />
-					<SolidColorBrush x:Key="AiChatBorderBrush" Color="#D4D4D4" />
-					<SolidColorBrush x:Key="AiChatPrimaryTextBrush" Color="#1F1F1F" />
-					<SolidColorBrush x:Key="AiChatSecondaryTextBrush" Color="#616161" />
-					<SolidColorBrush x:Key="AiChatUserBubbleBrush" Color="#E8F1FB" />
-					<SolidColorBrush x:Key="AiChatUserBorderBrush" Color="#B8D7F0" />
-					<SolidColorBrush x:Key="AiChatUserForegroundBrush" Color="#1F1F1F" />
-					<SolidColorBrush x:Key="AiChatAssistantBubbleBrush" Color="#FFFFFF" />
-					<SolidColorBrush x:Key="AiChatAssistantBorderBrush" Color="#D4D4D4" />
-					<SolidColorBrush x:Key="AiChatAssistantForegroundBrush" Color="#1F1F1F" />
 					<SolidColorBrush x:Key="MarkdownTextForegroundBrush" Color="#1F1F1F" />
-					<SolidColorBrush x:Key="AiChatToolConfirmationBrush" Color="#FFF4CE" />
-					<SolidColorBrush x:Key="AiChatWarningBorderBrush" Color="#D7BA7D" />
-					<SolidColorBrush x:Key="AiChatWarningForegroundBrush" Color="#795E26" />
 					<x:Double x:Key="FontSizeM">12</x:Double>
 					<x:Double x:Key="FontSizeL">14</x:Double>
 					<x:Double x:Key="FontSizeXl">16</x:Double>
@@ -105,24 +88,7 @@
 					<Color x:Key="CardBackgroundColor">#252526</Color>
 					<Color x:Key="SecondaryCardBackgroundColor">#2D2D30</Color>
 					<Color x:Key="QuoteBorderColor">#569CD6</Color>
-					<SolidColorBrush x:Key="AiChatPanelBackgroundBrush" Color="#1E1E1E" />
-					<SolidColorBrush x:Key="AiChatHeaderBackgroundBrush" Color="#252526" />
-					<SolidColorBrush x:Key="AiChatSurfaceBrush" Color="#252526" />
-					<SolidColorBrush x:Key="AiChatElevatedSurfaceBrush" Color="#2D2D30" />
-					<SolidColorBrush x:Key="AiChatInputBackgroundBrush" Color="#3C3C3C" />
-					<SolidColorBrush x:Key="AiChatBorderBrush" Color="#3E3E42" />
-					<SolidColorBrush x:Key="AiChatPrimaryTextBrush" Color="#D4D4D4" />
-					<SolidColorBrush x:Key="AiChatSecondaryTextBrush" Color="#858585" />
-					<SolidColorBrush x:Key="AiChatUserBubbleBrush" Color="#0E639C" />
-					<SolidColorBrush x:Key="AiChatUserBorderBrush" Color="#1177BB" />
-					<SolidColorBrush x:Key="AiChatUserForegroundBrush" Color="#FFFFFF" />
-					<SolidColorBrush x:Key="AiChatAssistantBubbleBrush" Color="#252526" />
-					<SolidColorBrush x:Key="AiChatAssistantBorderBrush" Color="#3E3E42" />
-					<SolidColorBrush x:Key="AiChatAssistantForegroundBrush" Color="#D4D4D4" />
 					<SolidColorBrush x:Key="MarkdownTextForegroundBrush" Color="#D4D4D4" />
-					<SolidColorBrush x:Key="AiChatToolConfirmationBrush" Color="#3B2E00" />
-					<SolidColorBrush x:Key="AiChatWarningBorderBrush" Color="#806000" />
-					<SolidColorBrush x:Key="AiChatWarningForegroundBrush" Color="#D7BA7D" />
 					<x:Double x:Key="FontSizeM">12</x:Double>
 					<x:Double x:Key="FontSizeL">14</x:Double>
 					<x:Double x:Key="FontSizeXl">16</x:Double>

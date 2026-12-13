@@ -3,10 +3,8 @@ using JustyBase.Ai.Embedded.Abstractions;
 using JustyBase.Ai.Embedded.Download;
 using JustyBase.Ai.Embedded.Server;
 using JustyBase.Ai.Embedded.Settings;
-using JustyBase.Ai.Ports;
 using JustyBase.Editor;
 using JustyBase.Editor.InlineCompletion;
-using JustyBase.Ai.Chat;
 using JustyBase.Services.Fim;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -14,7 +12,7 @@ namespace JustyBase.Services.Embedded;
 
 /// <summary>
 /// Registers the bundled llama.cpp (llama-server) services: GGUF stores, catalogs, subprocess
-/// management, the server-based FIM provider/bridge/bootstrap, and the Embedded AI chat backend.
+/// management, the server-based FIM provider/bridge/bootstrap.
 /// </summary>
 public static class EmbeddedAiServiceCollectionExtensions
 {
@@ -28,7 +26,6 @@ public static class EmbeddedAiServiceCollectionExtensions
 
         // Catalogs.
         collection.AddSingleton<FimModelCatalog>();
-        collection.AddSingleton<EmbeddedChatModelCatalog>();
 
         // Model stores (FIM model + embedded chat model) in the shared models directory.
         collection.AddKeyedSingleton<IModelStore>(FimStoreKey, (sp, _) =>
@@ -39,15 +36,6 @@ public static class EmbeddedAiServiceCollectionExtensions
                 ? (IModelStore)new HuggingFaceMlxRepoStore(catalog, () => settings.Settings.FimModelId)
                 : new HuggingFaceModelStore(catalog, () => settings.Settings.FimModelId);
         });
-        collection.AddKeyedSingleton<IModelStore>(EmbeddedChatBackend.ChatModelStoreKey, (sp, _) =>
-        {
-            var catalog = sp.GetRequiredService<EmbeddedChatModelCatalog>();
-            var settings = sp.GetRequiredService<IChatSettingsStore>();
-            return useMlx
-                ? (IModelStore)new HuggingFaceMlxRepoStore(catalog, () => settings.Settings.EmbeddedChatModelId)
-                : new HuggingFaceModelStore(catalog, () => settings.Settings.EmbeddedChatModelId);
-        });
-        collection.AddSingleton<IEmbeddedChatModelBootstrapService, EmbeddedChatModelBootstrapService>();
 
         // Runtime + subprocess manager.
         if (useMlx)
@@ -62,8 +50,8 @@ public static class EmbeddedAiServiceCollectionExtensions
                 return new LlamaServerManager(sp.GetRequiredService<MlxServerRuntime>());
             }
 
-            var settings = sp.GetRequiredService<IChatSettingsStore>();
-            return new LlamaServerManager(new LlamaServerBinaryManager(() => settings.Settings.LlamaServerPreferVulkan));
+            var settings = sp.GetRequiredService<IFimSettingsStore>();
+            return new LlamaServerManager(new LlamaServerBinaryManager(() => settings.Settings.FimPreferVulkan));
         });
 
         // FIM: provider + bridge + bootstrap (server-based).
@@ -122,10 +110,6 @@ public static class EmbeddedAiServiceCollectionExtensions
                 manager,
                 notifyModelReady: () => bridge.NotifyModelReady());
         });
-
-        // Embedded AI chat backend.
-        collection.AddSingleton<EmbeddedChatBackend>();
-        collection.AddSingleton<ILocalChatBackend>(sp => sp.GetRequiredService<EmbeddedChatBackend>());
 
         return collection;
     }

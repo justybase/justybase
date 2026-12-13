@@ -136,13 +136,6 @@
 					          IsChecked="{Binding IsDiagnosticsPanelVisible, Mode=OneWay}"
 					          Command="{Binding ToggleToolPanelCommand}"
 					          CommandParameter="SqlDiagnostics"/>
-<MenuItem Header="AI Chat"
-				          ToggleType="CheckBox"
-				          StaysOpenOnClick="True"
-				          IsChecked="{Binding IsAiChatPanelVisible, Mode=OneWay}"
-				          IsVisible="{Binding IsAiChatEnabled}"
-				          Command="{Binding ToggleToolPanelCommand}"
-				          CommandParameter="AiChat"/>
 					<Separator/>
 					<MenuItem Header="Side panels"
 					          ToggleType="CheckBox"

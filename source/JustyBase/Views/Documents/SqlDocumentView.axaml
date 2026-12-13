@@ -170,7 +170,6 @@
 					<MenuItem Header="Redo"
 						InputGesture="Ctrl+Y" Command="{Binding RedoCommand}"/>
 					<Separator/>
-					<MenuItem Header="Fix in AI Chat" Command="{Binding SendToAiChatCommand}" IsVisible="{Binding IsAiChatEnabled}"/>
 					<Separator/>
 					<MenuItem Header="Export">
 						<MenuItem Header="xlsb" Command="{Binding RunSqlCommand}" CommandParameter=".xlsb"/>

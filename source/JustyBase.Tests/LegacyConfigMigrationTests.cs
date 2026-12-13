@@ -34,20 +34,6 @@ public sealed class LegacyConfigMigrationTests
         Assert.Contains("codestral-22b", config.FimAcceptedLicenseModelIds);
     }
 
-    [Theory]
-    [InlineData("\"ollama\"", "http://localhost:11434/v1")]
-    [InlineData("\"lmstudio\"", "http://localhost:1234/v1")]
-    public void Migrate_ConsolidatesLegacyBackendIds(string legacyId, string expectedEndpoint)
-    {
-        const string raw = """{ "AiChatBackendId": %ID% }""";
-
-        var config = new AppOptions { AiChatOpenAiCompatibleEndpoint = string.Empty };
-        LegacyConfigMigration.Migrate(config, raw.Replace("%ID%", legacyId));
-
-        Assert.Equal("openai-compatible", config.AiChatBackendId);
-        Assert.Equal(expectedEndpoint, config.AiChatOpenAiCompatibleEndpoint);
-    }
-
     [Fact]
     public void Migrate_KeepsNewSchemaValuesWhenPresent()
     {

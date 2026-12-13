@@ -1,4 +1,3 @@
-﻿using JustyBase.Ai.Models;
 using JustyBase.Common.Models;
 using System.Text.Json.Serialization;
 
@@ -167,126 +166,21 @@ public sealed class AppOptions
     public List<string> FimAcceptedLicenseModelIds { get; set; } = [];
 
     /// <summary>
-    /// When true, AI Chat offers the "Embedded (local)" backend: a bundled llama.cpp llama-server
-    /// hosting the selected chat GGUF model. Model is downloaded in Settings first. Default off.
+    /// Master switch for the MCP stdio server (<c>--mcp</c>). Default off: external AI
+    /// agents may only connect after the user enables it here (or sets JUSTYBASE_MCP=1).
+    /// The MCP tool surface is read-only.
     /// </summary>
-    public bool EnableEmbeddedChatAi { get; set; }
+    public bool McpEnabled { get; set; }
 
-    /// <summary>
-    /// Selected embedded chat model id (see JustyBase.Ai.Embedded EmbeddedChatModelIds).
-    /// Default: qwen3.5-4b (smallest, iGPU friendly).
-    /// </summary>
-    public string EmbeddedChatModelId { get; set; } = "qwen3.5-4b";
-
-    /// <summary>
-    /// llama.cpp gpu_layers offloaded for the embedded chat server (0 = CPU, 99 = as many as fit).
-    /// Used when LlamaServerPreferVulkan is true. Default 99.
-    /// </summary>
-    public int EmbeddedChatGpuLayers { get; set; } = 99;
-
-    /// <summary>Context size (tokens) for the embedded chat llama-server. Default 4096.</summary>
-    public int EmbeddedChatCtxSize { get; set; } = 4096;
-
-    /// <summary>Embedded chat model ids for which the user accepted a required third-party license.</summary>
-    public List<string> EmbeddedChatAcceptedLicenseModelIds { get; set; } = [];
+    /// <summary>Connection names exposed through MCP. Empty = all saved connections.</summary>
+    public List<string> McpAllowedConnections { get; set; } = [];
 
     /// <summary>
     /// Prefer the Vulkan variant of the bundled llama-server binary (AMD/Intel iGPU, etc.).
-    /// Off selects the CPU (avx2) build. Default true.
+    /// Off selects the CPU (avx2) build. Default true. Shared by FIM and git commit generation.
     /// </summary>
     public bool LlamaServerPreferVulkan { get; set; } = true;
 
-    // AI Chat sessions history
-    public List<ChatSession> ChatSessions { get; set; } = [];
-
-    /// <summary>
-    /// Master switch for AI Chat. Default off — opt-in posture mirroring <see cref="EnableEmbeddedFimAi"/>.
-    /// When false, the AI Chat dock panel is not created, "Fix in AI Chat" entry points are hidden /
-    /// blocked, and AiChatViewModel short-circuits send.
-    /// </summary>
-    public bool EnableAiChat { get; set; }
-
-    /// <summary>
-    /// Default backend id: "codex", "openai-compatible" or "embedded".
-    /// Legacy "ollama" / "lmstudio" values are migrated to "openai-compatible".
-    /// </summary>
-    public string? AiChatBackendId { get; set; } = "codex";
-
-    /// <summary>Base URL of the OpenAI-compatible backend (LM Studio, Ollama /v1, llama.cpp, vLLM, …).</summary>
-    public string AiChatOpenAiCompatibleEndpoint { get; set; } = "http://localhost:1234/v1";
-
-    /// <summary>Optional bearer API key for the OpenAI-compatible backend (empty for local servers).</summary>
-    public string? AiChatOpenAiCompatibleApiKey { get; set; }
-
-    /// <summary>
-    /// Default chat model id. The value is also updated when the model is selected in the AI Chat toolbar.
-    /// </summary>
-    public string AiChatDefaultModel { get; set; } = "gpt-5.6-luna";
-
-    /// <summary>
-    /// Default Codex reasoning effort and the last selected effort in AI Chat.
-    /// </summary>
-    public string AiChatDefaultReasoningEffort { get; set; } = "low";
-
-    /// <summary>
-    /// Default ChatMode slug on new sessions: "expert" / "sqlfix" / "simple".
-    /// Resolved via <see cref="ChatModeExtensions.FromSlug"/>.
-    /// </summary>
-    public string AiChatDefaultMode { get; set; } = "expert";
-
-    /// <summary>
-    /// Auto-connect to the configured backend when the AI Chat panel is first shown (rather than the
-    /// default lazy connect on first message send). Default off — the backend is not spawned at
-    /// startup unless the user enables this.
-    /// </summary>
-    public bool AiChatAutoConnect { get; set; }
-
-    /// <summary>
-    /// Retain at most N past sessions in <see cref="ChatSessions"/>. Older entries are dropped.
-    /// Replaces the previously hardcoded limit of 10 (AiChatViewModel session save).
-    /// Default 10.
-    /// </summary>
-    public int AiChatHistoryLimit { get; set; } = 10;
-
-    /// <summary>
-    /// System-prompt preamble override (free text). Empty = use the RoleDefinition from the active
-    /// ChatModeConfig. When set, this text is prepended to the model role definition.
-    /// </summary>
-    public string AiChatSystemPromptOverride { get; set; } = string.Empty;
-
-    /// <summary>
-    /// Sampling temperature (0.0–2.0). Lower = deterministic, higher = creative. Default 0.7.
-    /// </summary>
-    public double AiChatTemperature { get; set; } = 0.7;
-
-    /// <summary>
-    /// Max tokens generated in a single assistant response. Default 2048.
-    /// </summary>
-    public int AiChatMaxTokens { get; set; } = 2048;
-
-    /// <summary>
-    /// HTTP request timeout (ms) for chat completion calls to the local backend. Default 60000.
-    /// </summary>
-    public int AiChatRequestTimeoutMs { get; set; } = 60000;
-
-    /// <summary>
-    /// Max retries on transient backend errors (connection refused, HTTP 5xx). Default 1.
-    /// </summary>
-    public int AiChatMaxRetries { get; set; } = 1;
-
-    /// <summary>
-    /// Named preset: "balanced" / "precise" / "creative" / "custom".
-    /// Individual knobs (temperature, max tokens) may diverge → flips to "custom".
-    /// </summary>
-    public string AiChatPreset { get; set; } = "balanced";
-
-    /// <summary>
-    /// True once the user manually edits temperature / max tokens / etc., locking
-    /// <see cref="AiChatPreset"/> to "custom". Unlike <see cref="EmbeddedFimAutoPresetApplied"/>,
-    /// there is no hardware-based auto suggestion for chat (chat runs on external backends);
-    /// this flag only tracks preset-vs-custom state.
-    /// </summary>
-    public bool AiChatPresetIsCustom { get; set; }
 
     // TODO: Consider converting to enum for type safety (requires migration of existing serialized data)
     public const string FAST_SNIPET_TXT = "fast";
@@ -521,11 +415,6 @@ public sealed class AppOptions
 
 [JsonSourceGenerationOptions(WriteIndented = true)]
 [JsonSerializable(typeof(AppOptions))]
-[JsonSerializable(typeof(List<ChatSession>))]
-[JsonSerializable(typeof(ChatSession))]
-[JsonSerializable(typeof(ChatMessage))]
-[JsonSerializable(typeof(ChatAttachment))]
-[JsonSerializable(typeof(List<ChatAttachment>))]
 [JsonSerializable(typeof(Dictionary<string, List<int>>))]
 public partial class MyJsonContextAppOptions : JsonSerializerContext
 {

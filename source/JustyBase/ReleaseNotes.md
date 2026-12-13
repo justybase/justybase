@@ -1,3 +1,13 @@
+# JustyBase 1.5.0-rc.1
+
+- Added a read-only MCP server (`--mcp`): external AI agents (Claude Code, Codex, OpenCode, Copilot) can browse saved connections and schema and run guarded SELECT queries, EXPLAIN and SQL analysis. Enable it in Settings → MCP Server (or set `JUSTYBASE_MCP=1`) and optionally restrict it with a connection allowlist.
+- Removed the built-in AI chat (Copilot/Codex/OpenAI-compatible and embedded chat backends and the AI Chat panel). Local-model FIM ghost text and Git commit-message drafting on the bundled llama-server are unchanged.
+- Added connection safety modes (Normal / Read-only / Production with a WHERE requirement for mutations), an audit log of executed and blocked statements, result charts, an explain-plan tree, schema diagram exports (DBML/SVG/PNG), schema compare, and column profiles.
+- Unified SQL history on the shared JSON-lines store (one-time migration from the legacy framed format; legacy files are kept as backups).
+- Replaced ProDataGrid with the vendored grid engine across the application; grouping, filtering, sorting, pinning and column panels were reworked around it for large results.
+- Completed the Oracle arc (live-verified catalog/DDL/execution, explain tuning, session monitor) and expanded Netezza authoring: NZPLSQL completion, column-type inlay hints, JOIN predicate suggestions and local ghost text.
+- Stability: shared execution backend with session-preserving Abort (temp tables survive a cancelled SELECT), numeric pipe-import scale fix, and connection-recovery hardening.
+
 # JustyBase 1.4.5
 
 - Fixed result-grid grouping showing `<NULL>` for every row instead of the real column values in the Windows release build; each distinct value is again its own group and real NULLs share one `<NULL>` group.

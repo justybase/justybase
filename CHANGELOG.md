@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.5.0-rc.1] - 2026-12-13
+
+Release candidate for the shared-core consolidation cycle (Etapy 1–3), the MCP server, and the built-in chat removal. Local installer artifacts built and smoke-tested on installed copies (Full + Slim); multi-platform GitHub release not yet cut.
+
 ### Added
 
 - MCP server: run the app with `--mcp` to expose read-only tools (saved connections, schema browsing, guarded SELECT execution, EXPLAIN, SQL analysis) to external AI agents such as Claude Code, Codex, OpenCode and Copilot. Enable it in Settings -> MCP Server (or set `JUSTYBASE_MCP=1`), optionally restrict it to an allowlist of connections, and copy ready-made client configuration snippets from the same page. Data-changing statements are rejected by design.

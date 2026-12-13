@@ -18,7 +18,11 @@ public sealed class ConcurrencyGuardTests
 
     private static readonly HashSet<string> AllowedGetResultFiles = new(StringComparer.OrdinalIgnoreCase)
     {
-        // Intentionally empty after P0 marshal refactor — add only with justification.
+        // BatchStreamReader is the single designed sync-over-async seam: a synchronous
+        // DbDataReader facade over the shared runner, consumed only on the execution
+        // service's Task.Run thread (no SynchronizationContext), with ConfigureAwait(false)
+        // throughout the runner/backend — see the rationale in its class summary.
+        "BatchStreamReader.cs",
     };
 
     private static readonly HashSet<string> AllowedWaitFiles = new(StringComparer.OrdinalIgnoreCase)

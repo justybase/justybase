@@ -243,15 +243,17 @@ public class SchemaContextMenuCatalogTests
     }
 
     [Fact]
-    public void MySql_HidesDdlTemplatesButKeepsQueryAndCleanupActions()
+    public void MySql_OffersDdlAndKeepsQueryAndCleanupActions()
     {
         var kinds = SchemaContextMenuCatalog
             .ForType(TypeInDatabaseEnum.Table, DatabaseCapabilitiesCatalog.For(DatabaseTypeEnum.MySql))
             .Select(e => e.Kind)
             .ToHashSet();
 
-        Assert.DoesNotContain(SchemaContextActionKind.DdlToTab, kinds);
-        Assert.DoesNotContain(SchemaContextActionKind.DdlToClipboard, kinds);
+        // MySQL DDL is implemented via the shared JustyBase.MySql loader (SHOW CREATE TABLE)
+        // and the preset advertises SupportsDdl, so the templates are offered.
+        Assert.Contains(SchemaContextActionKind.DdlToTab, kinds);
+        Assert.Contains(SchemaContextActionKind.DdlToClipboard, kinds);
         Assert.DoesNotContain(SchemaContextActionKind.Comment, kinds);
         Assert.DoesNotContain(SchemaContextActionKind.Groom, kinds);
         Assert.DoesNotContain(SchemaContextActionKind.GenerateStatistics, kinds);

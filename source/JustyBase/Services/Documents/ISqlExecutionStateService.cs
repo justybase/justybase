@@ -80,41 +80,44 @@ public class SqlExecutionStateService : ISqlExecutionStateService
 
     public async Task AbortAllAsync()
     {
-        foreach (var queryInfo in _queriesDic.Values)
-        {
-            if (queryInfo.FullFinish)
-                continue;
-
-            queryInfo.RequestCancel = true;
-            foreach (var kvp in queryInfo.DbCommands)
-            {
-                if (kvp.Value == SqlCommandState.started)
-                {
-                    CancelCommand(kvp.Key);
-                }
-            }
-        }
+        // Cancel passes run on the thread pool: DbCommand.Cancel() can block for
+        // seconds while the driver drains the cancel request (Netezza reads the
+        // cancel socket to EOF, up to its 5 s deadline), and Abort is invoked
+        // from the UI thread. The fixed waiting shape is preserved.
+        await Task.Run(() => CancelStartedCommands(markRequestCancel: true)).ConfigureAwait(false);
 
         GlobalAbortUpperBound = _globalQueryNumber + 10;
         await Task.Delay(200);
 
-        foreach (var queryInfo in _queriesDic.Values)
-        {
-            if (queryInfo.FullFinish) continue;
-            foreach (var kvp in queryInfo.DbCommands)
-            {
-                if (kvp.Value == SqlCommandState.started)
-                {
-                    CancelCommand(kvp.Key);
-                }
-            }
-        }
+        await Task.Run(() => CancelStartedCommands(markRequestCancel: false)).ConfigureAwait(false);
 
         await Task.Delay(1500);
         GlobalAbortUpperBound = _globalQueryNumber + 50000;
         await Task.Delay(500);
 
         _queriesDic.Clear();
+    }
+
+    private void CancelStartedCommands(bool markRequestCancel)
+    {
+        foreach (var queryInfo in _queriesDic.Values)
+        {
+            if (queryInfo.FullFinish)
+                continue;
+
+            if (markRequestCancel)
+            {
+                queryInfo.RequestCancel = true;
+            }
+
+            foreach (var kvp in queryInfo.DbCommands)
+            {
+                if (kvp.Value == SqlCommandState.started)
+                {
+                    CancelCommand(kvp.Key);
+                }
+            }
+        }
     }
 
     private void CancelCommand(DbCommand cmd)

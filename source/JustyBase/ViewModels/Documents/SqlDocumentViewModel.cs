@@ -1126,9 +1126,14 @@ public sealed partial class SqlDocumentViewModel : DocumentBaseVM, ISqlAutocompl
     [RelayCommand]
     private async Task AbortSqlAsync()
     {
+        // Show the cancelling state immediately, but do NOT reset running counters
+        // or re-enable Run here: the running execution owns completion
+        // (CompleteRunLifecycle + ReturnPhase in RunSqlAsync) and fires only after
+        // the backend has actually unwound. On Netezza the server-side abort and
+        // reader drain can take seconds; re-enabling Run early lets a new query
+        // hit the still-active previous operation on the same connection.
+        AddLogMessage("Aborting running query…", LogMessageType.inProgress, DateTime.Now, SelectedConnectionName);
         await _executionServices.ExecutionStateService.AbortAllAsync();
-        HowManyRunning = 0;
-        ReturnPhase();
     }
 
     private async Task<string?> GetPathFromUser(string? ft, string? pattern, string? defaultExtension)

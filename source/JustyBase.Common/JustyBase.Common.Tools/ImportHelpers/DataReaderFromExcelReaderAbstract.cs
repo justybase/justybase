@@ -157,7 +157,7 @@ public sealed class DataReaderFromExcelReaderAbstract : IDataReader
             {
                 ExcelDataType.Int64 => value.int64Value,
                 ExcelDataType.Int32 => value.int32Value,
-                ExcelDataType.Double => (decimal)value.doubleValue,
+                ExcelDataType.Double => DoubleToDecimal(value.doubleValue),
                 _ => ParseDecimal(GetString(i))
             };
         }
@@ -271,6 +271,19 @@ public sealed class DataReaderFromExcelReaderAbstract : IDataReader
     {
         ref var valTmp = ref _excelAbstractReader.GetNativeValue(i);
         return valTmp.type == ExcelDataType.Null;
+    }
+
+    // (decimal)double expands the exact binary value (0.1 -> 0.1000000000000000055511151231m),
+    // which NUMERIC(p,s) targets reject for exceeding their scale. Go through the shortest
+    // round-trip text so the decimal is the value the spreadsheet actually holds (0.1m).
+    private static decimal DoubleToDecimal(double value)
+    {
+        if (!double.IsFinite(value))
+        {
+            throw new OverflowException("Excel numeric cell is not finite.");
+        }
+
+        return decimal.Parse(value.ToString("R", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture);
     }
 
     private static decimal ParseDecimal(string raw)

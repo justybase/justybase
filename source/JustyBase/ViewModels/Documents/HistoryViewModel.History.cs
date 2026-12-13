@@ -32,13 +32,16 @@ public sealed partial class HistoryViewModel
     public void RefreshFilteredItems()
     {
         FilteredHistoryItems.Clear();
-        foreach (var item in _historyService.Filter(
-                     SearchTxt,
-                     FavoritesOnly,
-                     SelectedStatusFilter.Status,
-                     SelectedDurationFilter.Preset))
+        // Newest first: the service enumerates chronologically (oldest first);
+        // the view shows the latest entries at the top, where the user looks first.
+        var filtered = _historyService.Filter(
+            SearchTxt,
+            FavoritesOnly,
+            SelectedStatusFilter.Status,
+            SelectedDurationFilter.Preset).ToList();
+        for (int index = filtered.Count - 1; index >= 0; index--)
         {
-            FilteredHistoryItems.Add(item);
+            FilteredHistoryItems.Add(filtered[index]);
         }
     }
 

@@ -12,8 +12,6 @@
 		<EnableMssqlPlugin Condition="'$(EnableMssqlPlugin)' == ''">false</EnableMssqlPlugin>
 		<EnableDuckDbPlugin Condition="'$(EnableDuckDbPlugin)' == ''">true</EnableDuckDbPlugin>
 		<EnableExcelPlugin Condition="'$(EnableExcelPlugin)' == ''">true</EnableExcelPlugin>
-		<!-- Slim builds set EnableLottie=false for a static splash screen instead of the animated one. -->
-		<EnableLottie Condition="'$(EnableLottie)' == ''">true</EnableLottie>
 		<DefineConstants Condition="'$(EnableDb2Plugin)' == 'true'">$(DefineConstants);DB2</DefineConstants>
 		<DefineConstants Condition="'$(EnableAccessPlugin)' == 'true'">$(DefineConstants);ACCESS</DefineConstants>
 		<DefineConstants Condition="'$(EnablePostgresPlugin)' == 'true'">$(DefineConstants);POSTGRES</DefineConstants>
@@ -22,7 +20,6 @@
 		<DefineConstants Condition="'$(EnableMssqlPlugin)' == 'true'">$(DefineConstants);MSSQL</DefineConstants>
 		<DefineConstants Condition="'$(EnableDuckDbPlugin)' == 'true'">$(DefineConstants);DUCKDB</DefineConstants>
 		<DefineConstants Condition="'$(EnableExcelPlugin)' == 'true'">$(DefineConstants);EXCEL_SQL</DefineConstants>
-		<DefineConstants Condition="'$(EnableLottie)' == 'true'">$(DefineConstants);LOTTIE</DefineConstants>
 		<OutputType>WinExe</OutputType>
 		<PlatformTarget>AnyCPU</PlatformTarget>
 		<TargetFramework>net11.0</TargetFramework>
@@ -65,11 +62,6 @@
 	  <None Remove="Releases\**" />
 	</ItemGroup>
 	<ItemGroup>
-		<None Remove="Assets\countdown.json" />
-		<None Remove="Assets\frog.json" />
-		<None Remove="Assets\gears.json" />
-	</ItemGroup>
-	<ItemGroup>
 		<Content Include="Assets\Icon2.ico" />
 	</ItemGroup>
 	<ItemGroup>
@@ -84,7 +76,6 @@
 		<ProjectReference Include="..\JustyBase.Grid\JustyBase.Grid.Avalonia\JustyBase.Grid.Avalonia.csproj" />
 		<PackageReference Include="Avalonia.Controls.ColorPicker" Version="12.2.1" />
 		<PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
-		<PackageReference Include="Avalonia.Labs.Lottie" Version="12.2.0" Condition="'$(EnableLottie)' == 'true'" />
 		<PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
 		<PackageReference Include="Dock.Model.Mvvm" Version="12.2.0" />
@@ -161,17 +152,6 @@
 		<Compile Remove="Services\Embedded\**\*.cs" />
 		<Compile Remove="Services\Fim\**\*.cs" />
 		<Compile Remove="ViewModels\Documents\SettingsViewModel.Fim.cs" />
-	</ItemGroup>
-	<ItemGroup Condition="'$(EnableLottie)' != 'true'">
-		<!-- Slim splash is static; do not ship the Lottie animations. -->
-		<AvaloniaResource Remove="Assets\gears.json" />
-		<AvaloniaResource Remove="Assets\frog.json" />
-		<AvaloniaResource Remove="Assets\loading.json" />
-		<AvaloniaResource Remove="Assets\welcome.json" />
-		<AvaloniaResource Remove="Assets\Hearth1.json" />
-		<None Remove="Assets\Hearth1.json" />
-		<None Remove="Assets\loading.json" />
-		<None Remove="Assets\welcome.json" />
 	</ItemGroup>
 	<ItemGroup Condition="'$(EnableAi)' == 'true'">
 		<Compile Remove="ViewModels\Documents\SettingsViewModel.NoAi.cs" />

@@ -4,8 +4,7 @@ param(
     [Parameter(Mandatory = $true)] [string] $OutputRoot,
     [Parameter(Mandatory = $false)] [string] $GitHubToken = '',
     [Parameter(Mandatory = $false)] [switch] $Slim,
-    # Slim ships its own Velopack installer (separate id/channel), so -NoVelopack
-    # is only an offline/measurement escape hatch: ZIP without feed or Setup.exe.
+    # -NoVelopack is an offline/measurement escape hatch: ZIP without Setup.exe/feed.
     [Parameter(Mandatory = $false)] [switch] $NoVelopack
 )
 
@@ -16,11 +15,14 @@ $project = Join-Path $root 'source\JustyBase\JustyBase.csproj'
 $releaseNotes = Join-Path $root 'source\JustyBase\ReleaseNotes.md'
 $icon = Join-Path $root 'source\JustyBase\Assets\Icon2.ico'
 $output = [IO.Path]::GetFullPath((Join-Path $root $OutputRoot))
-# Full: all database drivers + AI + animated splash (Velopack channel win).
-# Slim: Netezza + SQLite + DB2 + Postgres + MySQL, no AI, static splash (Velopack channel
-# win-slim). Same package id: channels are Velopack's native mechanism for
-# parallel variants and UpdateManager automatically tracks the channel the
-# release was built for (see https://docs.velopack.io/packaging/channels).
+# Both variants are built from the same composition: all in-process engines,
+# AI/FIM compiled in, and optional heavy drivers (MySQL/DuckDB/Excel/Oracle)
+# delivered as driver-host extensions. Slim exists only for the migration
+# window and differs by package suffix + Velopack channel (win-slim) so
+# existing Slim installs can upgrade into this release. Same package id:
+# channels are Velopack's native mechanism for parallel variants and
+# UpdateManager automatically tracks the channel the release was built for
+# (see https://docs.velopack.io/packaging/channels).
 # Channel names are part of the nupkg filenames, so Full and Slim assets
 # never collide within one GitHub release.
 $variant = if ($Slim) { 'aot-self-contained-slim' } else { 'aot-self-contained' }
@@ -64,14 +66,13 @@ if (-not $NoVelopack) { $dirsToCreate += $velopack }
 New-Item -ItemType Directory -Path $dirsToCreate -Force | Out-Null
 
 $enableDb2Plugin = 'true'
-$enableAccessPlugin = if ($Slim) { 'false' } else { 'true' }
+$enableAccessPlugin = 'true'
 $enablePostgresPlugin = 'true'
-$enableOraclePlugin = if ($Slim) { 'false' } else { 'true' }
+$enableOraclePlugin = 'true'
 $enableMySqlPlugin = 'true'
-$enableDuckDbPlugin = if ($Slim) { 'false' } else { 'true' }
-$enableExcelPlugin = if ($Slim) { 'false' } else { 'true' }
-$enableAi = if ($Slim) { 'false' } else { 'true' }
-$enableLottie = if ($Slim) { 'false' } else { 'true' }
+$enableDuckDbPlugin = 'true'
+$enableExcelPlugin = 'true'
+$enableAi = 'true'
 
 dotnet publish $project -r win-x64 -c Release -f net11.0 `
     "-p:EnableDb2Plugin=$enableDb2Plugin" `
@@ -82,7 +83,6 @@ dotnet publish $project -r win-x64 -c Release -f net11.0 `
     "-p:EnableDuckDbPlugin=$enableDuckDbPlugin" `
     "-p:EnableExcelPlugin=$enableExcelPlugin" `
     "-p:EnableAi=$enableAi" `
-    "-p:EnableLottie=$enableLottie" `
     -p:CopilotSkipCliDownload=true `
     -p:PublishAot=true `
     -p:PublishReadyToRun=false `

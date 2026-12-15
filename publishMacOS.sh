@@ -33,15 +33,14 @@ command -v zip >/dev/null || { echo "zip is required" >&2; exit 1; }
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT="$ROOT/source/JustyBase/JustyBase.csproj"
-# Full: all database drivers + AI + animated splash.
-# Slim: Netezza + SQLite + DB2 + Postgres + MySQL, no AI, static splash.
+# All engines and AI/FIM are compiled into every build; --slim only selects the
+# migration-window package suffix (self-contained-slim).
 if [[ "$SLIM" == "1" ]]; then
   SELF_CONTAINED_VARIANT="self-contained-slim"
-  PLUGIN_FLAGS=(-p:EnableDb2Plugin=true -p:EnableAccessPlugin=false -p:EnablePostgresPlugin=true -p:EnableOraclePlugin=false -p:EnableMySqlPlugin=true -p:EnableDuckDbPlugin=false -p:EnableExcelPlugin=false -p:EnableAi=false -p:EnableLottie=false)
 else
   SELF_CONTAINED_VARIANT="self-contained"
-  PLUGIN_FLAGS=(-p:EnableDb2Plugin=true -p:EnableAccessPlugin=true -p:EnablePostgresPlugin=true -p:EnableOraclePlugin=true -p:EnableMySqlPlugin=true -p:EnableDuckDbPlugin=true -p:EnableExcelPlugin=true -p:EnableAi=true -p:EnableLottie=true)
 fi
+PLUGIN_FLAGS=(-p:EnableDb2Plugin=true -p:EnableAccessPlugin=true -p:EnablePostgresPlugin=true -p:EnableOraclePlugin=true -p:EnableMySqlPlugin=true -p:EnableDuckDbPlugin=true -p:EnableExcelPlugin=true -p:EnableAi=true)
 PUBLISH_DIR="$ROOT/$OUTPUT_ROOT/work/$RID"
 ZIP_PATH="$ROOT/$OUTPUT_ROOT/JustyBase-${VERSION}-macos-${ARCH}-${SELF_CONTAINED_VARIANT}.zip"
 

@@ -1,3 +1,12 @@
+# JustyBase 1.6.0
+
+- One shipping build for Windows, Linux and macOS: the Full/Slim package split is gone. Netezza, PostgreSQL, SQLite, Db2, SQL Server, Access plus the AI/FIM features are built in and work offline directly after install.
+- Database extensions (Settings → Database extensions): MySQL, DuckDB/Excel and Oracle run out-of-process in NativeAOT driver-host sidecars (`justybase-driver-host-mysql` / `-duckdb` / `-oracle`) installed on demand from the JustyBase.NetezzaSql v0.9.0 release with SHA-256 verification. Installers no longer ship `duckdb.dll`, ODP.NET or MySqlConnector; a connection to an engine without its extension shows an install hint.
+- Windows migration channel: the same build is published to the standard `win` Velopack channel and mirrored to the legacy `win-slim` channel, so existing Slim installations keep receiving updates and can move to `win` from Settings → Others → Distribution variant preserving connections, settings and open files.
+- Oracle over IPC: Oracle catalog browsing, DDL (`DBMS_METADATA`), execution, explain tuning, session monitor and parameterized imports are available through the Oracle extension. LONG-typed `DATA_DEFAULT` arrives empty over IPC; generated DDL is unaffected.
+- Fixed duplicated rows on the Database extensions page after install/remove: the refresh updates rows in place on the UI thread and install/remove commands reject concurrent execution.
+- Replaced the animated Lottie splash with a static logo (`Avalonia.Labs.Lottie` and animation assets removed).
+
 # JustyBase 1.5.0-rc.1
 
 - Added a read-only MCP server (`--mcp`): external AI agents (Claude Code, Codex, OpenCode, Copilot) can browse saved connections and schema and run guarded SELECT queries, EXPLAIN and SQL analysis. Enable it in Settings → MCP Server (or set `JUSTYBASE_MCP=1`) and optionally restrict it with a connection allowlist.

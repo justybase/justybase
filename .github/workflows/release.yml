@@ -319,10 +319,14 @@ jobs:
           mkdir -p "$stage"
           : > "$stage/SHA256SUMS"
 
-          # Hash exactly the assets that are published, including the Velopack
-          # feed files and delta packages, and fail when a published name has no
-          # local counterpart.
-          assets="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | sort)"
+          # Manifest exactly the assets that are published, including the
+          # Velopack feed files and delta packages. Use the digests reported
+          # by GitHub for the stored assets: `vpk upload --merge` can rewrite
+          # the feed files on the server, so hashing the local copies can
+          # disagree with what was actually published. A published name with
+          # no local counterpart still fails the release.
+          assets_json="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets)"
+          assets="$(jq -r '.assets[].name' <<<"$assets_json" | sort)"
           while IFS= read -r name; do
             [[ -z "$name" ]] && continue
             # A re-run may see the manifest from the earlier attempt.
@@ -333,7 +337,12 @@ jobs:
               echo "Expected exactly one local copy of release asset '$name', found $count" >&2
               exit 1
             fi
-            (cd "$(dirname "$matches")" && sha256sum "$name") >> "$stage/SHA256SUMS"
+            digest="$(jq -r --arg n "$name" '.assets[] | select(.name == $n) | .digest | sub("^sha256:"; "")' <<<"$assets_json")"
+            if [[ ! "$digest" =~ ^[0-9a-f]{64}$ ]]; then
+              echo "Missing/invalid SHA-256 digest for release asset '$name'" >&2
+              exit 1
+            fi
+            printf '%s  %s\n' "$digest" "$name" >> "$stage/SHA256SUMS"
           done <<< "$assets"
 
           sort -k2 -o "$stage/SHA256SUMS" "$stage/SHA256SUMS"

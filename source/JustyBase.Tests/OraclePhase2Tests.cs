@@ -24,79 +24,65 @@ public sealed class OraclePhase2Tests
             OracleOptions = oracleOptions,
         });
 
+    private static DbConnectionStringBuilder BuildConnectionSettings(OracleConnectionOptions? oracleOptions = null, string ip = "dbhost", string port = "1521", string database = "ORCLPDB1")
+        => new() { ConnectionString = CreateService(oracleOptions, ip, port, database).BuildConnectionString() };
+
+    private static string BuildDataSource(OracleConnectionOptions? oracleOptions = null, string ip = "dbhost", string port = "1521", string database = "ORCLPDB1")
+        => BuildConnectionSettings(oracleOptions, ip, port, database)["Data Source"]?.ToString() ?? string.Empty;
+
     [Fact]
     public void GetConnection_DefaultEzconnect_UsesHostPortAndService()
     {
-        using DbConnection connection = CreateService().GetConnection(null);
-
-        Assert.Equal("dbhost:1521/ORCLPDB1", connection.DataSource);
+        Assert.Equal("dbhost:1521/ORCLPDB1", BuildDataSource());
     }
 
     [Fact]
     public void GetConnection_HostAlreadyCarryingPort_IsNotDoubled()
     {
-        using DbConnection connection = CreateService(ip: "dbhost:1522").GetConnection(null);
-
-        Assert.Equal("dbhost:1522/ORCLPDB1", connection.DataSource);
+        Assert.Equal("dbhost:1522/ORCLPDB1", BuildDataSource(ip: "dbhost:1522"));
     }
 
     [Fact]
     public void GetConnection_SidMode_UsesColonForm()
     {
-        var service = CreateService(new OracleConnectionOptions { UseSid = true }, database: "ORCL");
-
-        using DbConnection connection = service.GetConnection(null);
-
-        Assert.Equal("dbhost:1521:ORCL", connection.DataSource);
+        Assert.Equal("dbhost:1521:ORCL", BuildDataSource(new OracleConnectionOptions { UseSid = true }, database: "ORCL"));
     }
 
     [Fact]
     public void GetConnection_ConnectStringOverride_WinsOverComposition()
     {
-        var service = CreateService(new OracleConnectionOptions
+        Assert.Equal("otherhost:1522/OTHERSVC", BuildDataSource(new OracleConnectionOptions
         {
             ConnectStringOverride = "otherhost:1522/OTHERSVC",
-        });
-
-        using DbConnection connection = service.GetConnection(null);
-
-        Assert.Equal("otherhost:1522/OTHERSVC", connection.DataSource);
+        }));
     }
 
     [Fact]
     public void GetConnection_LegacyTnsPrefix_AppliesDirectoryPerConnection()
     {
-        var service = CreateService(ip: @"Tns:C:\oracle\tns", database: "MYALIAS");
+        DbConnectionStringBuilder settings = BuildConnectionSettings(ip: @"Tns:C:\oracle\tns", database: "MYALIAS");
 
-        using DbConnection connection = service.GetConnection(null);
-
-        Assert.Equal("MYALIAS", connection.DataSource);
-        Assert.Contains(@"C:\oracle\tns", connection.ConnectionString, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("MYALIAS", settings["Data Source"]?.ToString());
+        Assert.Contains(@"C:\oracle\tns", settings.ConnectionString, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
     public void GetConnection_LegacyTlsPrefix_UsesRemainderAsDataSource()
     {
-        var service = CreateService(ip: "TLS:securehost:1522/SVC");
-
-        using DbConnection connection = service.GetConnection(null);
-
-        Assert.Equal("securehost:1522/SVC", connection.DataSource);
+        Assert.Equal("securehost:1522/SVC", BuildDataSource(ip: "TLS:securehost:1522/SVC"));
     }
 
     [Fact]
     public void GetConnection_TnsAdminAndRole_AreBuilderPropertiesNotGlobals()
     {
-        var service = CreateService(new OracleConnectionOptions
+        DbConnectionStringBuilder settings = BuildConnectionSettings(new OracleConnectionOptions
         {
             TnsAdminDirectory = @"D:\tnsadmin",
             Role = "SYSDBA",
         });
 
-        using DbConnection connection = service.GetConnection(null);
-
-        Assert.Contains(@"D:\tnsadmin", connection.ConnectionString, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("SYSDBA", connection.ConnectionString, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(@"D:\tnsadmin", settings.ConnectionString, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("SYSDBA", settings.ConnectionString, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]

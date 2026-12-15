@@ -11,6 +11,9 @@
          (JustyBase.DriverIpc); ODP.NET is no longer linked into the host. -->
     <ProjectReference Include="$(JustyBaseLocalDriverIpcProject)" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="JustyBase.Tests" />
+  </ItemGroup>
 	<ItemGroup>
 		<ProjectReference Include="..\..\JustyBase.PluginBase\JustyBase.PluginBase.csproj">
 			<Private>false</Private>

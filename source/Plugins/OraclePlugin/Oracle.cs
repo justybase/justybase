@@ -36,6 +36,14 @@ public sealed partial class Oracle : DatabaseService, IDatabaseConnectionConfigu
     /// leak between concurrent connections.
     /// </summary>
     public override DbConnection GetConnection(string? databaseName, bool pooling = false)
+        => RemoteDbConnection.Connect("oracle", BuildConnectionString(pooling));
+
+    /// <summary>
+    /// Builds the ODP.NET connection string for this configuration without
+    /// resolving or spawning the driver host, so connection-string logic stays
+    /// unit-testable in host-independent builds.
+    /// </summary>
+    internal string BuildConnectionString(bool pooling = false)
     {
         string database = Database;
         string server = (Ip ?? string.Empty).Trim();
@@ -108,9 +116,7 @@ public sealed partial class Oracle : DatabaseService, IDatabaseConnectionConfigu
             parts.Add($"DBA Privilege={Q(role.ToUpperInvariant())}");
         }
 
-        Connection = RemoteDbConnection.Connect("oracle", string.Join(';', parts));
-
-        return Connection;
+        return string.Join(';', parts);
     }
 
     private string HostPort(string server)

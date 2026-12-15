@@ -1,12 +1,12 @@
 # JustyBase
 
 <p align="center">
-  <img src="pictures/justybase-banner.png" alt="JustyBase — Local-first AI SQL workspace" width="100%">
+  <img src="pictures/justybase-banner.png" alt="JustyBase — Local-first SQL workspace" width="100%">
 </p>
 
 <p align="center">
-  <strong>Local-first AI SQL workspace for IBM Netezza.</strong><br>
-  A fast, privacy-minded desktop IDE for querying, exploring schemas, and shipping SQL.
+  <strong>Local-first SQL workspace for IBM Netezza.</strong><br>
+  A fast, privacy-minded desktop IDE for querying, exploring schemas, and shipping SQL — with local FIM ghost text and a read-only MCP server for external AI agents.
 </p>
 
 [![CI](https://github.com/justybase/justybase/actions/workflows/dotnet-test.yml/badge.svg)](https://github.com/justybase/justybase/actions/workflows/dotnet-test.yml)
@@ -49,7 +49,7 @@ It is especially useful for:
 - fast exploratory querying on Netezza,
 - interactive schema inspection,
 - Git-backed SQL file workflows,
-- local AI-assisted authoring and completion.
+- local FIM ghost-text completion and MCP access for external AI agents.
 
 ## Features
 
@@ -57,7 +57,7 @@ It is especially useful for:
 - **Quick Open** via `Ctrl+P` for SQL files, docs, file roots, and known explorer paths
 - **Embedded FIM AI** for local ghost-text SQL completions via a bundled llama.cpp llama-server (GGUF)
 - **Git integration** with status, staging, history, diff, and commit workflow support
-- **AI Copilot** for SQL help using Codex/ChatGPT, any OpenAI-compatible endpoint, or an embedded local GGUF model
+- **MCP server** (`--mcp`, Settings → MCP Server): read-only tools for external AI agents (Claude Code, Codex, OpenCode, Copilot) over your saved connections — schema browsing and guarded SELECT execution; passwords never leave the process
 - **Data grid** with grouping, filtering, and export to Excel, CSV, and Parquet
 - **Large result handling** with a shared memory budget and typed SQLite spill, so results beyond 250,000 rows stay pageable, sortable and fully exportable ([docs/RESULT_STORE.md](docs/RESULT_STORE.md))
 - **Multi-connection management** for multiple database sessions
@@ -106,7 +106,7 @@ Dark theme screenshots are shown below for a consistent presentation.
 * [AvaloniaEdit](https://github.com/AvaloniaUI/AvaloniaEdit) — Avalonia-based text editor (port of AvalonEdit)
 * [SpreadSheetTasks](https://github.com/justybase/SpreadSheetTasks) — Excel I/O
 * [Sylvan CSV](https://github.com/MarkPflug/Sylvan) — fast CSV
-* [llama.cpp](https://github.com/ggml-org/llama.cpp) — bundled `llama-server` for embedded FIM and chat (GGUF)
+* [llama.cpp](https://github.com/ggml-org/llama.cpp) — bundled `llama-server` for embedded FIM ghost text (GGUF)
 * [Velopack](https://velopack.io/) — Windows installation and desktop updates from GitHub Releases
 
 ## Requirements
@@ -138,22 +138,18 @@ On first launch, add an IBM Netezza connection from the schema or connections UI
 | Dependency | How it is resolved |
 |------------|--------------------|
 | **CellGrid/TreeGrid** | The owner-drawn grid lives in `source/JustyBase.Grid` (`JustyBase.Grid.Core` + `JustyBase.Grid.Avalonia`) and builds with the solution. It renders the result grid, the import preview, the schema tree, the schema search and the SQL outline. Settings and Git keep their `TreeView` navigation until a later phase; no `ProDataGrid`/`Avalonia.Controls.DataGrid` dependency is required. |
-| **Netezza SQL libraries** | Required `../JustyBase.NetezzaSql` sibling, referenced as projects for parser, DDL, catalog, core, and import/export. The AI libraries (`JustyBase.Ai`, `JustyBase.Ai.Embedded`) are referenced only when `EnableAi=true` (the default); `JustyBase.Ai.Contracts` is dependency-free and is always referenced. `JustyBase.NetezzaDriver` remains a separate NuGet dependency. |
+| **Netezza SQL libraries** | Required `../JustyBase.NetezzaSql` sibling, referenced as projects for parser, DDL, catalog, core, and import/export. The embedded-AI library (`JustyBase.Ai.Embedded`, local FIM) is referenced only when `EnableAi=true` (the default); `JustyBase.DriverIpc` (out-of-process driver hosts) and `JustyBase.Ai.Contracts` (dependency-free git/UI-dispatcher/error-store contracts) are always referenced. `JustyBase.NetezzaDriver` remains a separate NuGet dependency. |
 | **JustyBase.UCanAccessCs** | Required `../JustyBase.UCanAccessCs` sibling, referenced by `AccessPlugin` for `.mdb`/`.accdb` execution and optional encrypted-ACCDB support. Its parser dependency also points to the local Netezza parser project. |
 | **JustyBase.Db2** | NuGet packages `JustyBase.Db2` + `JustyBase.Db2.IBMCompat`, restored from NuGet (default `0.1.0-alpha.1`; pin with `-p:JustyBaseDb2PackageVersion=...`). No local sibling checkout. |
-| **GitHub Copilot CLI** | Required for the Copilot AI-chat backend. The app resolves `copilot` from `PATH` (or `JUSTYBASE_COPILOT_COMMAND`) and does **not** bundle it: `JustyBase.Ai` defaults to `CopilotSkipCliDownload=true` and the packaging scripts pass it explicitly, so no ~200 MB Copilot runtime is shipped. When the CLI is missing, the AI Chat panel shows an install hint with a **Check again** button. Install with `winget install GitHub.Copilot` (Windows) or `npm install -g @github/copilot` (all platforms). |
 
 ### AI and data privacy
 
-AI features are opt-in and disabled by default. The application supports two local/offline paths and several provider-backed chat paths:
+AI features are opt-in and disabled by default. There are two local surfaces:
 
 - **Embedded FIM** downloads a user-selected GGUF model from the documented model source and runs inference locally through a bundled llama.cpp `llama-server` subprocess. SQL text used for a suggestion stays on the workstation after the model is downloaded.
-- **Embedded AI Chat** hosts a user-selected GGUF chat model (Qwen 3.5/3.6, Gemma 4, Devstral 2) on a second bundled `llama-server` subprocess, with tool calling / agent loop supported.
-- **OpenAI Compatible** sends chat prompts and the SQL context selected by the application to the user-configured local endpoint (LM Studio, Ollama `/v1`, llama.cpp, vLLM, …). Their privacy and retention depend on that local service and its configuration.
-- **Codex (ChatGPT)** starts the official Codex CLI app-server and uses the user's existing Codex/ChatGPT authentication. The app does not request or persist an OpenAI API key, but the active SQL document and selected metadata can be sent to the provider as part of a chat request.
-- **Copilot (GitHub Copilot)** drives a separately installed GitHub Copilot CLI over stdio. The application does not ship the Copilot runtime: the released packages skip the SDK's CLI download (`CopilotSkipCliDownload=true`) and resolve `copilot` from `PATH` (or `JUSTYBASE_COPILOT_COMMAND`). If no CLI is found, the backend reports "Copilot CLI was not found".
+- **MCP server** (Settings → MCP Server, or `JUSTYBASE_MCP=1`): exposes read-only tools to external AI agents running on your machine — connection/schema browsing and guarded SELECT-only queries (data-changing statements are rejected). An optional per-connection allowlist restricts which saved connections agents can see; passwords never leave the process.
 
-The application does not expose arbitrary workspace file reads or result-grid rows to the AI tools. SQL execution and document changes require explicit approval in the UI. Credentials are stored in the application's protected local data store; users should still avoid sending confidential SQL or schema information to any remote provider unless their organization's policy permits it. See [docs/EMBEDDED_FIM.md](docs/EMBEDDED_FIM.md), [docs/EMBEDDED_CHAT.md](docs/EMBEDDED_CHAT.md) and [docs/AI_CHAT_CODEX.md](docs/AI_CHAT_CODEX.md) for complete model and provider details.
+The application does not expose arbitrary workspace file reads or result-grid rows to any AI tool. Credentials are stored in the application's protected local data store. See [docs/EMBEDDED_FIM.md](docs/EMBEDDED_FIM.md) for model details.
 
 ## How to build
 
@@ -165,7 +161,7 @@ dotnet build JustyBase.slnx -c Release
 
 ### No-AI build
 
-Set `EnableAi=false` to build the application without the optional AI components and their heavy NuGet dependencies (`GitHub.Copilot.SDK`, `Microsoft.Extensions.AI`, `Microsoft.Extensions.AI.OpenAI`, `OpenAI`, and embedded llama.cpp model management). The no-AI build keeps the dependency-free `JustyBase.Ai.Contracts` project for shared chat models and SQL error contracts.
+Set `EnableAi=false` to build the application without the optional embedded-AI components (llama.cpp model management for local FIM). The no-AI build keeps the dependency-free `JustyBase.Ai.Contracts` project (git port, UI dispatcher, SQL execution error store), and the MCP server remains available.
 
 ```bash
 # Whole no-AI solution (excludes the AI projects)
@@ -175,7 +171,7 @@ dotnet build JustyBase.NoAi.slnx -c Release -p:EnableAi=false
 dotnet build source/JustyBase/JustyBase.csproj -c Release -p:EnableAi=false
 ```
 
-In this variant the AI Chat/FIM menu entries and settings pages are hidden, AI-specific source files are excluded by the project file, and the remaining integration points use `#if AI`. The library-only no-AI build is available from the sibling repository as `JustyBase.NetezzaSql.NoAi.slnf`. See [docs/NO_AI_BUILD.md](docs/NO_AI_BUILD.md) for the full list of excluded components and verification commands.
+In this variant the FIM menu entries and settings pages are hidden, AI-specific source files are excluded by the project file, and the remaining integration points use `#if AI`. The library-only no-AI build is available from the sibling repository as `JustyBase.NetezzaSql.NoAi.slnf`. See [docs/NO_AI_BUILD.md](docs/NO_AI_BUILD.md) for the full list of excluded components and verification commands.
 
 ### Publish variants
 

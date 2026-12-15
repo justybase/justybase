@@ -17,7 +17,7 @@ JustyBase (UI host: Views, ViewModels, app services)
 External:
 
 - **CellGrid/TreeGrid** - the owner-drawn renderer vendored under `source/JustyBase.Grid` (`JustyBase.Grid.Core` / `JustyBase.Grid.Avalonia`, namespace `JustyBase.GridEngine`) renders the result grid, the import preview, the history list, the schema tree, the schema search and the SQL outline. Settings and Git still use plain `TreeView`s until stage 2.
- - **JustyBase.NetezzaSql** — required sibling projects for parser, DDL, catalog SQL, core, import/export, and AI
+ - **JustyBase.NetezzaSql** — required sibling projects for parser, DDL, catalog SQL, core, import/export, embedded AI (FIM), MCP and driver IPC
  - **JustyBase.UCanAccessCs** — required sibling provider used by `AccessPlugin`; it references the sibling Netezza parser project
 
 ## UI composition
@@ -28,14 +28,18 @@ External:
 
 ## Embedded AI (optional)
 
-Local **Fill-in-the-Middle** SQL ghost text — served by a bundled llama.cpp `llama-server` subprocess — and the same FIM server for **Git commit message** drafts (plain completion, not FIM tokens). A second llama-server subprocess hosts the **Embedded (local)** AI chat backend with tool calling.
+Local **Fill-in-the-Middle** SQL ghost text — served by a bundled llama.cpp `llama-server` subprocess — and the same FIM server for **Git commit message** drafts (plain completion, not FIM tokens).
 
 - User guide: [EMBEDDED_FIM.md](EMBEDDED_FIM.md)
 - Interface: `ICompletionProvider` in `JustyBase.Ai.Embedded`; commit messages via `IGitCommitMessageAiService`
 - Editor: `InlineCompletionController` (configurable debounce, Tab accept)
-- Settings (`AppOptions`): `EnableFimServer` / `EnableEmbeddedChatAi` (default off), model ids / presets / delay / GPU knobs (see EMBEDDED_FIM.md)
+- Settings (`AppOptions`): `EnableFimServer` (default off), model ids / presets / delay / GPU knobs (see EMBEDDED_FIM.md)
 - Models downloaded to `%LOCALAPPDATA%/JustyBase/models/`; llama-server binary to `%LOCALAPPDATA%/JustyBase/llama-server/`
 - The engine is an external native process, so it has no impact on the JustyBase managed process
+
+## MCP server (optional)
+
+`--mcp` runs a read-only MCP (Model Context Protocol) stdio server over the saved connections (`JustyBase.Mcp` library): connection/schema browsing and guarded SELECT-only queries for external AI agents (Claude Code, Codex, OpenCode, Copilot). Disabled by default; enable in Settings → MCP Server (or `JUSTYBASE_MCP=1`), optionally with a per-connection allowlist. Passwords never leave the process.
 
 ## Git tool
 

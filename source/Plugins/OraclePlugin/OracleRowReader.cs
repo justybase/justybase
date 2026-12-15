@@ -1,14 +1,12 @@
 using System.Data.Common;
 using JustyBase.PluginCommon.Contracts;
-using Oracle.ManagedDataAccess.Types;
 
 namespace OraclePlugin;
 
 /// <summary>
-/// Row reader that materializes Oracle LOBs into plain .NET values for the
-/// result grid: CLOB/NCLOB become strings, BLOB becomes byte[], RAW already
-/// arrives as byte[]. Without this conversion the grid would receive live
-/// OracleClob/OracleBlob handles whose text form is not the column value.
+/// Row reader for Oracle results. LOB materialization happens in the driver
+/// host sidecar (CLOB/NCLOB arrive as strings, BLOB as byte[] over IPC), so
+/// this reader only normalizes DBNull to null for the result grid.
 /// </summary>
 internal sealed class OracleRowReader(DbDataReader reader) : IDatabaseRowReader
 {
@@ -17,14 +15,7 @@ internal sealed class OracleRowReader(DbDataReader reader) : IDatabaseRowReader
         var fields = new object?[reader.FieldCount];
         for (int i = 0; i < reader.FieldCount; i++)
         {
-            fields[i] = reader.GetValue(i) switch
-            {
-                DBNull => null,
-                OracleClob clob => clob.Value,
-                OracleBlob blob => blob.Value,
-                OracleString text => text.Value,
-                object value => value,
-            };
+            fields[i] = reader.IsDBNull(i) ? null : reader.GetValue(i);
         }
 
         return fields;

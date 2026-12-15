@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- Database extensions (Settings → Database extensions): MySQL, DuckDB and Excel-file engines now run out-of-process in NativeAOT driver-host sidecars (`justybase-driver-host-mysql` / `-duckdb`) installed on demand instead of being linked into the application. The plugins speak the shared `JustyBase.DriverIpc` protocol (stdio managed / TCP attach) through a remote ADO.NET connection, so the installers no longer ship `duckdb.dll` or the MySQL driver. Install or remove an extension from the new settings page; without it, connections of that engine report a clear "install the extension" hint.
+- Database extensions (Settings → Database extensions): MySQL, DuckDB, Excel-file and Oracle engines now run out-of-process in NativeAOT driver-host sidecars (`justybase-driver-host-mysql` / `-duckdb` / `-oracle`) installed on demand instead of being linked into the application. The plugins speak the shared `JustyBase.DriverIpc` protocol (stdio managed / TCP attach) through a remote ADO.NET connection, so the installers no longer ship `duckdb.dll`, ODP.NET or the MySQL driver. Install or remove an extension from the new settings page; without it, connections of that engine report a clear "install the extension" hint. On Oracle, LONG-typed `DATA_DEFAULT` arrives empty over IPC (ODP.NET's `InitialLONGFetchSize` setter faults under NativeAOT trimming); DDL generated through `DBMS_METADATA` is unaffected.
 
 ## [1.5.0-rc.1] - 2026-12-13
 

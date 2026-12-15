@@ -13,6 +13,7 @@ namespace JustyBase.IntegrationTests;
 /// materialization through the driver row reader.
 /// </summary>
 [Trait("Category", "OracleLive")]
+[Collection("OracleLive")]
 public sealed class OraclePhase5LiveTests
 {
     [Fact]

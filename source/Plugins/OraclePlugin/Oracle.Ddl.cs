@@ -6,8 +6,6 @@ using JustyBase.Oracle.Ddl;
 using JustyBase.Oracle.Schema;
 using JustyBase.PluginCommon.Enums;
 using JustyBase.PluginDatabaseBase.Models;
-using Oracle.ManagedDataAccess.Client;
-using Oracle.ManagedDataAccess.Types;
 
 namespace OraclePlugin;
 

@@ -1,8 +1,8 @@
 using System.Data;
 using System.Data.Common;
 using System.Globalization;
+using JustyBase.DriverIpc;
 using JustyBase.PluginCommon.Contracts;
-using Oracle.ManagedDataAccess.Client;
 
 namespace OraclePlugin;
 
@@ -126,9 +126,9 @@ public partial class Oracle : IExplainTuningAdvisor
         using DbConnection connection = GetConnection(Database, pooling: false);
         connection.Open();
         using DbCommand cmd = connection.CreateCommand();
-        if (cmd is OracleCommand oracleCommand)
+        if (cmd is RemoteDbCommand remoteCommand)
         {
-            oracleCommand.BindByName = true;
+            remoteCommand.BindByName = true;
         }
 
         cmd.CommandText = """
@@ -261,9 +261,9 @@ public partial class Oracle : IExplainTuningAdvisor
     private string ReadAnalyzeRows(DbConnection connection, string statementId)
     {
         using DbCommand cmd = connection.CreateCommand();
-        if (cmd is OracleCommand oracleCommand)
+        if (cmd is RemoteDbCommand remoteCommand)
         {
-            oracleCommand.BindByName = true;
+            remoteCommand.BindByName = true;
         }
 
         cmd.CommandText = """

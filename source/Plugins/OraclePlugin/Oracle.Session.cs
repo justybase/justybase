@@ -2,9 +2,9 @@ using System.Data;
 using System.Data.Common;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using JustyBase.DriverIpc;
 using JustyBase.PluginCommon.Contracts;
 using JustyBase.PluginCommon.Models;
-using Oracle.ManagedDataAccess.Client;
 
 namespace OraclePlugin;
 
@@ -21,11 +21,6 @@ public partial class Oracle
 
     public void ConfigureOpenConnection(DbConnection connection)
     {
-        if (connection is not OracleConnection)
-        {
-            return;
-        }
-
         // Enable DBMS_OUTPUT buffering so PUT_LINE output can be drained by
         // OnStatementExecuted after PL/SQL blocks run on this session.
         ExecuteSessionStatement(connection, "BEGIN DBMS_OUTPUT.ENABLE(1000000); END;");
@@ -77,9 +72,9 @@ public partial class Oracle
     {
         var lines = new List<string>();
         using DbCommand cmd = connection.CreateCommand();
-        if (cmd is OracleCommand oracleCommand)
+        if (cmd is RemoteDbCommand remoteCommand)
         {
-            oracleCommand.BindByName = true;
+            remoteCommand.BindByName = true;
         }
 
         cmd.CommandText =
@@ -247,9 +242,9 @@ public partial class Oracle
         using DbConnection connection = GetConnection(Database, pooling: false);
         connection.Open();
         using DbCommand cmd = connection.CreateCommand();
-        if (cmd is OracleCommand oracleCommand)
+        if (cmd is RemoteDbCommand remoteCommand)
         {
-            oracleCommand.BindByName = true;
+            remoteCommand.BindByName = true;
         }
 
         cmd.CommandText =
@@ -296,9 +291,9 @@ public partial class Oracle
         using DbConnection connection = GetConnection(Database, pooling: false);
         connection.Open();
         using DbCommand cmd = connection.CreateCommand();
-        if (cmd is OracleCommand oracleCommand)
+        if (cmd is RemoteDbCommand remoteCommand)
         {
-            oracleCommand.BindByName = true;
+            remoteCommand.BindByName = true;
         }
 
         cmd.CommandText = "SELECT SERIAL# FROM V$SESSION WHERE SID = :p_sid";

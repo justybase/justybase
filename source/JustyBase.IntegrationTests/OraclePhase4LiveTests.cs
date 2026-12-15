@@ -12,6 +12,7 @@ namespace JustyBase.IntegrationTests;
 /// local cancel so the workload never lingers).
 /// </summary>
 [Trait("Category", "OracleLive")]
+[Collection("OracleLive")]
 public sealed class OraclePhase4LiveTests
 {
     [Fact]
@@ -146,7 +147,18 @@ public sealed class OraclePhase4LiveTests
         connection.Open();
         ExecuteScalar(connection, "SELECT /*JBPHASE4CACHE*/ COUNT(*) FROM DUAL");
 
-        string? sqlId = service.FindSqlIdByText("JBPHASE4CACHE");
+        string? sqlId;
+        try
+        {
+            sqlId = service.FindSqlIdByText("JBPHASE4CACHE");
+        }
+        catch (DbException ex) when (ex.Message.Contains("ORA-00942", StringComparison.Ordinal))
+        {
+            // This server's test user lacks SELECT on V$SQL (no SELECT_CATALOG_ROLE):
+            // an environment limitation, identical in-process — soft-skip unless privileged.
+            Assert.False(privilegedRequired, "Privileged run must read V$SQL (SELECT_CATALOG_ROLE).");
+            return;
+        }
         if (sqlId is null)
         {
             Assert.False(privilegedRequired, "Privileged run must find the marker statement in V$SQL.");

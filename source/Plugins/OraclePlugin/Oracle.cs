@@ -7,8 +7,8 @@ using JustyBase.PluginCommon.Contracts;
 using JustyBase.PluginCommon.Enums;
 using JustyBase.PluginCommon.Models;
 using JustyBase.PluginDatabaseBase.Database;
+using JustyBase.DriverIpc;
 using JustyBase.PluginDatabaseBase.Models;
-using Oracle.ManagedDataAccess.Client;
 
 namespace OraclePlugin;
 
@@ -26,14 +26,14 @@ public sealed partial class Oracle : DatabaseService, IDatabaseConnectionConfigu
     }
 
     /// <summary>
-    /// Builds an ODP.NET connection from the saved login data plus the
-    /// Oracle-specific options. Address resolution order: connect-string
-    /// override, legacy <c>Tns:</c>/<c>TLS:</c> host prefixes, SID mode
-    /// (<c>host:port:SID</c>), then EZCONNECT <c>host:port/service</c>.
-    /// TNS admin and wallet directories are applied as builder properties on
-    /// this connection only — the process-global
-    /// <c>OracleConfiguration</c> is never mutated, so concurrent connections
-    /// with different directories cannot leak settings into each other.
+    /// Builds an ODP.NET connection string from the saved login data plus the
+    /// Oracle-specific options and opens it in the out-of-process
+    /// justybase-driver-host-oracle sidecar (Settings → Database extensions).
+    /// Address resolution order: connect-string override, legacy
+    /// <c>Tns:</c>/<c>TLS:</c> host prefixes, SID mode (<c>host:port:SID</c>),
+    /// then EZCONNECT <c>host:port/service</c>. TNS admin and wallet
+    /// directories ride along as per-connection keywords, so settings never
+    /// leak between concurrent connections.
     /// </summary>
     public override DbConnection GetConnection(string? databaseName, bool pooling = false)
     {
@@ -41,67 +41,76 @@ public sealed partial class Oracle : DatabaseService, IDatabaseConnectionConfigu
         string server = (Ip ?? string.Empty).Trim();
 
         // Legacy "Tns:<directory>" host prefix: the directory applies to this
-        // connection only (previously it mutated global OracleConfiguration).
+        // connection only.
         string? legacyTnsAdmin = server.StartsWith("Tns:", StringComparison.OrdinalIgnoreCase)
             ? CleanOption(server[4..])
             : null;
         string? tnsAdmin = CleanOption(_oracleOptions?.TnsAdminDirectory) ?? legacyTnsAdmin;
         string? wallet = CleanOption(_oracleOptions?.WalletDirectory) ?? tnsAdmin;
 
-        var builder = new OracleConnectionStringBuilder
-        {
-            UserID = Username,
-            Password = Password,
-            ConnectionTimeout = CONNECTION_TIMEOUT,
-            Pooling = pooling,
-        };
-        if (tnsAdmin is not null)
-        {
-            builder.TnsAdmin = tnsAdmin;
-        }
-
-        if (wallet is not null)
-        {
-            builder.WalletLocation = wallet;
-        }
-
-        string? role = CleanOption(_oracleOptions?.Role);
-        if (role is not null && !string.Equals(role, "NORMAL", StringComparison.OrdinalIgnoreCase))
-        {
-            builder.DBAPrivilege = role.ToUpperInvariant();
-        }
+        static string Q(string value) =>
+            value.Contains(';') || value.Contains('=') || value.Contains('"') || value.Trim() != value
+                ? "\"" + value.Replace("\"", "\"\"", StringComparison.Ordinal) + "\""
+                : value;
 
         string? connectOverride = CleanOption(_oracleOptions?.ConnectStringOverride);
+        string dataSource;
         if (connectOverride is not null)
         {
-            builder.DataSource = connectOverride;
+            dataSource = connectOverride;
         }
         else if (legacyTnsAdmin is not null)
         {
             // Legacy form: database field holds the TNS alias.
-            builder.DataSource = database;
+            dataSource = database;
         }
         else if (server.StartsWith("TLS:", StringComparison.OrdinalIgnoreCase))
         {
             // Legacy form: "TLS:<data source>" (full EZCONNECT/descriptor, usually TCPS).
-            builder.DataSource = server[4..].Trim();
+            dataSource = server[4..].Trim();
         }
         else if (server.Length == 0)
         {
             // No host: the database field is a TNS alias resolved through the
             // configured TNS_ADMIN directory (or a default one).
-            builder.DataSource = database;
+            dataSource = database;
         }
         else if (_oracleOptions?.UseSid == true)
         {
-            builder.DataSource = $"{HostPort(server)}:{database}";
+            dataSource = $"{HostPort(server)}:{database}";
         }
         else
         {
-            builder.DataSource = $"{HostPort(server)}/{database}";
+            dataSource = $"{HostPort(server)}/{database}";
         }
 
-        return new OracleConnection(builder.ConnectionString);
+        var parts = new List<string>
+        {
+            $"User Id={Q(Username)}",
+            $"Password={Q(Password)}",
+            $"Data Source={Q(dataSource)}",
+            $"Connection Timeout={CONNECTION_TIMEOUT}",
+            $"Pooling={(pooling ? "true" : "false")}",
+        };
+        // ODP.NET 23.x rejects both "Wallet Location" and "WalletLocation" as
+        // invalid attributes (ORA-50008); the wallet is picked up from the
+        // TNS_ADMIN directory. A wallet-only configuration therefore folds
+        // into TNS_ADMIN.
+        var effectiveTnsAdmin = tnsAdmin ?? wallet;
+        if (effectiveTnsAdmin is not null)
+        {
+            parts.Add($"TNS_ADMIN={Q(effectiveTnsAdmin)}");
+        }
+
+        string? role = CleanOption(_oracleOptions?.Role);
+        if (role is not null && !string.Equals(role, "NORMAL", StringComparison.OrdinalIgnoreCase))
+        {
+            parts.Add($"DBA Privilege={Q(role.ToUpperInvariant())}");
+        }
+
+        Connection = RemoteDbConnection.Connect("oracle", string.Join(';', parts));
+
+        return Connection;
     }
 
     private string HostPort(string server)
@@ -173,30 +182,18 @@ public sealed partial class Oracle : DatabaseService, IDatabaseConnectionConfigu
         return tablespaces;
     }
 
-    public override DbCommand CreateCommandFromConnection(DbConnection con)
-    {
-        DbCommand command = base.CreateCommandFromConnection(con);
-        if (command is OracleCommand oracleCommand)
-        {
-            // ALL_TAB_COLUMNS.DATA_DEFAULT is LONG; ODP.NET returns an empty
-            // string for LONG columns unless an initial fetch size is set.
-            oracleCommand.InitialLONGFetchSize = 1_048_576;
-        }
-
-        return command;
-    }
+    // NOTE: no InitialLONGFetchSize tuning anymore — setting it makes ODP.NET
+    // throw under NativeAOT trimming in the sidecar. LONG column defaults are
+    // fetched via SUBSTR in the shared catalog SQL (OracleCatalogSql) instead.
 
     public override async Task DbSpecificImportPart(IImportJob importJob, string randName, Action<string>? progress, bool tableExists = false)
     {
         try
         {
             using var conn = GetConnection(Connection.Database, pooling: false);
-            if (conn is OracleConnection oracleConnection)
-            {
-                conn.Open();
-                await OracleImportHelper.OracleImportExecute(oracleConnection, importJob, randName, progress, tableExists);
-                conn.Close();
-            }
+            conn.Open();
+            await OracleImportHelper.OracleImportExecute(conn, importJob, randName, progress, tableExists);
+            conn.Close();
         }
         catch (Exception ex)
         {
@@ -223,11 +220,12 @@ public sealed partial class Oracle : DatabaseService, IDatabaseConnectionConfigu
         var databases = new List<(string, string)>();
         using var con = GetConnection(Database, pooling: false);
         con.Open();
-        if (con is OracleConnection oracleConnection)
-        {
-            _version = OracleVersionInfo.Parse(con.ServerVersion);
-            databases.Add((oracleConnection.DatabaseName, "SCHEMA"));
-        }
+        _version = OracleVersionInfo.Parse(con.ServerVersion);
+        // ODP.NET's DbConnection.Database is empty over the driver host (the CDB
+        // name came from OracleConnection.DatabaseName in-process); fall back to
+        // the configured database/service name so the cache key stays stable.
+        var databaseName = string.IsNullOrWhiteSpace(con.Database) ? Database : con.Database;
+        databases.Add((databaseName, "SCHEMA"));
         con.Close();
         return databases;
     }

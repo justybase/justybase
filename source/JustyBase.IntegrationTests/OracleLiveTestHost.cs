@@ -67,3 +67,9 @@ internal static class OracleLiveTestHost
             Ip: $"{settings.Host}:{settings.Port}",
             Database: settings.Database));
 }
+
+/// <summary>Serializes all Oracle live classes: they share one database user,
+/// one driver-host sidecar process and include session-kill/maintenance
+/// operations that must not overlap with catalog loads in other classes.</summary>
+[CollectionDefinition("OracleLive", DisableParallelization = true)]
+public sealed class OracleLiveCollection;

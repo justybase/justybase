@@ -14,6 +14,7 @@ namespace JustyBase.IntegrationTests;
 /// ALTER SYSTEM. Category <c>OracleLive</c> keeps this out of default gates.
 /// </summary>
 [Trait("Category", "OracleLive")]
+[Collection("OracleLive")]
 public sealed class OraclePhase2LiveTests
 {
     [Fact]

@@ -13,6 +13,7 @@ namespace JustyBase.IntegrationTests;
 /// <c>ORACLE_LIVE_TEST_REQUIRED=true</c> missing configuration fails loudly.
 /// </summary>
 [Trait("Category", "OracleLive")]
+[Collection("OracleLive")]
 public sealed class OracleDriverLiveTests
 {
     [Fact]

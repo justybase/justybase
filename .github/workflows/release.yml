@@ -328,13 +328,9 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           set -euo pipefail
-          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$TAG" \
-              --repo "$GITHUB_REPOSITORY" \
-              --title "JustyBase $VERSION" \
-              --notes-file source/JustyBase/ReleaseNotes.md \
-              --prerelease
-          fi
+          # Velopack creates and publishes the release itself (--publish);
+          # pre-creating it with `gh release create` makes the publish PATCH
+          # fail with 422 tag_name already_exists (draft vs published clash).
           vpk upload github \
             --outputDir dist/velopack \
             --channel win \

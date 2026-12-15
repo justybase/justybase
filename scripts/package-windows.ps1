@@ -3,7 +3,6 @@ param(
     [Parameter(Mandatory = $true)] [string] $Version,
     [Parameter(Mandatory = $true)] [string] $OutputRoot,
     [Parameter(Mandatory = $false)] [string] $GitHubToken = '',
-    [Parameter(Mandatory = $false)] [switch] $Slim,
     # -NoVelopack is an offline/measurement escape hatch: ZIP without Setup.exe/feed.
     [Parameter(Mandatory = $false)] [switch] $NoVelopack
 )
@@ -15,21 +14,22 @@ $project = Join-Path $root 'source\JustyBase\JustyBase.csproj'
 $releaseNotes = Join-Path $root 'source\JustyBase\ReleaseNotes.md'
 $icon = Join-Path $root 'source\JustyBase\Assets\Icon2.ico'
 $output = [IO.Path]::GetFullPath((Join-Path $root $OutputRoot))
-# Both variants are built from the same composition: all in-process engines,
-# AI/FIM compiled in, and optional heavy drivers (MySQL/DuckDB/Excel/Oracle)
-# delivered as driver-host extensions. Slim exists only for the migration
-# window and differs by package suffix + Velopack channel (win-slim) so
-# existing Slim installs can upgrade into this release. Same package id:
-# channels are Velopack's native mechanism for parallel variants and
-# UpdateManager automatically tracks the channel the release was built for
+# One shipping build: all in-process engines and AI/FIM are compiled in;
+# optional heavy drivers (MySQL/DuckDB/Excel/Oracle) are installed on demand as
+# driver-host extensions, so there is no Full/Slim flavor split. The release is
+# transitional: the same build is packed into both the standard `win` channel
+# and the legacy `win-slim` channel so existing Slim installations keep
+# receiving updates while they migrate. Same package id: channels are
+# Velopack's native mechanism for parallel variants and UpdateManager
+# automatically tracks the channel the release was built for
 # (see https://docs.velopack.io/packaging/channels).
-# Channel names are part of the nupkg filenames, so Full and Slim assets
-# never collide within one GitHub release.
-$variant = if ($Slim) { 'aot-self-contained-slim' } else { 'aot-self-contained' }
-$channel = if ($Slim) { 'win-slim' } else { 'win' }
-$packTitle = if ($Slim) { 'JustyBase Slim' } else { 'JustyBase' }
+$variant = 'aot-self-contained'
+$channel = 'win'
+$legacyChannel = 'win-slim'
+$packTitle = 'JustyBase'
 $publish = Join-Path $output "work\win-x64-$variant"
 $velopack = Join-Path $output 'velopack'
+$velopackLegacy = Join-Path $output 'velopack-slim'
 $zip = Join-Path $output "JustyBase-$Version-win-x64-$variant.zip"
 $setup = Join-Path $output "JustyBase-$Version-win-x64-$variant-Setup.exe"
 
@@ -60,9 +60,9 @@ if (-not (Test-Path (Join-Path $env:VCToolsInstallDir 'bin\Hostx64\x64\cl.exe'))
 }
 
 Remove-Item $publish, $zip, $setup -Recurse -Force -ErrorAction SilentlyContinue
-if (-not $NoVelopack) { Remove-Item $velopack -Recurse -Force -ErrorAction SilentlyContinue }
+if (-not $NoVelopack) { Remove-Item $velopack, $velopackLegacy -Recurse -Force -ErrorAction SilentlyContinue }
 $dirsToCreate = @($publish, $output)
-if (-not $NoVelopack) { $dirsToCreate += $velopack }
+if (-not $NoVelopack) { $dirsToCreate += @($velopack, $velopackLegacy) }
 New-Item -ItemType Directory -Path $dirsToCreate -Force | Out-Null
 
 $enableDb2Plugin = 'true'
@@ -70,6 +70,7 @@ $enableAccessPlugin = 'true'
 $enablePostgresPlugin = 'true'
 $enableOraclePlugin = 'true'
 $enableMySqlPlugin = 'true'
+$enableMssqlPlugin = 'true'
 $enableDuckDbPlugin = 'true'
 $enableExcelPlugin = 'true'
 $enableAi = 'true'
@@ -80,6 +81,7 @@ dotnet publish $project -r win-x64 -c Release -f net11.0 `
     "-p:EnablePostgresPlugin=$enablePostgresPlugin" `
     "-p:EnableOraclePlugin=$enableOraclePlugin" `
     "-p:EnableMySqlPlugin=$enableMySqlPlugin" `
+    "-p:EnableMssqlPlugin=$enableMssqlPlugin" `
     "-p:EnableDuckDbPlugin=$enableDuckDbPlugin" `
     "-p:EnableExcelPlugin=$enableExcelPlugin" `
     "-p:EnableAi=$enableAi" `
@@ -106,52 +108,57 @@ Get-ChildItem $publish -Recurse -Filter '*.xml' -File -ErrorAction SilentlyConti
 # Download the latest prerelease feed before packing so vpk can generate deltas.
 # A first release, an unavailable GitHub API, or an offline local build may still
 # produce a valid full package, so this step is intentionally best effort.
-# Skipped entirely with -NoVelopack (Slim ships as a portable ZIP only).
+# Skipped entirely with -NoVelopack.
 $githubRepoUrl = 'https://github.com/justybase/justybase'
 if (-not $NoVelopack) {
-$downloadArgs = @(
-    'download', 'github',
-    '--repoUrl', $githubRepoUrl,
-    '--outputDir', $velopack,
-    '--channel', $channel,
-    '--pre'
-)
-if (-not [string]::IsNullOrWhiteSpace($GitHubToken)) {
-    $downloadArgs += @('--token', $GitHubToken)
+foreach ($packChannel in @(
+    @{ Name = $channel; Dir = $velopack },
+    @{ Name = $legacyChannel; Dir = $velopackLegacy }
+)) {
+    $downloadArgs = @(
+        'download', 'github',
+        '--repoUrl', $githubRepoUrl,
+        '--outputDir', $packChannel.Dir,
+        '--channel', $packChannel.Name,
+        '--pre'
+    )
+    if (-not [string]::IsNullOrWhiteSpace($GitHubToken)) {
+        $downloadArgs += @('--token', $GitHubToken)
+    }
+    try {
+        & vpk @downloadArgs
+        if ($LASTEXITCODE -ne 0) { throw "vpk download exited with code $LASTEXITCODE" }
+    }
+    catch {
+        Write-Warning "Could not download the previous GitHub release for channel $($packChannel.Name); continuing with a full package: $($_.Exception.Message)"
+    }
+
+    vpk pack -u JustyBase -v $Version -p $publish -e JustyBase.exe --runtime win-x64 `
+        --packAuthors 'JustyBase' --packTitle $packTitle --channel $packChannel.Name -o $packChannel.Dir `
+        -i $icon --releaseNotes $releaseNotes
+    if ($LASTEXITCODE -ne 0) { throw "vpk pack failed with exit code $LASTEXITCODE (channel $($packChannel.Name))" }
+
+    $feed = Join-Path $packChannel.Dir "releases.$($packChannel.Name).json"
+    # The nupkg filename embeds the channel (e.g. JustyBase-1.0-full.nupkg vs
+    # JustyBase-1.0-win-slim-full.nupkg). A delta build also leaves the downloaded
+    # previous full nupkg next to the new one, so match by current version.
+    $fullPackages = @(Get-ChildItem $packChannel.Dir -Filter '*-full.nupkg' -File | Where-Object { $_.Name -like "*-$Version-*" })
+    if ($fullPackages.Count -ne 1) { throw "Expected exactly one $Version full nupkg in $($packChannel.Dir), found $($fullPackages.Count)" }
+    $fullPackage = $fullPackages[0]
+    if (-not (Test-Path $feed)) { throw "Velopack did not produce releases.$($packChannel.Name).json" }
+
+    $feedDocument = Get-Content $feed -Raw | ConvertFrom-Json
+    $feedAsset = @($feedDocument.Assets) |
+        Where-Object { $_.PackageId -eq 'JustyBase' -and $_.Version -eq $Version -and $_.Type -eq 'Full' } |
+        Select-Object -First 1
+    if ($null -eq $feedAsset) { throw "Velopack feed for channel $($packChannel.Name) does not contain the full package for version $Version" }
+    if ($feedAsset.FileName -ne $fullPackage.Name) { throw "Velopack feed filename for channel $($packChannel.Name) does not match the generated full package" }
+    if ([int64]$feedAsset.Size -ne $fullPackage.Length) { throw "Velopack feed size for channel $($packChannel.Name) does not match the generated full package" }
+
+    $setupSource = Get-ChildItem $packChannel.Dir -Filter '*-Setup.exe' -File | Select-Object -First 1
+    if ($null -eq $setupSource) { throw "Velopack did not produce a Setup.exe for channel $($packChannel.Name)" }
+    if ($packChannel.Name -eq $channel) { Copy-Item $setupSource.FullName $setup -Force }
 }
-try {
-    & vpk @downloadArgs
-    if ($LASTEXITCODE -ne 0) { throw "vpk download exited with code $LASTEXITCODE" }
-}
-catch {
-    Write-Warning "Could not download the previous GitHub release; continuing with a full package: $($_.Exception.Message)"
-}
-
-vpk pack -u JustyBase -v $Version -p $publish -e JustyBase.exe --runtime win-x64 `
-    --packAuthors 'JustyBase' --packTitle $packTitle --channel $channel -o $velopack `
-    -i $icon --releaseNotes $releaseNotes
-if ($LASTEXITCODE -ne 0) { throw "vpk pack failed with exit code $LASTEXITCODE" }
-
-$feed = Join-Path $velopack "releases.$channel.json"
-# The nupkg filename embeds the channel (e.g. JustyBase-1.0-full.nupkg vs
-# JustyBase-1.0-win-slim-full.nupkg). A delta build also leaves the downloaded
-# previous full nupkg next to the new one, so match by current version.
-$fullPackages = @(Get-ChildItem $velopack -Filter '*-full.nupkg' -File | Where-Object { $_.Name -like "*-$Version-*" })
-if ($fullPackages.Count -ne 1) { throw "Expected exactly one $Version full nupkg in $velopack, found $($fullPackages.Count)" }
-$fullPackage = $fullPackages[0]
-if (-not (Test-Path $feed)) { throw "Velopack did not produce releases.$channel.json" }
-
-$feedDocument = Get-Content $feed -Raw | ConvertFrom-Json
-$feedAsset = @($feedDocument.Assets) |
-    Where-Object { $_.PackageId -eq 'JustyBase' -and $_.Version -eq $Version -and $_.Type -eq 'Full' } |
-    Select-Object -First 1
-if ($null -eq $feedAsset) { throw "Velopack feed does not contain the full package for version $Version" }
-if ($feedAsset.FileName -ne $fullPackage.Name) { throw 'Velopack feed filename does not match the generated full package' }
-if ([int64]$feedAsset.Size -ne $fullPackage.Length) { throw 'Velopack feed size does not match the generated full package' }
-
-$setupSource = Get-ChildItem $velopack -Filter '*-Setup.exe' -File | Select-Object -First 1
-if ($null -eq $setupSource) { throw 'Velopack did not produce a Setup.exe' }
-Copy-Item $setupSource.FullName $setup -Force
 }
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem

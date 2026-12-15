@@ -3,32 +3,21 @@ set -euo pipefail
 
 VERSION=""
 OUTPUT_ROOT="artifacts"
-SLIM=0
 for arg in "$@"; do
-  case "$arg" in
-    --slim) SLIM=1 ;;
-    *)
-      if [[ -z "$VERSION" ]]; then
-        VERSION="$arg"
-      else
-        OUTPUT_ROOT="$arg"
-      fi
-      ;;
-  esac
+  if [[ -z "$VERSION" ]]; then
+    VERSION="$arg"
+  else
+    OUTPUT_ROOT="$arg"
+  fi
 done
 if [[ -z "$VERSION" ]]; then
-  echo "Usage: ./publishLinux.sh <version> [output-root] [--slim]" >&2
+  echo "Usage: ./publishLinux.sh <version> [output-root]" >&2
   exit 1
 fi
-# The publish step keeps -p:CopilotSkipCliDownload=true; heavy drivers are
-# out-of-process sidecars, so there is nothing flavor-specific to toggle.
-# --slim only selects the migration-window package suffix (self-contained-slim).
-if [[ "$SLIM" == "1" ]]; then
-  VARIANT="self-contained-slim"
-else
-  VARIANT="self-contained"
-fi
-PLUGIN_FLAGS=(-p:EnableDb2Plugin=true -p:EnableAccessPlugin=true -p:EnablePostgresPlugin=true -p:EnableOraclePlugin=true -p:EnableMySqlPlugin=true -p:EnableDuckDbPlugin=true -p:EnableExcelPlugin=true -p:EnableAi=true)
+# One shipping build: all engines and AI/FIM are compiled in, heavy drivers are
+# installed on demand as driver-host extensions.
+VARIANT="self-contained"
+PLUGIN_FLAGS=(-p:EnableDb2Plugin=true -p:EnableAccessPlugin=true -p:EnablePostgresPlugin=true -p:EnableOraclePlugin=true -p:EnableMySqlPlugin=true -p:EnableMssqlPlugin=true -p:EnableDuckDbPlugin=true -p:EnableExcelPlugin=true -p:EnableAi=true)
 command -v dotnet >/dev/null || { echo "dotnet is required" >&2; exit 1; }
 command -v zip >/dev/null || { echo "zip is required" >&2; exit 1; }
 

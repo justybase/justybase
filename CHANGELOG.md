@@ -12,7 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- The Slim variant now builds the same composition as Full: DuckDB, Excel, Access and Oracle plugins plus the AI/FIM components are compiled into every build. Heavy engines still require their optional driver-host extension, so both variants install no database drivers in-process.
+- Single shipping build: the Full/Slim build matrix is gone from the Windows/Linux/macOS packaging scripts and the release workflow. Every build compiles the same composition (Db2, Access, Postgres, SQL Server, DuckDB, Excel and Oracle plugins plus AI/FIM); heavy engines still require their optional driver-host extension, so none of the heavy database drivers are linked into the application. For migration the Windows installer also publishes the same build to the legacy `win-slim` Velopack channel, so existing Slim installations keep receiving updates and can switch to `win` from Settings.
 - The animated Lottie splash was replaced with a static logo (`Avalonia.Labs.Lottie` and the animation assets removed; third-party inventory shrinks accordingly).
 
 ## [1.5.0-rc.1] - 2026-12-13

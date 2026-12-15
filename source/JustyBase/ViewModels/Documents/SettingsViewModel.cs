@@ -543,7 +543,7 @@ public partial class SettingsViewModel : DocumentBaseVM, IDisposable
         }
     }
 
-    /// <summary>Variants offered by the release feed; both share the JustyBase package id.</summary>
+    /// <summary>Update channels offered by the release feed; both share the JustyBase package id.</summary>
     public IReadOnlyList<string> DistributionVariantChoices { get; } = ["Full", "Slim"];
 
     [ObservableProperty]
@@ -564,9 +564,9 @@ public partial class SettingsViewModel : DocumentBaseVM, IDisposable
             string? channel = _applicationUpdateService.InstalledChannel;
             return channel switch
             {
-                DistributionChannel.Full => "Installed: Full — every database driver and the AI features.",
-                DistributionChannel.Slim => "Installed: Slim (light) — Netezza, SQLite, DB2, Postgres and MySQL, without AI.",
-                null => "Variant switching needs the Velopack Windows installer. Portable ZIP builds stay on the variant you downloaded.",
+                DistributionChannel.Full => "Installed: Full (win) channel - standard update channel for the single shipping build.",
+                DistributionChannel.Slim => "Installed: Slim (win-slim) legacy channel - receives the same build as Full; switch to Full to leave the legacy channel.",
+                null => "Variant switching needs the Velopack Windows installer. Portable ZIP builds stay on the channel they came from.",
                 _ => $"Installed build: channel {channel}.",
             };
         }

@@ -175,7 +175,7 @@ In this variant the FIM menu entries and settings pages are hidden, AI-specific 
 
 ### Publish variants
 
-Release packaging produces one full database/runtime variant per platform:
+Release packaging produces one shipping build per platform (no Full/Slim package split). All engines (including the SQL Server plugin), plugins and AI/FIM are compiled into the application; heavy database drivers (MySQL, DuckDB/Excel, Oracle) are installed on demand as driver-host extension packages and run out-of-process:
 
 - `aot-self-contained` (Windows): self-contained **Native AOT** build (`PublishAot=true`, `PublishTrimmed=true`, `PublishReadyToRun=false`). The packaging machine needs the Visual Studio C++ x64 build tools (`Microsoft.VisualStudio.Component.VC.Tools.x86.x64`); `scripts/package-windows.ps1` locates them via `vswhere` and imports the `vcvars64` environment.
 - `self-contained` (Linux/macOS): self-contained **ReadyToRun** build (`PublishAot=false`, `PublishReadyToRun=true`, `PublishTrimmed=false`).
@@ -206,9 +206,9 @@ publishWindows.bat <version>
 ./publishMacOS.sh <version> osx-arm64 artifacts
 ```
 
-The GitHub Actions release workflow builds a self-contained Native AOT package on Windows and self-contained ReadyToRun packages on Linux/macOS. Dynamic plugins and reflection-heavy database providers remain in-process, and trimming is disabled on Linux/macOS for provider compatibility.
+The GitHub Actions release workflow builds a single self-contained Native AOT package on Windows and self-contained ReadyToRun packages on Linux/macOS. Trimming is disabled on Linux/macOS for provider compatibility.
 
-Windows installations created with Velopack automatically check the JustyBase GitHub Releases feed once per 24 hours, including prereleases. Updates download in the background and ask before restarting the application. The manual **Check for updates** command is available from the main window. Settings → Others → **Distribution variant** switches between the Full and Slim (light) builds: the other installer is downloaded from its own Velopack channel (`win` / `win-slim`) and applied on restart, keeping connections, settings and open files. Development runs and the Linux/macOS ZIP distributions do not perform automatic updates.
+Windows installations created with Velopack automatically check the JustyBase GitHub Releases feed once per 24 hours, including prereleases. Updates download in the background and ask before restarting the application. The manual **Check for updates** command is available from the main window. The Windows installer is published to the standard `win` channel and, during the transition, the same build is mirrored to the legacy `win-slim` channel so existing Slim installations keep receiving updates. Settings → Others → **Distribution variant** still allows moving an installed legacy `win-slim` copy to the standard `win` channel (explicit channel with downgrade allowed, applied on restart, keeping connections, settings and open files). Development runs and the Linux/macOS ZIP distributions do not perform automatic updates.
 
 Netezza SQL and UCanAccess sources are required sibling checkouts for local builds. The GitHub Actions workflow definitions place both repositories next to `JustyBase` before restore/build; no NuGet fallback is used for these libraries.
 

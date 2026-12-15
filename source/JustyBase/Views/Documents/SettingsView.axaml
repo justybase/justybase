@@ -1211,7 +1211,7 @@
 								<StackPanel Grid.Column="0">
 									<TextBlock Classes="row-title" Text="Distribution variant" />
 									<TextBlock Classes="row-desc" Text="{Binding InstalledDistributionVariantDescription}" />
-									<TextBlock Classes="row-desc" Text="Full ships every database driver and the AI features. Slim (light) keeps Netezza, SQLite, DB2, Postgres and MySQL without AI." />
+									<TextBlock Classes="row-desc" Text="Full (win) is the standard update channel. Slim (win-slim) is the legacy channel kept for migration; both receive the same single build." />
 									<TextBlock Classes="row-desc"
 											   Text="{Binding DistributionVariantStatus}"
 											   IsVisible="{Binding HasDistributionVariantStatus}" />

@@ -1,16 +1,17 @@
 namespace JustyBase.Services.Updates;
 
 /// <summary>
-/// Velopack release channels of the two JustyBase variants. Full and Slim share the
-/// <c>JustyBase</c> package id, so the channel is what keeps their release feeds apart
-/// and what an installed copy follows until it is switched explicitly.
+/// Velopack update channels. The project ships one build under the <c>JustyBase</c>
+/// package id on the standard <c>win</c> channel; the legacy <c>win-slim</c> channel
+/// receives the same build during the migration window so existing Slim installations
+/// keep updating, and the channel constant keeps the feed separation explicit.
 /// </summary>
 public static class DistributionChannel
 {
-    /// <summary>Full build: every database driver, AI features and the animated splash.</summary>
+    /// <summary>Standard update channel of the single shipping build.</summary>
     public const string Full = "win";
 
-    /// <summary>Slim (light) build: Netezza, SQLite, DB2, Postgres and MySQL, no AI.</summary>
+    /// <summary>Legacy Slim channel, mirrored with the same build during migration.</summary>
     public const string Slim = "win-slim";
 
     /// <summary>Maps a user-facing variant name ("Full" / "Slim" / "light") to its Velopack channel.</summary>

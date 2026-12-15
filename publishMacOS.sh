@@ -4,23 +4,17 @@ set -euo pipefail
 VERSION=""
 RID=""
 OUTPUT_ROOT="artifacts"
-SLIM=0
 for arg in "$@"; do
-  case "$arg" in
-    --slim) SLIM=1 ;;
-    *)
-      if [[ -z "$VERSION" ]]; then
-        VERSION="$arg"
-      elif [[ -z "$RID" ]]; then
-        RID="$arg"
-      else
-        OUTPUT_ROOT="$arg"
-      fi
-      ;;
-  esac
+  if [[ -z "$VERSION" ]]; then
+    VERSION="$arg"
+  elif [[ -z "$RID" ]]; then
+    RID="$arg"
+  else
+    OUTPUT_ROOT="$arg"
+  fi
 done
 if [[ -z "$VERSION" || -z "$RID" ]]; then
-  echo "Usage: ./publishMacOS.sh <version> <osx-arm64|osx-x64> [output-root] [--slim]" >&2
+  echo "Usage: ./publishMacOS.sh <version> <osx-arm64|osx-x64> [output-root]" >&2
   exit 1
 fi
 case "$RID" in
@@ -33,14 +27,10 @@ command -v zip >/dev/null || { echo "zip is required" >&2; exit 1; }
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT="$ROOT/source/JustyBase/JustyBase.csproj"
-# All engines and AI/FIM are compiled into every build; --slim only selects the
-# migration-window package suffix (self-contained-slim).
-if [[ "$SLIM" == "1" ]]; then
-  SELF_CONTAINED_VARIANT="self-contained-slim"
-else
-  SELF_CONTAINED_VARIANT="self-contained"
-fi
-PLUGIN_FLAGS=(-p:EnableDb2Plugin=true -p:EnableAccessPlugin=true -p:EnablePostgresPlugin=true -p:EnableOraclePlugin=true -p:EnableMySqlPlugin=true -p:EnableDuckDbPlugin=true -p:EnableExcelPlugin=true -p:EnableAi=true)
+# One shipping build: all engines and AI/FIM are compiled in, heavy drivers are
+# installed on demand as driver-host extensions.
+SELF_CONTAINED_VARIANT="self-contained"
+PLUGIN_FLAGS=(-p:EnableDb2Plugin=true -p:EnableAccessPlugin=true -p:EnablePostgresPlugin=true -p:EnableOraclePlugin=true -p:EnableMySqlPlugin=true -p:EnableMssqlPlugin=true -p:EnableDuckDbPlugin=true -p:EnableExcelPlugin=true -p:EnableAi=true)
 PUBLISH_DIR="$ROOT/$OUTPUT_ROOT/work/$RID"
 ZIP_PATH="$ROOT/$OUTPUT_ROOT/JustyBase-${VERSION}-macos-${ARCH}-${SELF_CONTAINED_VARIANT}.zip"
 

@@ -61,12 +61,50 @@ public partial class SettingsViewModel
 
     private void RefreshDriverExtensions()
     {
-        DriverExtensions.Clear();
-        foreach (var entry in DatabaseExtensionCatalog.Entries)
+        // ObservableCollection must only be mutated on the UI thread: a Reset
+        // raised from a thread-pool continuation (after ConfigureAwait(false)
+        // in the install command) corrupted Avalonia's container realization
+        // and showed every row twice.
+        if (!Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
         {
-            var row = new DriverExtensionRow(entry);
-            row.ApplyState(_databaseExtensions.GetState(entry.Id));
-            DriverExtensions.Add(row);
+            Avalonia.Threading.Dispatcher.UIThread.Post(RefreshDriverExtensions);
+            return;
+        }
+        SyncExtensionRows(DriverExtensions, DatabaseExtensionCatalog.Entries, _databaseExtensions.GetState);
+    }
+
+    /// <summary>
+    /// Synchronizes <paramref name="rows"/> with the catalog in place (same row
+    /// objects updated via <see cref="DriverExtensionRow.ApplyState"/>, missing
+    /// inserted, stale removed) — never clears, so repeated calls are idempotent
+    /// and cannot duplicate rows. Must run on the UI thread when bound to a view.
+    /// </summary>
+    internal static void SyncExtensionRows(
+        ObservableCollection<DriverExtensionRow> rows,
+        IReadOnlyList<DatabaseExtensionEntry> entries,
+        Func<string, DatabaseExtensionState> stateOf)
+    {
+        var desiredIds = new HashSet<string>(entries.Select(e => e.Id), StringComparer.OrdinalIgnoreCase);
+        for (var i = rows.Count - 1; i >= 0; i--)
+        {
+            if (!desiredIds.Contains(rows[i].Id))
+                rows.RemoveAt(i);
+        }
+
+        for (var index = 0; index < entries.Count; index++)
+        {
+            var entry = entries[index];
+            var existing = rows.FirstOrDefault(r => string.Equals(r.Id, entry.Id, StringComparison.OrdinalIgnoreCase));
+            if (existing is null)
+            {
+                var row = new DriverExtensionRow(entry);
+                row.ApplyState(stateOf(entry.Id));
+                rows.Insert(Math.Min(index, rows.Count), row);
+            }
+            else
+            {
+                existing.ApplyState(stateOf(entry.Id));
+            }
         }
     }
 
@@ -75,13 +113,15 @@ public partial class SettingsViewModel
     {
         if (string.IsNullOrWhiteSpace(id)) return;
         var row = DriverExtensions.FirstOrDefault(r => r.Id == id);
-        if (row is null || !row.CanInstall) return;
+        if (row is null || !row.CanInstall || row.IsBusy) return;
         row.IsBusy = true;
         DriverExtensionError = "";
         try
         {
             SidecarClient.Release(new DriverLaunchInfo(_databaseExtensions.GetInstalledExePath(id)));
-            await _databaseExtensions.InstallAsync(id).ConfigureAwait(false);
+            // No ConfigureAwait(false): the finally block refreshes the
+            // ObservableCollection and must resume on the UI thread.
+            await _databaseExtensions.InstallAsync(id);
         }
         catch (Exception ex)
         {
@@ -99,7 +139,7 @@ public partial class SettingsViewModel
     {
         if (string.IsNullOrWhiteSpace(id)) return;
         var row = DriverExtensions.FirstOrDefault(r => r.Id == id);
-        if (row is null) return;
+        if (row is null || row.IsBusy) return;
         row.IsBusy = true;
         DriverExtensionError = "";
         try
